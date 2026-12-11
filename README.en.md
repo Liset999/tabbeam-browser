@@ -52,38 +52,41 @@ Environment: macOS arm64, identical HTML served locally from `127.0.0.1` (zero n
 
 **Total wall time (lower is faster)**
 ```text
-Tabbeam 1.4.0 (batch 5-step)   █████░░░░░░░░░░░░░░░   513.2 ms   (1 call)
+Tabbeam 1.4.0 (batch 5-step)   █████░░░░░░░░░░░░░░░   509.1 ms   (1 call)
+Tabbeam 1.4.0 (batch 6-step)   █████░░░░░░░░░░░░░░░   512.3 ms   (1 call)
 Kimi WebBridge 2.0.41 (6-step) ██████░░░░░░░░░░░░░░   586.7 ms   (6 calls)
-Tabbeam 1.4.0 (seq 6-step)     ███████░░░░░░░░░░░░░   647.7 ms   (6 calls)
+Tabbeam 1.4.0 (seq 6-step)     ██████░░░░░░░░░░░░░░   607.7 ms   (6 calls)
 ego lite 2.3.1 (6-step JS)     ████████████████████  1934.0 ms   (1 script)
 ```
 
 **Total returned payload (lower saves tokens)**
 ```text
-Tabbeam 1.4.0 (batch 5-step)   █░░░░░░░░░░░░░░░░░░░     604 B   (~151 tok)
+Tabbeam 1.4.0 (batch 5-step)   █░░░░░░░░░░░░░░░░░░░     602 B   (~151 tok)
 ego lite 2.3.1 (6-step JS)     ██████░░░░░░░░░░░░░░   ~4000 B   (~1000 tok)
 Tabbeam 1.4.0 (seq 6-step)     ███████░░░░░░░░░░░░░    4417 B   (~1104 tok)
+Tabbeam 1.4.0 (batch 6-step)   ███████░░░░░░░░░░░░░    4567 B   (~1142 tok)
 Kimi WebBridge 2.0.41 (6-step) ████████████████████   12894 B   (~3224 tok)
 ```
 
-| Tool | Scope | `snapshot` time | `snapshot` size | `fill` + `click` | Total time | Total payload |
-|---|---|---:|---:|---:|---:|---:|
-| **Tabbeam 1.4.0 (`batch`)** | 5-step known-selector replay | — | — | — | **513.2 ms** | **604 B (~151 tok)** |
-| **Tabbeam 1.4.0 (sequential)** | 6-step incl. `snapshot` | **25.1 ms** | 3,895 B | 32.4 ms | 647.7 ms | 4,417 B (~1,104 tok) |
-| **ego lite 2.3.1** | 6-step incl. `snapshot` | 61.4 ms | **3,766 B** | 727.7 ms | 1,934.0 ms | ~4,000 B (~1,000 tok) |
-| **Kimi WebBridge 2.0.41** | 6-step incl. `snapshot` | 46.7 ms | 12,204 B | **16.6 ms** | 586.7 ms | 12,894 B (~3,224 tok) |
+| Tool | Scope | `snapshot` time | `snapshot` size | `fill` + `click` | Total time | Total payload | Extra RSS |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **Tabbeam 1.4.0 (`batch`)** | 6-step incl. `snapshot` | — | — | — | **512.3 ms** | 4,567 B (~1,142 tok) | **49.0 MB** (1 proc) |
+| **Tabbeam 1.4.0 (`batch`)** | 5-step known-selector replay | — | — | — | **509.1 ms** | **602 B (~151 tok)** | **49.0 MB** (1 proc) |
+| **Tabbeam 1.4.0 (sequential)** | 6-step incl. `snapshot` | **7.8 ms** | 3,895 B | **14.8 ms** | 607.7 ms | 4,417 B (~1,104 tok) | **49.0 MB** (1 proc) |
+| **ego lite 2.3.1** | 6-step incl. `snapshot` | 61.4 ms | **3,766 B** | 727.7 ms | 1,934.0 ms | ~4,000 B (~1,000 tok) | 1,142.8 MB (19 procs) |
+| **Kimi WebBridge 2.0.41** | 6-step incl. `snapshot` | 46.7 ms | 12,204 B | 16.6 ms | 586.7 ms | 12,894 B (~3,224 tok) | — |
 
 ### Fixture B: 256 KB static GitHub repo page snapshot
 
 ```text
-Tabbeam 1.4.0          █████░░░░░░░░░░░░░░░    7,802 B   (1.0x)   39.0 ms
+Tabbeam 1.4.0          █████░░░░░░░░░░░░░░░    7,802 B   (1.0x)   18.1 ms
 ego lite 2.3.1         ███████░░░░░░░░░░░░░   11,512 B   (1.48x)  44.2 ms
 Kimi WebBridge 2.0.41  ████████████████████   32,920 B   (4.22x)  87.3 ms
 ```
 
 | Tool | `snapshot` time | `snapshot` size (est. tokens) | Relative size |
 |---|---:|---:|---:|
-| **Tabbeam 1.4.0** | **39.0 ms** | **7,802 B (~1,951 tok)** | **1.0x** |
+| **Tabbeam 1.4.0** | **18.1 ms** | **7,802 B (~1,951 tok)** | **1.0x** |
 | **ego lite 2.3.1** | 44.2 ms | 11,512 B (~2,878 tok) | 1.48x |
 | **Kimi WebBridge 2.0.41** | 87.3 ms | 32,920 B (~8,230 tok) | 4.22x |
 
