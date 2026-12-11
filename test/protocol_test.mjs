@@ -96,7 +96,7 @@ test('daemon /status, /command, screenshot file write, and MCP stdio bridge work
     assert.equal(ev.json.ok, true);
     assert.equal(ev.json.data.value, 42);
 
-    const shotOut = path.join(os.tmpdir(), `tabbeam-browser-test-${Date.now()}.png`);
+    const shotOut = path.join(os.tmpdir(), `tabbeam-browser-test-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.png`);
     const sc = await httpRequest(port, 'POST', '/command', {
       action: 'screenshot',
       args: { path: shotOut },

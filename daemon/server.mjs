@@ -632,7 +632,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       process.exitCode = 1;
     });
     server.listen(config.port, config.host, () => {
-      console.log(`[tabbeam-browser] listening on http://${config.host}:${config.port} (${config.wsUrl})`);
+      const actualPort = server.address()?.port || config.port;
+      const actualWsUrl = makeWsUrl(config.host, actualPort);
+      try {
+        loadPairingTokens({ wsUrl: actualWsUrl });
+      } catch (error) {
+        console.error(`[tabbeam-browser] Pairing setup failed: ${error.message}`);
+        server.close();
+        process.exitCode = 1;
+        return;
+      }
+      console.log(`[tabbeam-browser] listening on http://${config.host}:${actualPort} (${actualWsUrl})`);
     });
   }
 

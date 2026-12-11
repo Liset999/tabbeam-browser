@@ -6,6 +6,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import net from 'node:net';
 
 import {
   readJsonBody,
@@ -15,6 +16,19 @@ import {
 
 const MCP_MODULE = fileURLToPath(new URL('../daemon/mcp.mjs', import.meta.url));
 const SERVER_MODULE = fileURLToPath(new URL('../daemon/server.mjs', import.meta.url));
+
+async function reservePort() {
+  const probe = net.createServer();
+  await new Promise((resolve, reject) => {
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', resolve);
+  });
+  const port = probe.address().port;
+  await new Promise((resolve, reject) => {
+    probe.close((error) => (error ? reject(error) : resolve()));
+  });
+  return port;
+}
 
 function fakeRequest() {
   const req = new EventEmitter();
@@ -377,12 +391,13 @@ test('MCP stdio bridge survives a broken stdout and exits cleanly on SIGTERM', a
 
 test('daemon exits cleanly on SIGTERM', async () => {
   const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'tabbeam-home-'));
+  const port = await reservePort();
   const proc = spawn(process.execPath, [SERVER_MODULE], {
     env: {
       ...process.env,
       HOME: fakeHome,
       TABBEAM_BROWSER_HOST: '127.0.0.1',
-      TABBEAM_BROWSER_PORT: '0',
+      TABBEAM_BROWSER_PORT: String(port),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

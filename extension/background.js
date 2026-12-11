@@ -1270,7 +1270,7 @@ async function executeCommand(action, args, sessionName) {
         remainingTabIds: Array.from(st.tabs.keys()),
         ...(keepGroup ? { keptGroupId: groupIdBefore } : {}),
       };
-      cleanupEmptySession(sessionName, st);
+      if (!keepGroup) cleanupEmptySession(sessionName, st);
       // Drop empty session state so nothing stale is restored after a restart.
       // When keep_group was requested the group reference stays reachable in memory.
       if (!st.tabs.size && st.currentTabId === null && !keepGroup) sessions.delete(sessionName);
@@ -1887,7 +1887,6 @@ async function connect() {
     const pairingToken = await resolvePairingToken({ forceReload: shouldReload });
     if (!wsUrl) {
       pairingRequired = true;
-      scheduleReconnect();
       return;
     }
     if (ws) return;
