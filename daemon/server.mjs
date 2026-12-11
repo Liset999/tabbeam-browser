@@ -331,6 +331,7 @@ async function executeBatch(getActiveWs, pendingRequests, args, session, default
   const returnMode = args.return_mode === 'all' ? 'all' : 'last';
   let currentTabId = Number.isInteger(args.tabId) ? args.tabId : null;
   const stepSummaries = [];
+  const failedSteps = [];
   const captured = [];
   let lastData = null;
   let lastError = null;
@@ -338,23 +339,30 @@ async function executeBatch(getActiveWs, pendingRequests, args, session, default
   const totalBudgetMs = Math.min(Number(args.timeout_ms) > 0 ? Number(args.timeout_ms) : 90000, 120000);
   const batchDeadline = batchStart + totalBudgetMs;
 
+  const recordFailure = (index, action, error, ms = 0) => {
+    const entry = { index, action, ok: false, ms, error };
+    stepSummaries.push(entry);
+    const failure = { index, action, error };
+    failedSteps.push(failure);
+    lastError = failure;
+  };
+
   for (let i = 0; i < steps.length; i += 1) {
     if (isAborted()) {
-      lastError = { index: i, action: steps[i]?.action || 'unknown', error: { code: 'client_aborted', message: 'Caller disconnected mid-batch' } };
+      recordFailure(i, steps[i]?.action || 'unknown', { code: 'client_aborted', message: 'Caller disconnected mid-batch' });
       break;
     }
     const remainingMs = batchDeadline - Date.now();
     if (remainingMs <= 0) {
-      lastError = { index: i, action: steps[i]?.action || 'unknown', error: { code: 'timeout', message: `Batch timed out after ${totalBudgetMs}ms` } };
+      recordFailure(i, steps[i]?.action || 'unknown', { code: 'timeout', message: `Batch timed out after ${totalBudgetMs}ms` });
       break;
     }
     const step = steps[i];
     const stepAction = step?.action;
     if (!stepAction || typeof stepAction !== 'string' || stepAction === 'batch') {
-      return {
-        ok: false,
-        error: { code: 'bad_request', message: `Invalid step[${i}].action: ${String(stepAction)}` },
-      };
+      recordFailure(i, stepAction || 'unknown', { code: 'bad_request', message: `Invalid step[${i}].action: ${String(stepAction)}` });
+      if (stopOnError) break;
+      continue;
     }
     const stepArgs = step.args && typeof step.args === 'object' ? { ...step.args } : {};
     if (currentTabId !== null && stepArgs.tabId === undefined && stepAction !== 'navigate' && stepAction !== 'list_browser_tabs') {
@@ -386,7 +394,9 @@ async function executeBatch(getActiveWs, pendingRequests, args, session, default
     if (finalReply.ok) {
       lastData = finalReply.data;
     } else {
-      lastError = { index: i, action: stepAction, error: finalReply.error };
+      const failure = { index: i, action: stepAction, error: finalReply.error };
+      lastError = failure;
+      failedSteps.push(failure);
       if (stopOnError) break;
     }
   }
@@ -399,6 +409,7 @@ async function executeBatch(getActiveWs, pendingRequests, args, session, default
     tabId: currentTabId,
     steps: stepSummaries,
   };
+  if (failedSteps.length) data.failedSteps = failedSteps;
   if (returnMode === 'last') {
     data.last = lastData;
     if (captured.length) data.captured = captured;

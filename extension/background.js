@@ -18,6 +18,7 @@ const attachedDebuggers = new Set();
 const networkCaptures = new Map(); // tabId -> { active, requests: Map<reqId, obj>, order: [] }
 const snapshotCursors = new Map(); // cursorId -> { url, title, text, createdAt }
 const busyTabs = new Map(); // tabId -> { depth, timer, shown }
+const tabQueues = new Map(); // tabId -> promise chain for commands targeting that tab
 
 const BUSY_FAVICON = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2563eb"/><path d="M8 5l4 19 5-6 6 7 3-3-6-7 8-1L8 5z" fill="white" stroke="white" stroke-linejoin="round"/></svg>',
@@ -25,6 +26,17 @@ const BUSY_FAVICON = 'data:image/svg+xml,' + encodeURIComponent(
 
 const sessionActions = new Set(['navigate', 'attach_tab', 'find_tab', 'mark_tab',
   'close_tab', 'close_session', 'finish_browser_work', 'list_tabs']);
+const tabQueuedActions = new Set([
+  'navigate', 'mark_tab', 'close_tab', 'snapshot', 'find', 'read_page', 'wait',
+  'click', 'fill', 'evaluate', 'hover', 'scroll', 'motion_observe', 'motion_test',
+  'mouse_click', 'send_keys', 'screenshot', 'save_as_pdf', 'network', 'upload', 'cdp',
+  'detach_debugger',
+]);
+const tabWriteActions = new Set([
+  'navigate', 'mark_tab', 'close_tab', 'click', 'fill', 'evaluate', 'hover', 'scroll',
+  'motion_observe', 'motion_test', 'mouse_click', 'send_keys', 'network', 'upload', 'cdp',
+  'detach_debugger',
+]);
 const sessionsReady = restoreSessions();
 let lastWrite = Promise.resolve();
 
@@ -36,6 +48,9 @@ async function restoreSessions() {
     const tabs = new Map(saved.tabs.filter(([id]) => liveTabs.has(id)));
     const currentTabId = liveTabs.has(saved.currentTabId) ? saved.currentTabId : null;
     if (tabs.size || currentTabId !== null) {
+      if (currentTabId !== null && !tabs.has(currentTabId)) {
+        tabs.set(currentTabId, { borrowed: true, mark: null, workId: saved.workId });
+      }
       sessions.set(name, { ...saved, currentTabId, tabs });
     }
   }
@@ -78,6 +93,40 @@ function getTargetTabId(sessionName, args) {
   const st = getSessionState(sessionName);
   if (Number.isInteger(st.currentTabId)) return st.currentTabId;
   throw new Error('No active tab in this session. Call navigate, find_tab, or attach_tab first.');
+}
+
+function sessionOwnsTab(sessionName, tabId) {
+  return Boolean(sessions.get(sessionName)?.tabs.has(tabId));
+}
+
+async function ensureSessionTab(sessionName, tabId) {
+  if (!sessionOwnsTab(sessionName, tabId)) {
+    throw new Error(`Tab ${tabId} is not part of session '${sessionName}'. Call attach_tab or find_tab first.`);
+  }
+  return await ensureTabExists(tabId);
+}
+
+function withTabQueue(tabId, operation) {
+  if (!Number.isInteger(tabId)) return operation();
+  const previous = tabQueues.get(tabId) || Promise.resolve();
+  const current = previous.catch(() => {}).then(operation);
+  tabQueues.set(tabId, current);
+  current.finally(() => {
+    if (tabQueues.get(tabId) === current) tabQueues.delete(tabId);
+  }).catch(() => {});
+  return current;
+}
+
+function withTabQueues(tabIds, operation) {
+  const ids = [...new Set(tabIds.filter((id) => Number.isInteger(id)))].sort((a, b) => a - b);
+  const run = (index) => index >= ids.length
+    ? operation()
+    : withTabQueue(ids[index], () => run(index + 1));
+  return run(0);
+}
+
+function cleanupEmptySession(sessionName, state) {
+  if (state.tabs.size === 0 && state.currentTabId === null) sessions.delete(sessionName);
 }
 
 async function ensureTabExists(tabId) {
@@ -222,11 +271,15 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   const busy = busyTabs.get(tabId);
   if (busy?.timer) clearTimeout(busy.timer);
   busyTabs.delete(tabId);
-  for (const st of sessions.values()) {
+  for (const [name, st] of sessions) {
     if (st.tabs.delete(tabId)) changed = true;
     if (st.currentTabId === tabId) {
       changed = true;
       st.currentTabId = null;
+    }
+    if (st.tabs.size === 0 && st.currentTabId === null) {
+      sessions.delete(name);
+      changed = true;
     }
   }
   if (changed) await saveSessions();
@@ -998,13 +1051,30 @@ function pageEval(codeStr) {
 async function handleCommand(action, args, sessionName) {
   await sessionsReady;
   const tabId = operationTabId(sessionName, args);
-  await beginBusyTab(tabId);
-  try {
-    return await executeCommand(action, args, sessionName);
-  } finally {
-    await endBusyTab(tabId);
-    if (sessionActions.has(action)) await saveSessions();
-  }
+  const sessionTabIds = (action === 'close_session' || action === 'finish_browser_work')
+    ? Array.from(sessions.get(sessionName)?.tabs.keys() || [])
+    : [];
+  const run = async () => {
+    if (action === 'navigate' && Number.isInteger(args?.tabId)) {
+      const state = getSessionState(sessionName);
+      await ensureTabExists(args.tabId);
+      if (!state.tabs.has(args.tabId)) {
+        state.tabs.set(args.tabId, { borrowed: true, mark: null, workId: state.workId });
+      }
+    } else if (tabWriteActions.has(action) && Number.isInteger(tabId)) {
+      await ensureSessionTab(sessionName, tabId);
+    }
+
+    await beginBusyTab(tabId);
+    try {
+      return await executeCommand(action, args, sessionName);
+    } finally {
+      await endBusyTab(tabId);
+      if (sessionActions.has(action)) await saveSessions();
+    }
+  };
+  if (sessionTabIds.length) return withTabQueues(sessionTabIds, run);
+  return tabId !== null && tabQueuedActions.has(action) ? withTabQueue(tabId, run) : run();
 }
 
 async function executeCommand(action, args, sessionName) {
@@ -1151,6 +1221,7 @@ async function executeCommand(action, args, sessionName) {
       await chrome.tabs.remove(tabId);
       st.tabs.delete(tabId);
       if (st.currentTabId === tabId) st.currentTabId = null;
+      cleanupEmptySession(sessionName, st);
       return { success: true, closed: true };
     }
 
@@ -1199,6 +1270,7 @@ async function executeCommand(action, args, sessionName) {
         remainingTabIds: Array.from(st.tabs.keys()),
         ...(keepGroup ? { keptGroupId: groupIdBefore } : {}),
       };
+      cleanupEmptySession(sessionName, st);
       // Drop empty session state so nothing stale is restored after a restart.
       // When keep_group was requested the group reference stays reachable in memory.
       if (!st.tabs.size && st.currentTabId === null && !keepGroup) sessions.delete(sessionName);

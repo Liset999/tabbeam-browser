@@ -317,6 +317,41 @@ test('batch executes multi-step flows, propagates tabId, supports capture, and s
     assert.equal(failed.json.ok, false);
     assert.equal(failed.json.data.completed, 1);
     assert.equal(failed.json.data.steps.length, 2);
+    assert.deepEqual(failed.json.data.failedSteps.map((step) => step.index), [1]);
+
+    const continueAfterFailure = await httpRequest(port, 'POST', '/command', {
+      action: 'batch',
+      session: 'batch-s1',
+      args: {
+        stop_on_error: false,
+        steps: [
+          { action: 'fill', args: { selector: '#q', value: 'b' } },
+          { action: 'fail_step' },
+          { action: 'click', args: { selector: '#b' } },
+        ],
+      },
+    });
+    assert.equal(continueAfterFailure.json.ok, false);
+    assert.equal(continueAfterFailure.json.data.completed, 2);
+    assert.deepEqual(continueAfterFailure.json.data.steps.map((step) => step.index), [0, 1, 2]);
+    assert.deepEqual(continueAfterFailure.json.data.failedSteps.map((step) => step.index), [1]);
+
+    const invalidContinue = await httpRequest(port, 'POST', '/command', {
+      action: 'batch',
+      session: 'batch-s1',
+      args: {
+        stop_on_error: false,
+        steps: [
+          { action: null },
+          { action: 'evaluate', args: { code: '2+2' } },
+        ],
+      },
+    });
+    assert.equal(invalidContinue.json.ok, false);
+    assert.equal(invalidContinue.json.error.code, 'bad_request');
+    assert.equal(invalidContinue.json.data.completed, 1);
+    assert.deepEqual(invalidContinue.json.data.steps.map((step) => step.index), [0, 1]);
+    assert.deepEqual(invalidContinue.json.data.failedSteps.map((step) => step.index), [0]);
   } finally {
     mockWs.close();
     await new Promise((resolve) => server.close(resolve));
