@@ -16,6 +16,7 @@ import {
 
 const MCP_MODULE = fileURLToPath(new URL('../daemon/mcp.mjs', import.meta.url));
 const SERVER_MODULE = fileURLToPath(new URL('../daemon/server.mjs', import.meta.url));
+const LOCAL_PAIRING_FILE = fileURLToPath(new URL('../extension/pairing.local.json', import.meta.url));
 
 async function reservePort() {
   const probe = net.createServer();
@@ -131,6 +132,8 @@ let nodeSeq = 100;
 let uploadCalls = [];
 let querySelectors = [];
 let cdpQueryOverride = null;
+let cdpCalls = [];
+let captureVisibleTabImpl = async () => 'data:image/png;base64,' + Buffer.from('visible-tab-png').toString('base64');
 
 function makeElement(selector) {
   return {
@@ -160,6 +163,7 @@ const documentMock = {
 const windowMock = { __tabbeamRefs: new Map() };
 
 async function cdpHandler(target, method, params) {
+  cdpCalls.push({ target, method, params });
   if (method === 'DOM.getDocument') return { root: { nodeId: 1 } };
   if (method === 'DOM.querySelector') {
     querySelectors.push(params.selector);
@@ -175,6 +179,9 @@ async function cdpHandler(target, method, params) {
   if (method === 'DOM.setFileInputFiles') {
     uploadCalls.push({ nodeId: params.nodeId, files: params.files });
     return {};
+  }
+  if (method === 'Page.captureScreenshot') {
+    return { data: Buffer.from(params.captureBeyondViewport ? 'cdp-fullpage-png' : 'cdp-fallback-png').toString('base64') };
   }
   return {};
 }
@@ -206,6 +213,7 @@ const chromeMock = {
       return tab;
     },
     group: async ({ groupId }) => groupId ?? 1,
+    captureVisibleTab: async (windowId, opts) => captureVisibleTabImpl(windowId, opts),
   },
   tabGroups: { update: async () => ({}) },
   debugger: {
@@ -371,7 +379,7 @@ test('finish_browser_work drops empty session state unless keep_group is request
 
 // --- Process-level behaviour ---------------------------------------------
 
-test('MCP stdio bridge survives a broken stdout and exits cleanly on SIGTERM', async () => {
+test('MCP stdio bridge survives a broken stdout and exits cleanly on shutdown', async () => {
   const proc = spawn(process.execPath, [MCP_MODULE], {
     env: { ...process.env, TABBEAM_BROWSER_PORT: '9', TABBEAM_BROWSER_API_TOKEN: '' },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -384,47 +392,264 @@ test('MCP stdio bridge survives a broken stdout and exits cleanly on SIGTERM', a
   assert.equal(proc.exitCode, null, 'EPIPE on stdout must not crash the MCP bridge');
 
   const exited = new Promise((resolve) => proc.once('exit', (code, signal) => resolve({ code, signal })));
-  proc.kill('SIGTERM');
+  // Closing stdin is the cross-platform MCP shutdown signal; also verify SIGTERM on POSIX.
+  if (process.platform === 'win32') proc.stdin.end();
+  else proc.kill('SIGTERM');
   const { code } = await exited;
   assert.equal(code, 0);
 });
 
-test('daemon exits cleanly on SIGTERM', async () => {
+test('MCP stdio reports an actionable message when the daemon is not running', async () => {
+  const port = await reservePort();
+  const proc = spawn(process.execPath, [MCP_MODULE], {
+    env: { ...process.env, TABBEAM_BROWSER_HOST: '127.0.0.1', TABBEAM_BROWSER_PORT: String(port), TABBEAM_BROWSER_API_TOKEN: '' },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const replies = [];
+  proc.stdout.setEncoding('utf8');
+  proc.stdout.on('data', (chunk) => {
+    for (const line of chunk.split('\n')) {
+      if (line.trim()) replies.push(JSON.parse(line));
+    }
+  });
+  proc.stdin.write(JSON.stringify({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: { name: 'browser_status', arguments: {} },
+  }) + '\n');
+
+  const deadline = Date.now() + 5000;
+  while (replies.length < 1 && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  const exited = new Promise((resolve) => proc.once('exit', (code) => resolve(code)));
+  proc.stdin.end();
+  assert.equal(await exited, 0);
+
+  assert.equal(replies.length, 1);
+  assert.equal(replies[0].result.isError, true);
+  const payload = JSON.parse(replies[0].result.content[0].text);
+  assert.equal(payload.ok, false);
+  assert.equal(payload.error.code, 'daemon_unreachable');
+  assert.match(payload.error.message, new RegExp(`http://127\\.0\\.0\\.1:${port}`));
+  assert.match(payload.error.message, /npx -y tabbeam-browser/);
+});
+
+test('daemon exits cleanly on shutdown without polluting real pairing files', async () => {
   const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'tabbeam-home-'));
+  const fakeData = path.join(fakeHome, 'data');
+  const hadLocalPairing = fs.existsSync(LOCAL_PAIRING_FILE);
+  const previousLocalPairing = hadLocalPairing ? fs.readFileSync(LOCAL_PAIRING_FILE) : null;
   const port = await reservePort();
   const proc = spawn(process.execPath, [SERVER_MODULE], {
     env: {
       ...process.env,
       HOME: fakeHome,
+      USERPROFILE: fakeHome,
+      TABBEAM_BROWSER_DATA_DIR: fakeData,
       TABBEAM_BROWSER_HOST: '127.0.0.1',
       TABBEAM_BROWSER_PORT: String(port),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
-  const started = new Promise((resolve, reject) => {
-    let buffer = '';
-    const timer = setTimeout(() => reject(new Error('daemon did not start in time')), 5000);
-    proc.stdout.setEncoding('utf8');
-    proc.stdout.on('data', (chunk) => {
-      buffer += chunk;
-      if (buffer.includes('listening')) {
+  try {
+    const started = new Promise((resolve, reject) => {
+      let buffer = '';
+      const timer = setTimeout(() => reject(new Error('daemon did not start in time')), 5000);
+      proc.stdout.setEncoding('utf8');
+      proc.stdout.on('data', (chunk) => {
+        buffer += chunk;
+        if (buffer.includes('listening')) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+      proc.once('exit', (code) => {
         clearTimeout(timer);
-        resolve();
-      }
+        reject(new Error(`daemon exited before shutdown with code ${code}`));
+      });
     });
-    proc.once('exit', (code) => {
-      clearTimeout(timer);
-      reject(new Error(`daemon exited before shutdown with code ${code}`));
-    });
-  });
 
-  await started;
-  const exited = new Promise((resolve) => proc.once('exit', (code, signal) => resolve({ code, signal })));
-  proc.kill('SIGTERM');
-  const { code } = await exited;
-  assert.equal(code, 0);
-  fs.rmSync(fakeHome, { recursive: true, force: true });
+    await started;
+    assert.ok(fs.existsSync(path.join(fakeData, 'pairing-token')), 'daemon must isolate pairing token inside TABBEAM_BROWSER_DATA_DIR');
+    const exited = new Promise((resolve) => proc.once('exit', (code, signal) => resolve({ code, signal })));
+    proc.kill('SIGTERM');
+    const { code, signal } = await exited;
+    if (process.platform === 'win32') {
+      assert.ok(code === 0 || signal === 'SIGTERM', `unexpected Windows exit: code=${code}, signal=${signal}`);
+    } else {
+      assert.equal(code, 0);
+    }
+  } finally {
+    if (hadLocalPairing) fs.writeFileSync(LOCAL_PAIRING_FILE, previousLocalPairing);
+    else fs.rmSync(LOCAL_PAIRING_FILE, { force: true });
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+  }
+});
+
+test('writeBinaryArtifact respects TABBEAM_BROWSER_OUTPUT_DIR and restricts permissions on POSIX', () => {
+  const customOut = fs.mkdtempSync(path.join(os.tmpdir(), 'tabbeam-out-'));
+  try {
+    const res = writeBinaryArtifact(
+      Buffer.from('artifact-bytes').toString('base64'),
+      'png',
+      null,
+      'isolated',
+      { TABBEAM_BROWSER_OUTPUT_DIR: customOut },
+    );
+    assert.equal(path.dirname(res.path), customOut);
+    assert.equal(fs.readFileSync(res.path, 'utf8'), 'artifact-bytes');
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(res.path).mode & 0o777, 0o600);
+    }
+  } finally {
+    fs.rmSync(customOut, { recursive: true, force: true });
+  }
+});
+
+test('pageResolveFill selects <select> options by value or visible label and rejects unknown options', () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  const events = [];
+  const options = [
+    { value: 'cn', textContent: 'China', selected: false },
+    { value: 'jp', textContent: 'Japan', selected: false },
+  ];
+  const selectEl = {
+    tagName: 'SELECT',
+    isConnected: true,
+    isContentEditable: false,
+    value: 'cn',
+    options,
+    focused: false,
+    focus() { this.focused = true; },
+    dispatchEvent(ev) { events.push(ev.type); },
+  };
+  globalThis.window = { __tabbeamRefs: new Map([['@e1', selectEl]]) };
+  globalThis.document = { querySelector: (sel) => (sel === '#country' ? selectEl : null) };
+  try {
+    const byValue = __test.pageResolveFill('#country', 'jp');
+    assert.equal(byValue.success, true);
+    assert.equal(byValue.mode, 'select');
+    assert.equal(selectEl.value, 'jp');
+    assert.equal(options[1].selected, true);
+    assert.deepEqual(events, ['input', 'change']);
+
+    events.length = 0;
+    const byLabel = __test.pageResolveFill('@e1', '  china ');
+    assert.equal(byLabel.success, true);
+    assert.equal(selectEl.value, 'cn');
+    assert.equal(options[0].selected, true);
+    assert.deepEqual(events, ['input', 'change']);
+
+    const missing = __test.pageResolveFill('#country', 'Mars');
+    assert.equal(missing.success, false);
+    assert.match(missing.error, /Option not found/);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test('resolveKeySpec maps named keys, digits, punctuation, Mod across OSes, and literal plus chords', () => {
+  const macModA = __test.resolveKeySpec('Mod+A', 'Mozilla/5.0 (Macintosh; Intel Mac OS X)');
+  assert.equal(macModA.os, 'mac');
+  assert.equal(macModA.modifiers, 4);
+  assert.equal(macModA.keyDown.code, 'KeyA');
+  assert.equal(macModA.keyDown.text, undefined);
+
+  const winModA = __test.resolveKeySpec('Mod+A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+  assert.equal(winModA.os, 'win');
+  assert.equal(winModA.modifiers, 2);
+  assert.equal(winModA.keyDown.code, 'KeyA');
+
+  const left = __test.resolveKeySpec('ArrowLeft', 'Linux');
+  assert.equal(left.os, 'linux');
+  assert.equal(left.keyDown.code, 'ArrowLeft');
+  assert.equal(left.keyDown.windowsVirtualKeyCode, 37);
+
+  const del = __test.resolveKeySpec('del', 'Windows');
+  assert.equal(del.keyDown.key, 'Delete');
+  assert.equal(del.keyDown.windowsVirtualKeyCode, 46);
+
+  const f5 = __test.resolveKeySpec('F5', 'Windows');
+  assert.equal(f5.keyDown.code, 'F5');
+  assert.equal(f5.keyDown.windowsVirtualKeyCode, 116);
+
+  const digit = __test.resolveKeySpec('5', 'Windows');
+  assert.equal(digit.keyDown.code, 'Digit5');
+  assert.equal(digit.keyDown.windowsVirtualKeyCode, 53);
+  assert.equal(digit.keyDown.text, '5');
+  assert.equal(digit.keyUp.text, undefined);
+
+  const question = __test.resolveKeySpec('?', 'Windows');
+  assert.equal(question.modifiers, 8);
+  assert.equal(question.keyDown.code, 'Slash');
+  assert.equal(question.keyDown.windowsVirtualKeyCode, 191);
+  assert.equal(question.keyDown.text, '?');
+  assert.equal(question.keyDown.unmodifiedText, '/');
+
+  const ctrlPlus = __test.resolveKeySpec('Ctrl++', 'Windows');
+  assert.equal(ctrlPlus.modifiers, 2 | 8);
+  assert.equal(ctrlPlus.keyDown.key, '+');
+  assert.equal(ctrlPlus.keyDown.code, 'Equal');
+  assert.equal(ctrlPlus.keyDown.text, undefined);
+
+  const enter = __test.resolveKeySpec('Enter', 'Windows');
+  assert.equal(enter.keyDown.text, '\r');
+  assert.equal(__test.resolveKeySpec('Ctrl+Enter', 'Windows').keyDown.text, undefined);
+});
+
+test('send_keys dispatches CDP key events with text and supports insertText mode', async () => {
+  registerTab(930);
+  cdpCalls = [];
+  await __test.executeCommand('send_keys', { keys: 'Enter', tabId: 930 }, 'keys-s');
+  assert.equal(cdpCalls.length, 2);
+  assert.equal(cdpCalls[0].method, 'Input.dispatchKeyEvent');
+  assert.equal(cdpCalls[0].params.type, 'keyDown');
+  assert.equal(cdpCalls[0].params.text, '\r');
+  assert.equal(cdpCalls[1].params.type, 'keyUp');
+  assert.equal(cdpCalls[1].params.text, undefined);
+
+  cdpCalls = [];
+  const res = await __test.executeCommand('send_keys', { text: '你好 Tabbeam', tabId: 930 }, 'keys-s');
+  assert.equal(res.mode, 'insertText');
+  assert.equal(cdpCalls.length, 1);
+  assert.equal(cdpCalls[0].method, 'Input.insertText');
+  assert.equal(cdpCalls[0].params.text, '你好 Tabbeam');
+
+  await assert.rejects(
+    __test.executeCommand('send_keys', { tabId: 930 }, 'keys-s'),
+    /Specify keys or text/,
+  );
+  liveTabs.delete(930);
+});
+
+test('screenshot falls back to CDP when captureVisibleTab fails and supports full_page', async () => {
+  const tab = registerTab(931);
+  tab.active = true;
+  __test.attachedDebuggers.delete(931);
+  const prevCapture = captureVisibleTabImpl;
+  try {
+    cdpCalls = [];
+    captureVisibleTabImpl = async () => { throw new Error('Window is minimized'); };
+    const fallback = await __test.executeCommand('screenshot', { tabId: 931 }, 'shot-s');
+    assert.equal(Buffer.from(fallback.base64, 'base64').toString('utf8'), 'cdp-fallback-png');
+    assert.equal(cdpCalls.at(-1).method, 'Page.captureScreenshot');
+    assert.equal(cdpCalls.at(-1).params.captureBeyondViewport, undefined);
+
+    cdpCalls = [];
+    __test.attachedDebuggers.delete(931);
+    captureVisibleTabImpl = async () => { throw new Error('must not be called for full_page'); };
+    const full = await __test.executeCommand('screenshot', { tabId: 931, full_page: true }, 'shot-s');
+    assert.equal(full.full_page, true);
+    assert.equal(Buffer.from(full.base64, 'base64').toString('utf8'), 'cdp-fullpage-png');
+    assert.equal(cdpCalls.at(-1).params.captureBeyondViewport, true);
+  } finally {
+    captureVisibleTabImpl = prevCapture;
+    __test.attachedDebuggers.delete(931);
+    liveTabs.delete(931);
+  }
 });
 
 test('statusUrlFor maps the pairing wsUrl to the daemon /status endpoint', () => {

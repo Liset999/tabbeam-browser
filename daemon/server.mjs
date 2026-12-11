@@ -6,18 +6,22 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { DEFAULT_HOST, DEFAULT_PORT, makeWsUrl, readApiToken, resolveConfig } from './config.mjs';
+import {
+  DEFAULT_HOST,
+  DEFAULT_PORT,
+  makeWsUrl,
+  readApiToken,
+  resolveConfig,
+  resolveDataDir,
+  resolveOutputDir,
+} from './config.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const LOCAL_PAIRING_FILE = path.resolve(__dirname, '..', 'extension', 'pairing.local.json');
-const STABLE_PAIRING_FILE = path.join(os.homedir(), '.config', 'tabbeam-browser', 'extension', 'pairing.local.json');
 
-const OUTPUT_DIR = path.join(os.tmpdir(), 'tabbeam-browser');
 const STARTED_AT = Date.now();
 const BODY_TIMEOUT_MS = 30000;
-
-fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
 // A closed stdout/stderr pipe (parent terminal or supervisor went away) must not
 // crash the daemon; EPIPE is expected during shutdown and harmless.
@@ -37,7 +41,7 @@ function sanitizeFilename(name, fallback = 'capture') {
   return cleaned || fallback;
 }
 
-export function writeBinaryArtifact(base64Data, defaultExt, explicitPath, suggestedTitle) {
+export function writeBinaryArtifact(base64Data, defaultExt, explicitPath, suggestedTitle, env = process.env) {
   const buf = Buffer.from(base64Data, 'base64');
   let targetPath = explicitPath ? path.resolve(String(explicitPath)) : '';
   if (!targetPath) {
@@ -46,10 +50,10 @@ export function writeBinaryArtifact(base64Data, defaultExt, explicitPath, sugges
     // Random suffix keeps concurrent captures with the same title/timestamp from
     // overwriting each other when several commands finish within the same ms.
     const unique = crypto.randomBytes(4).toString('hex');
-    targetPath = path.join(OUTPUT_DIR, `${safeTitle}-${stamp}-${unique}.${defaultExt}`);
+    targetPath = path.join(resolveOutputDir(env), `${safeTitle}-${stamp}-${unique}.${defaultExt}`);
   }
-  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-  fs.writeFileSync(targetPath, buf);
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(targetPath, buf, { mode: 0o600 });
   return { path: targetPath, sizeBytes: buf.length };
 }
 
@@ -264,6 +268,7 @@ export function postProcessResult(action, args, reply) {
         path: savedPath,
         sizeBytes,
         mimeType: `image/${format}`,
+        ...(data.full_page ? { full_page: true } : {}),
       },
     };
   }
@@ -290,35 +295,47 @@ export function postProcessResult(action, args, reply) {
 }
 
 // The repo-local pairing file is what an unpacked dev extension reads. A daemon started
-// with a substitute HOME (tests, sandboxes) or with TABBEAM_BROWSER_SKIP_LOCAL_PAIRING=1
-// must not overwrite it, or the developer's live extension gets a wrong port/token.
+// with a substitute HOME/USERPROFILE (tests, sandboxes) or with
+// TABBEAM_BROWSER_SKIP_LOCAL_PAIRING=1 must not overwrite it, or the developer's live
+// extension gets a wrong port/token.
 export function pairingTargets(env = process.env) {
-  const targets = [STABLE_PAIRING_FILE];
+  const stablePairingFile = path.join(resolveDataDir(env), 'extension', 'pairing.local.json');
+  const targets = [stablePairingFile];
   let realHome = null;
   try { realHome = os.userInfo().homedir; } catch { /* no passwd entry */ }
   const homeOverridden = realHome && path.resolve(os.homedir()) !== path.resolve(realHome);
-  if (env.TABBEAM_BROWSER_SKIP_LOCAL_PAIRING !== '1' && !homeOverridden) targets.unshift(LOCAL_PAIRING_FILE);
+  if (
+    env.TABBEAM_BROWSER_SKIP_LOCAL_PAIRING !== '1' &&
+    !homeOverridden &&
+    path.resolve(stablePairingFile) !== path.resolve(LOCAL_PAIRING_FILE)
+  ) {
+    targets.unshift(LOCAL_PAIRING_FILE);
+  }
   return targets;
 }
 
-export function loadPairingTokens({ wsUrl = makeWsUrl(DEFAULT_HOST, DEFAULT_PORT) } = {}) {
-  const configRoot = path.join(os.homedir(), '.config');
-  const files = [
-    path.join(configRoot, 'tabbeam-browser', 'pairing-token'),
-    path.join(configRoot, 'lanbo-browser-bridge', 'pairing-token'),
-  ];
-  const [primaryDir] = files;
-  fs.mkdirSync(path.dirname(primaryDir), { recursive: true, mode: 0o700 });
+export function loadPairingTokens({ wsUrl = makeWsUrl(DEFAULT_HOST, DEFAULT_PORT), env = process.env } = {}) {
+  const dataDir = resolveDataDir(env);
+  const customDataDir = Boolean(
+    (env.TABBEAM_BROWSER_DATA_DIR && String(env.TABBEAM_BROWSER_DATA_DIR).trim()) ||
+    (env.LANBO_BRIDGE_DATA_DIR && String(env.LANBO_BRIDGE_DATA_DIR).trim()),
+  );
+  const files = [path.join(dataDir, 'pairing-token')];
+  if (!customDataDir) {
+    files.push(path.join(os.homedir(), '.config', 'lanbo-browser-bridge', 'pairing-token'));
+  }
+  const [primaryFile] = files;
+  fs.mkdirSync(path.dirname(primaryFile), { recursive: true, mode: 0o700 });
   if (!files.some((file) => fs.existsSync(file))) {
-    const tmp = path.join(path.dirname(primaryDir), crypto.randomUUID());
+    const tmp = path.join(path.dirname(primaryFile), crypto.randomUUID());
     fs.writeFileSync(tmp, crypto.randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 });
-    try { fs.linkSync(tmp, primaryDir); }
+    try { fs.linkSync(tmp, primaryFile); }
     catch (error) { if (error.code !== 'EEXIST') throw error; }
     finally { fs.unlinkSync(tmp); }
   }
   const tokens = files.filter((file) => fs.existsSync(file)).map((file) => fs.readFileSync(file, 'utf8').trim());
   if (!tokens.length || tokens.some((token) => !/^[a-f0-9]{64}$/.test(token))) throw new Error('Invalid pairing file');
-  for (const targetFile of pairingTargets()) {
+  for (const targetFile of pairingTargets(env)) {
     try {
       if (fs.existsSync(path.dirname(targetFile))) {
         fs.writeFileSync(targetFile, JSON.stringify({ token: tokens[0], wsUrl }) + '\n', { mode: 0o600 });

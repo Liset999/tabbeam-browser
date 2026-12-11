@@ -346,7 +346,7 @@ const TOOLS = [
   },
   {
     name: 'fill',
-    description: 'Clear and fill <input>, <textarea>, or [contenteditable] rich editors by @e ref or CSS selector.',
+    description: 'Clear and fill <input>, <textarea>, <select> (by option value or visible text), or [contenteditable] rich editors by @e ref or CSS selector.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -361,17 +361,17 @@ const TOOLS = [
   },
   {
     name: 'send_keys',
-    description: 'Send keyboard keys (Enter, Escape, Tab, Mod+A, etc.) via chrome.debugger.',
+    description: 'Send keyboard keys (Enter, Escape, Tab, ArrowLeft, Delete, Home, End, PageUp/Down, F1-F12, Mod+A, punctuation, etc.) or insert literal text via chrome.debugger.',
     inputSchema: {
       type: 'object',
       properties: {
-        keys: { type: 'string' },
+        keys: { type: 'string', description: 'Key or shortcut chord such as "Enter", "ArrowLeft", "Mod+A", "Shift+Tab"' },
+        text: { type: 'string', description: 'Optional literal text to insert via Input.insertText (supports Unicode / multi-character typing)' },
         repeat: { type: 'number' },
         focus_emulation: { type: 'boolean' },
         tabId: { type: 'number' },
         session: { type: 'string' },
       },
-      required: ['keys'],
     },
     action: 'send_keys',
   },
@@ -391,13 +391,14 @@ const TOOLS = [
   },
   {
     name: 'screenshot',
-    description: 'Capture viewport or element screenshot and save to a local file path.',
+    description: 'Capture viewport, full scrollable page, or element screenshot and save to a local file path.',
     inputSchema: {
       type: 'object',
       properties: {
         format: { type: 'string', enum: ['png', 'jpeg'] },
         quality: { type: 'number' },
         selector: { type: 'string' },
+        full_page: { type: 'boolean', description: 'Capture the full scrollable page beyond the viewport via CDP' },
         path: { type: 'string' },
         tabId: { type: 'number' },
         session: { type: 'string' },
@@ -613,8 +614,8 @@ async function handleRequest(msg) {
                 error: {
                   code: isTimeout ? 'timeout' : 'daemon_unreachable',
                   message: isTimeout
-                    ? `Tabbeam Browser command timed out: ${err.message}`
-                    : `Tabbeam Browser daemon is unreachable on ${DAEMON_HOST}:${DAEMON_PORT}: ${err.message}`,
+                    ? `Tabbeam Browser command timed out waiting for http://${DAEMON_HOST}:${DAEMON_PORT}: ${err.message}`
+                    : `Tabbeam Browser daemon is not running or unreachable at http://${DAEMON_HOST}:${DAEMON_PORT} (${err.code || err.message}). Start it in a terminal with "npx -y tabbeam-browser" (or "npm start" in a clone), or verify TABBEAM_BROWSER_HOST / TABBEAM_BROWSER_PORT.`,
                 },
               }),
             },

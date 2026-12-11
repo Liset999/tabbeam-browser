@@ -1,4 +1,6 @@
 import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 
 export const DEFAULT_HOST = '127.0.0.1';
 export const DEFAULT_PORT = 10088;
@@ -13,6 +15,18 @@ function readEnv(env, primaryName, legacyName, fallback) {
 
 export function readApiToken(env = process.env) {
   return readEnv(env, 'TABBEAM_BROWSER_API_TOKEN', 'LANBO_BRIDGE_API_TOKEN', '');
+}
+
+export function resolveDataDir(env = process.env) {
+  const configured = readEnv(env, 'TABBEAM_BROWSER_DATA_DIR', 'LANBO_BRIDGE_DATA_DIR', '');
+  if (configured) return path.resolve(configured);
+  return path.join(os.homedir(), '.config', 'tabbeam-browser');
+}
+
+export function resolveOutputDir(env = process.env) {
+  const configured = readEnv(env, 'TABBEAM_BROWSER_OUTPUT_DIR', 'LANBO_BRIDGE_OUTPUT_DIR', '');
+  if (configured) return path.resolve(configured);
+  return path.join(os.tmpdir(), 'tabbeam-browser');
 }
 
 export function validateHost(value) {

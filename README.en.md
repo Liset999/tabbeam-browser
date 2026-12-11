@@ -177,6 +177,8 @@ Decouple 60/120fps `requestAnimationFrame` sampling and CSS/WAAPI recipe extract
 | `TABBEAM_BROWSER_PORT` | `10088` | HTTP / WebSocket port |
 | `TABBEAM_BROWSER_SESSION` | Random per MCP process | Default session name, or set explicitly to share tabs |
 | `TABBEAM_BROWSER_API_TOKEN` | *(empty)* | Optional Bearer token for `/status` & `/command` |
+| `TABBEAM_BROWSER_DATA_DIR` | `~/.config/tabbeam-browser` | Directory for pairing token and synced unpacked extension |
+| `TABBEAM_BROWSER_OUTPUT_DIR` | `<tmpdir>/tabbeam-browser` | Default directory for `screenshot` and `save_as_pdf` outputs |
 
 The legacy names `LANBO_BRIDGE_HOST`, `LANBO_BRIDGE_PORT`, `LANBO_BRIDGE_SESSION`, and `LANBO_BRIDGE_API_TOKEN` remain supported. A matching `TABBEAM_BROWSER_*` variable takes precedence. `npm start`, `tabbeam-browser start`, and the MCP process read the same host and port configuration. Ports must be integers from 1 to 65535. If a port is already in use, the daemon prints the address and the variable to change.
 

@@ -219,6 +219,8 @@ Windows 路径在 JSON 中需双反斜杠转义（如 `"C:\\path\\to\\tabbeam-br
 | `TABBEAM_BROWSER_PORT` | `10088` | HTTP / WebSocket 端口 |
 | `TABBEAM_BROWSER_SESSION` | 每个 MCP 进程随机生成 | 默认会话名，也可显式设置为固定值以共享标签页 |
 | `TABBEAM_BROWSER_API_TOKEN` | *(空)* | 可选本地调用 Bearer Token |
+| `TABBEAM_BROWSER_DATA_DIR` | `~/.config/tabbeam-browser` | 配对凭证与同步扩展目录（可用于隔离或避开默认系统盘） |
+| `TABBEAM_BROWSER_OUTPUT_DIR` | `<系统临时目录>/tabbeam-browser` | `screenshot` 与 `save_as_pdf` 默认输出目录 |
 
 `TABBEAM_BROWSER_HOST` 和 `TABBEAM_BROWSER_PORT` 也可以使用旧名称 `LANBO_BRIDGE_HOST` 和 `LANBO_BRIDGE_PORT`。同名的新变量优先。`npm start`、`tabbeam-browser start` 和 MCP 会读取同一组配置。端口必须是 1 到 65535 的整数，端口已被占用时 daemon 会直接提示占用地址和可改用的变量。
 

@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { resolveDataDir } from '../daemon/config.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PKG_ROOT = path.resolve(__dirname, '..');
 const PKG_JSON = JSON.parse(fs.readFileSync(path.join(PKG_ROOT, 'package.json'), 'utf8'));
-const STABLE_EXT_DIR = path.join(os.homedir(), '.config', 'tabbeam-browser', 'extension');
+const STABLE_EXT_DIR = path.join(resolveDataDir(), 'extension');
 const BUNDLED_EXT_DIR = path.join(PKG_ROOT, 'extension');
 
 function syncStableExtension() {

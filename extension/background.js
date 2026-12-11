@@ -581,8 +581,35 @@ function pageResolveFill(selector, value) {
     el.dispatchEvent(new Event('change', { bubbles: true }));
     return { success: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable' };
   }
-  const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  if (el.tagName === 'SELECT') {
+    const options = Array.from(el.options || []);
+    const target = String(value);
+    let matched = options.find((opt) => opt.value === target);
+    if (!matched) {
+      const normalized = target.trim().toLowerCase();
+      matched = options.find((opt) => String(opt.textContent || opt.label || '').trim().toLowerCase() === normalized);
+    }
+    if (options.length && !matched) {
+      return { success: false, error: `Option not found in <select>: ${target}` };
+    }
+    const nextValue = matched ? matched.value : target;
+    const selectCtor = typeof HTMLSelectElement !== 'undefined' ? HTMLSelectElement : null;
+    const selectSetter = selectCtor && el instanceof selectCtor
+      ? Object.getOwnPropertyDescriptor(selectCtor.prototype, 'value')?.set
+      : null;
+    if (selectSetter) selectSetter.call(el, nextValue);
+    else el.value = nextValue;
+    if (matched) matched.selected = true;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return { success: true, tag: 'select', mode: 'select', value: el.value };
+  }
+  const ctor = el.tagName === 'TEXTAREA'
+    ? (typeof HTMLTextAreaElement !== 'undefined' ? HTMLTextAreaElement : null)
+    : (typeof HTMLInputElement !== 'undefined' ? HTMLInputElement : null);
+  const setter = ctor && el instanceof ctor
+    ? Object.getOwnPropertyDescriptor(ctor.prototype, 'value')?.set
+    : null;
   if (setter) setter.call(el, value);
   else el.value = value;
   el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1056,6 +1083,150 @@ function pageEval(codeStr) {
   } catch (err) {
     return fail(err);
   }
+}
+
+const NAMED_KEY_SPECS = (() => {
+  const specs = {
+    enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
+    return: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
+    escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
+    esc: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
+    tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
+    backspace: { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 },
+    delete: { key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 },
+    del: { key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 },
+    insert: { key: 'Insert', code: 'Insert', windowsVirtualKeyCode: 45 },
+    home: { key: 'Home', code: 'Home', windowsVirtualKeyCode: 36 },
+    end: { key: 'End', code: 'End', windowsVirtualKeyCode: 35 },
+    pageup: { key: 'PageUp', code: 'PageUp', windowsVirtualKeyCode: 33 },
+    pagedown: { key: 'PageDown', code: 'PageDown', windowsVirtualKeyCode: 34 },
+    arrowleft: { key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 },
+    arrowup: { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 },
+    arrowright: { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 },
+    arrowdown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
+    space: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' },
+    spacebar: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' },
+  };
+  for (let i = 1; i <= 12; i += 1) {
+    specs[`f${i}`] = { key: `F${i}`, code: `F${i}`, windowsVirtualKeyCode: 111 + i };
+  }
+  return specs;
+})();
+
+const PUNCTUATION_KEY_SPECS = {
+  '-': { code: 'Minus', windowsVirtualKeyCode: 189, base: '-' },
+  _: { code: 'Minus', windowsVirtualKeyCode: 189, base: '-', shift: true },
+  '=': { code: 'Equal', windowsVirtualKeyCode: 187, base: '=' },
+  '+': { code: 'Equal', windowsVirtualKeyCode: 187, base: '=', shift: true },
+  '[': { code: 'BracketLeft', windowsVirtualKeyCode: 219, base: '[' },
+  '{': { code: 'BracketLeft', windowsVirtualKeyCode: 219, base: '[', shift: true },
+  ']': { code: 'BracketRight', windowsVirtualKeyCode: 221, base: ']' },
+  '}': { code: 'BracketRight', windowsVirtualKeyCode: 221, base: ']', shift: true },
+  '\\': { code: 'Backslash', windowsVirtualKeyCode: 220, base: '\\' },
+  '|': { code: 'Backslash', windowsVirtualKeyCode: 220, base: '\\', shift: true },
+  ';': { code: 'Semicolon', windowsVirtualKeyCode: 186, base: ';' },
+  ':': { code: 'Semicolon', windowsVirtualKeyCode: 186, base: ';', shift: true },
+  "'": { code: 'Quote', windowsVirtualKeyCode: 222, base: "'" },
+  '"': { code: 'Quote', windowsVirtualKeyCode: 222, base: "'", shift: true },
+  ',': { code: 'Comma', windowsVirtualKeyCode: 188, base: ',' },
+  '<': { code: 'Comma', windowsVirtualKeyCode: 188, base: ',', shift: true },
+  '.': { code: 'Period', windowsVirtualKeyCode: 190, base: '.' },
+  '>': { code: 'Period', windowsVirtualKeyCode: 190, base: '.', shift: true },
+  '/': { code: 'Slash', windowsVirtualKeyCode: 191, base: '/' },
+  '?': { code: 'Slash', windowsVirtualKeyCode: 191, base: '/', shift: true },
+  '`': { code: 'Backquote', windowsVirtualKeyCode: 192, base: '`' },
+  '~': { code: 'Backquote', windowsVirtualKeyCode: 192, base: '`', shift: true },
+  '!': { code: 'Digit1', windowsVirtualKeyCode: 49, base: '1', shift: true },
+  '@': { code: 'Digit2', windowsVirtualKeyCode: 50, base: '2', shift: true },
+  '#': { code: 'Digit3', windowsVirtualKeyCode: 51, base: '3', shift: true },
+  $: { code: 'Digit4', windowsVirtualKeyCode: 52, base: '4', shift: true },
+  '%': { code: 'Digit5', windowsVirtualKeyCode: 53, base: '5', shift: true },
+  '^': { code: 'Digit6', windowsVirtualKeyCode: 54, base: '6', shift: true },
+  '&': { code: 'Digit7', windowsVirtualKeyCode: 55, base: '7', shift: true },
+  '*': { code: 'Digit8', windowsVirtualKeyCode: 56, base: '8', shift: true },
+  '(': { code: 'Digit9', windowsVirtualKeyCode: 57, base: '9', shift: true },
+  ')': { code: 'Digit0', windowsVirtualKeyCode: 48, base: '0', shift: true },
+};
+
+function resolveKeySpec(rawKeys, userAgent = '') {
+  const raw = String(rawKeys ?? '');
+  const isMac = /mac/i.test(userAgent);
+  const os = isMac ? 'mac' : (/win/i.test(userAgent) ? 'win' : 'linux');
+
+  let modifierTokens = [];
+  let mainKey = raw;
+  if (raw === ' ' || raw === '+') {
+    mainKey = raw;
+  } else if (raw.endsWith('++')) {
+    modifierTokens = raw.slice(0, -2).split('+').map((s) => s.trim()).filter(Boolean);
+    mainKey = '+';
+  } else {
+    const parts = raw.split('+').map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 0) {
+      modifierTokens = parts.slice(0, -1);
+      mainKey = parts[parts.length - 1];
+    }
+  }
+
+  let modifiers = 0;
+  for (const token of modifierTokens) {
+    const lower = token.toLowerCase();
+    if (lower === 'alt' || lower === 'option') modifiers |= 1;
+    else if (lower === 'ctrl' || lower === 'control') modifiers |= 2;
+    else if (lower === 'meta' || lower === 'cmd' || lower === 'command') modifiers |= 4;
+    else if (lower === 'mod') modifiers |= isMac ? 4 : 2;
+    else if (lower === 'shift') modifiers |= 8;
+  }
+
+  const hasNonShiftModifier = (modifiers & (1 | 2 | 4)) !== 0;
+  const named = mainKey === ' ' ? NAMED_KEY_SPECS.space : NAMED_KEY_SPECS[mainKey.toLowerCase()];
+  if (named) {
+    const base = { key: named.key, code: named.code, windowsVirtualKeyCode: named.windowsVirtualKeyCode };
+    const keyDown = !hasNonShiftModifier && named.text
+      ? { ...base, text: named.text, unmodifiedText: named.text }
+      : base;
+    return { modifiers, keyDown, keyUp: base, os };
+  }
+
+  if (mainKey.length === 1) {
+    if (/^[a-zA-Z]$/.test(mainKey)) {
+      const upper = mainKey.toUpperCase();
+      const lower = mainKey.toLowerCase();
+      const effectiveKey = hasNonShiftModifier
+        ? ((modifiers & 8) ? upper : lower)
+        : ((modifiers & 8) || mainKey === upper ? upper : lower);
+      if (!hasNonShiftModifier && mainKey === upper && mainKey !== lower) modifiers |= 8;
+      const base = { key: effectiveKey, code: `Key${upper}`, windowsVirtualKeyCode: upper.charCodeAt(0) };
+      const keyDown = !hasNonShiftModifier
+        ? { ...base, text: effectiveKey, unmodifiedText: lower }
+        : base;
+      return { modifiers, keyDown, keyUp: base, os };
+    }
+    if (/^[0-9]$/.test(mainKey)) {
+      const base = { key: mainKey, code: `Digit${mainKey}`, windowsVirtualKeyCode: mainKey.charCodeAt(0) };
+      const keyDown = !hasNonShiftModifier
+        ? { ...base, text: mainKey, unmodifiedText: mainKey }
+        : base;
+      return { modifiers, keyDown, keyUp: base, os };
+    }
+    const punct = PUNCTUATION_KEY_SPECS[mainKey];
+    if (punct) {
+      if (punct.shift) modifiers |= 8;
+      const base = { key: mainKey, code: punct.code, windowsVirtualKeyCode: punct.windowsVirtualKeyCode };
+      const keyDown = !hasNonShiftModifier
+        ? { ...base, text: mainKey, unmodifiedText: punct.base }
+        : base;
+      return { modifiers, keyDown, keyUp: base, os };
+    }
+    const base = { key: mainKey, code: '', windowsVirtualKeyCode: 0 };
+    const keyDown = !hasNonShiftModifier
+      ? { ...base, text: mainKey, unmodifiedText: mainKey }
+      : base;
+    return { modifiers, keyDown, keyUp: base, os };
+  }
+
+  const base = { key: mainKey, code: mainKey, windowsVirtualKeyCode: 0 };
+  return { modifiers, keyDown: base, keyUp: base, os };
 }
 
 // --- Command Handlers ---
@@ -1617,47 +1788,31 @@ async function executeCommand(action, args, sessionName) {
       if (args.focus_emulation) {
         await cdpSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true });
       }
-      const raw = String(args.keys || '');
-      const parts = raw.split('+').map((s) => s.trim()).filter(Boolean);
-      const mainKey = parts[parts.length - 1] || raw;
-      const isMac = /mac/i.test(navigator.userAgent || '');
-      let modifiers = 0;
-      for (const p of parts.slice(0, -1)) {
-        const lower = p.toLowerCase();
-        if (lower === 'alt' || lower === 'option') modifiers |= 1;
-        else if (lower === 'ctrl' || lower === 'control') modifiers |= 2;
-        else if (lower === 'meta' || lower === 'cmd' || lower === 'command') modifiers |= 4;
-        else if (lower === 'mod') modifiers |= isMac ? 4 : 2;
-        else if (lower === 'shift') modifiers |= 8;
-      }
-      const keyMap = {
-        Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 },
-        Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
-        Tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
-        Backspace: { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 },
-        ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
-        ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 },
-        Space: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 },
-      };
-      const spec = keyMap[mainKey] || {
-        key: mainKey,
-        code: mainKey.length === 1 ? `Key${mainKey.toUpperCase()}` : mainKey,
-        windowsVirtualKeyCode: mainKey.length === 1 ? mainKey.toUpperCase().charCodeAt(0) : 0,
-      };
       const repeat = Math.min(20, Math.max(1, Number(args.repeat) || 1));
-      for (let i = 0; i < repeat; i++) {
+      const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+      const os = /mac/i.test(ua) ? 'mac' : (/win/i.test(ua) ? 'win' : 'linux');
+      if (typeof args.text === 'string' && args.text.length > 0 && !args.keys) {
+        for (let i = 0; i < repeat; i += 1) {
+          await cdpSend(tabId, 'Input.insertText', { text: args.text });
+        }
+        return { success: true, dispatched: args.text, mode: 'insertText', repeat, os };
+      }
+      const raw = String(args.keys ?? '');
+      if (!raw) throw new Error('Specify keys or text for send_keys');
+      const resolved = resolveKeySpec(raw, ua);
+      for (let i = 0; i < repeat; i += 1) {
         await cdpSend(tabId, 'Input.dispatchKeyEvent', {
           type: 'keyDown',
-          modifiers,
-          ...spec,
+          modifiers: resolved.modifiers,
+          ...resolved.keyDown,
         });
         await cdpSend(tabId, 'Input.dispatchKeyEvent', {
           type: 'keyUp',
-          modifiers,
-          ...spec,
+          modifiers: resolved.modifiers,
+          ...resolved.keyUp,
         });
       }
-      return { success: true, dispatched: raw, repeat, os: isMac ? 'mac' : (/win/i.test(navigator.userAgent || '') ? 'win' : 'linux') };
+      return { success: true, dispatched: raw, repeat, os: resolved.os };
     }
 
     case 'screenshot': {
@@ -1665,8 +1820,9 @@ async function executeCommand(action, args, sessionName) {
       const tab = await ensureTabExists(tabId);
       const format = args.format === 'jpeg' ? 'jpeg' : 'png';
       const quality = format === 'jpeg' ? Math.min(100, Math.max(1, Number(args.quality) || 80)) : undefined;
+      const fullPage = args.full_page === true;
 
-      // Use debugger for element-scoped or background capture; fast captureVisibleTab if active & full viewport
+      // Use debugger for element-scoped, full-page, or background capture; fast captureVisibleTab if active & viewport
       if (args.selector) {
         const rect = await runInPage(tabId, pageLocateRect, [args.selector], 'ISOLATED');
         if (!rect?.found) throw new Error(`Element not found: ${args.selector}`);
@@ -1684,20 +1840,30 @@ async function executeCommand(action, args, sessionName) {
         return { base64: res.data, format, pageTitle: tab.title || 'element' };
       }
 
-      if (tab.active && !attachedDebuggers.has(tabId)) {
-        const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {
-          format,
-          ...(quality ? { quality } : {}),
-        });
-        const base64 = dataUrl.split(',')[1] || '';
-        return { base64, format, pageTitle: tab.title || 'screenshot' };
+      if (!fullPage && tab.active && !attachedDebuggers.has(tabId)) {
+        try {
+          const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {
+            format,
+            ...(quality ? { quality } : {}),
+          });
+          const base64 = dataUrl.split(',')[1] || '';
+          if (base64) return { base64, format, pageTitle: tab.title || 'screenshot' };
+        } catch {
+          // Fall back to CDP when the window is minimized, occluded, or captureVisibleTab fails.
+        }
       }
 
       const res = await cdpSend(tabId, 'Page.captureScreenshot', {
         format,
         ...(quality ? { quality } : {}),
+        ...(fullPage ? { captureBeyondViewport: true } : {}),
       });
-      return { base64: res.data, format, pageTitle: tab.title || 'screenshot' };
+      return {
+        base64: res.data,
+        format,
+        pageTitle: tab.title || 'screenshot',
+        ...(fullPage ? { full_page: true } : {}),
+      };
     }
 
     case 'save_as_pdf': {
@@ -1845,6 +2011,7 @@ function scheduleReconnect() {
     reconnectTimer = null;
     connect();
   }, reconnectDelayMs);
+  reconnectTimer.unref?.();
   reconnectDelayMs = Math.min(10000, Math.floor(reconnectDelayMs * 1.5));
 }
 
@@ -1925,6 +2092,7 @@ async function connect() {
     const pairingToken = await resolvePairingToken({ forceReload: shouldReload });
     if (!wsUrl) {
       pairingRequired = true;
+      scheduleReconnect();
       return;
     }
     if (ws) return;
@@ -2053,4 +2221,6 @@ export const __test = {
   statusUrlFor,
   probeDaemon,
   pageSnapshot,
+  pageResolveFill,
+  resolveKeySpec,
 };
