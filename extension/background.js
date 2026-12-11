@@ -1045,7 +1045,11 @@ async function executeCommand(action, args, sessionName) {
             const gid = await chrome.tabs.group(opts);
             st.groupId = gid;
             await chrome.tabGroups.update(gid, { title: String(args.group_title) });
-          } catch {}
+          } catch {
+            // The remembered group may have been closed by the user; forget it so
+            // the next attempt starts from a fresh group instead of failing again.
+            st.groupId = null;
+          }
         }
       }
       st.currentTabId = tab.id;
@@ -1174,9 +1178,18 @@ async function executeCommand(action, args, sessionName) {
           failedTabs.push({ tabId: tid, error: err?.message || String(err) });
         }
       }
+      // Session-scoped observation state must not outlive the work.
+      for (const [cursorId, cached] of snapshotCursors) {
+        if (cached.session === sessionName) snapshotCursors.delete(cursorId);
+      }
+      const groupIdBefore = st.groupId;
+      const keepGroup = args.keep_group === true && groupIdBefore != null;
       st.currentTabId = null;
+      // Release the (possibly now empty) Chrome group so a later navigate with
+      // group_title creates a fresh group instead of reusing a stale groupId.
+      st.groupId = keepGroup ? groupIdBefore : null;
       st.workId = makeWorkId();
-      return {
+      const reply = {
         success: true,
         closed: closedTabIds.length,
         closedTabIds,
@@ -1184,7 +1197,12 @@ async function executeCommand(action, args, sessionName) {
         handoffTabIds,
         failedTabs,
         remainingTabIds: Array.from(st.tabs.keys()),
+        ...(keepGroup ? { keptGroupId: groupIdBefore } : {}),
       };
+      // Drop empty session state so nothing stale is restored after a restart.
+      // When keep_group was requested the group reference stays reachable in memory.
+      if (!st.tabs.size && st.currentTabId === null && !keepGroup) sessions.delete(sessionName);
+      return reply;
     }
 
     case 'snapshot': {
@@ -1675,32 +1693,39 @@ async function executeCommand(action, args, sessionName) {
       await ensureTabExists(tabId);
       const files = Array.isArray(args.files) ? args.files : [];
       if (!files.length) throw new Error('Missing files array');
-      // Tag element via temporary data attribute so DOM.querySelector locates it reliably even for @e refs
-      const tagged = await runInPage(
-        tabId,
-        (sel) => {
-          const el = sel.startsWith('@e') ? window.__tabbeamRefs?.get(sel) : document.querySelector(sel);
-          if (!el) return false;
-          el.setAttribute('data-tabbeam-upload-target', '1');
-          return true;
-        },
-        [args.selector],
-        'ISOLATED',
-      );
-      if (!tagged) throw new Error(`Upload input not found: ${args.selector}`);
-      const doc = await cdpSend(tabId, 'DOM.getDocument', { depth: 1 });
-      const node = await cdpSend(tabId, 'DOM.querySelector', {
-        nodeId: doc.root.nodeId,
-        selector: '[data-tabbeam-upload-target="1"]',
-      });
-      await runInPage(
-        tabId,
-        () => document.querySelector('[data-tabbeam-upload-target="1"]')?.removeAttribute('data-tabbeam-upload-target'),
-        [],
-        'ISOLATED',
-      );
-      if (!node?.nodeId) throw new Error('Could not resolve upload input nodeId');
-      await cdpSend(tabId, 'DOM.setFileInputFiles', { nodeId: node.nodeId, files });
+      // Per-call marker so concurrent uploads on the same page cannot locate each
+      // other's element, and cleanup always runs even when a CDP step throws.
+      const marker = crypto.randomUUID();
+      const markerSelector = `[data-tabbeam-upload-target="${marker}"]`;
+      let node;
+      try {
+        const tagged = await runInPage(
+          tabId,
+          (sel, token) => {
+            const el = sel.startsWith('@e') ? window.__tabbeamRefs?.get(sel) : document.querySelector(sel);
+            if (!el) return false;
+            el.setAttribute('data-tabbeam-upload-target', token);
+            return true;
+          },
+          [args.selector, marker],
+          'ISOLATED',
+        );
+        if (!tagged) throw new Error(`Upload input not found: ${args.selector}`);
+        const doc = await cdpSend(tabId, 'DOM.getDocument', { depth: 1 });
+        node = await cdpSend(tabId, 'DOM.querySelector', {
+          nodeId: doc.root.nodeId,
+          selector: markerSelector,
+        });
+        if (!node?.nodeId) throw new Error('Could not resolve upload input nodeId');
+        await cdpSend(tabId, 'DOM.setFileInputFiles', { nodeId: node.nodeId, files });
+      } finally {
+        await runInPage(
+          tabId,
+          (token) => document.querySelector(`[data-tabbeam-upload-target="${token}"]`)?.removeAttribute('data-tabbeam-upload-target'),
+          [marker],
+          'ISOLATED',
+        ).catch(() => {});
+      }
       return { success: true, fileCount: files.length };
     }
 
@@ -1901,3 +1926,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 });
 
 connect();
+
+// Exposed for Node-based unit tests; importing this module in Chrome is unaffected.
+export const __test = {
+  executeCommand,
+  sessions,
+  snapshotCursors,
+  networkCaptures,
+  attachedDebuggers,
+};

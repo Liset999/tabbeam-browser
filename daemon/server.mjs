@@ -6,17 +6,30 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { DEFAULT_HOST, DEFAULT_PORT, makeWsUrl, readApiToken, resolveConfig } from './config.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const LOCAL_PAIRING_FILE = path.resolve(__dirname, '..', 'extension', 'pairing.local.json');
 const STABLE_PAIRING_FILE = path.join(os.homedir(), '.config', 'tabbeam-browser', 'extension', 'pairing.local.json');
 
+const legacyEnv = (name, fallback = '') => process.env[name] ?? fallback;
+const HOST = legacyEnv('TABBEAM_BROWSER_HOST', process.env.LANBO_BRIDGE_HOST || '127.0.0.1');
+const PORT = Number(legacyEnv('TABBEAM_BROWSER_PORT', process.env.LANBO_BRIDGE_PORT || 10088));
+const API_TOKEN = legacyEnv('TABBEAM_BROWSER_API_TOKEN', process.env.LANBO_BRIDGE_API_TOKEN || '');
 const OUTPUT_DIR = path.join(os.tmpdir(), 'tabbeam-browser');
 const STARTED_AT = Date.now();
+const BODY_TIMEOUT_MS = 30000;
 
 fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+
+// A closed stdout/stderr pipe (parent terminal or supervisor went away) must not
+// crash the daemon; EPIPE is expected during shutdown and harmless.
+function installStdioGuards() {
+  const swallow = () => {};
+  process.stdout.on('error', swallow);
+  process.stderr.on('error', swallow);
+}
+installStdioGuards();
 
 function sanitizeFilename(name, fallback = 'capture') {
   const cleaned = String(name || fallback)
@@ -27,13 +40,16 @@ function sanitizeFilename(name, fallback = 'capture') {
   return cleaned || fallback;
 }
 
-function writeBinaryArtifact(base64Data, defaultExt, explicitPath, suggestedTitle) {
+export function writeBinaryArtifact(base64Data, defaultExt, explicitPath, suggestedTitle) {
   const buf = Buffer.from(base64Data, 'base64');
   let targetPath = explicitPath ? path.resolve(String(explicitPath)) : '';
   if (!targetPath) {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const safeTitle = sanitizeFilename(suggestedTitle, 'page');
-    targetPath = path.join(OUTPUT_DIR, `${safeTitle}-${stamp}.${defaultExt}`);
+    // Random suffix keeps concurrent captures with the same title/timestamp from
+    // overwriting each other when several commands finish within the same ms.
+    const unique = crypto.randomBytes(4).toString('hex');
+    targetPath = path.join(OUTPUT_DIR, `${safeTitle}-${stamp}-${unique}.${defaultExt}`);
   }
   fs.mkdirSync(path.dirname(targetPath), { recursive: true });
   fs.writeFileSync(targetPath, buf);
@@ -73,28 +89,93 @@ function sendUnauthorized(res) {
   });
 }
 
-function readJsonBody(req, maxBytes = 16 * 1024 * 1024) {
+export function readJsonBody(req, maxBytes = 16 * 1024 * 1024, timeoutMs = BODY_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
-    req.on('data', (chunk) => {
+    let settled = false;
+    let timer = null;
+
+    const cleanup = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      req.removeListener('data', onData);
+      req.removeListener('end', onEnd);
+      req.removeListener('aborted', onAborted);
+      req.removeListener('close', onClose);
+      // Keep onError attached: a late socket error after settling would otherwise
+      // be emitted with no listener and crash the process.
+    };
+
+    const fail = (error, destroySocket = false) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (destroySocket) {
+        try { req.destroy(); } catch {}
+      }
+      reject(error);
+    };
+
+    const succeed = (value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(value);
+    };
+
+    function onData(chunk) {
+      if (settled) return;
       total += chunk.length;
       if (total > maxBytes) {
-        reject(new Error('Request body too large'));
-        req.destroy();
+        const error = new Error(`Request body exceeds ${maxBytes} bytes`);
+        error.code = 'body_too_large';
+        fail(error, true);
         return;
       }
       chunks.push(chunk);
-    });
-    req.on('end', () => {
+    }
+
+    function onEnd() {
       try {
         const text = Buffer.concat(chunks).toString('utf8').trim();
-        resolve(text ? JSON.parse(text) : {});
+        succeed(text ? JSON.parse(text) : {});
       } catch (err) {
-        reject(new Error(`Invalid JSON: ${err.message}`));
+        // Keep the socket alive so the route can still send a 400 response.
+        fail(new Error(`Invalid JSON: ${err.message}`));
       }
-    });
-    req.on('error', reject);
+    }
+
+    function onError(err) {
+      fail(err instanceof Error ? err : new Error(String(err)));
+    }
+
+    function onAborted() {
+      const error = new Error('Request aborted before body was fully received');
+      error.code = 'request_aborted';
+      fail(error);
+    }
+
+    function onClose() {
+      if (settled || req.complete) return;
+      const error = new Error('Connection closed before request body was fully received');
+      error.code = 'request_closed';
+      fail(error);
+    }
+
+    if (timeoutMs > 0) {
+      timer = setTimeout(() => {
+        const error = new Error(`Request body timed out after ${timeoutMs}ms`);
+        error.code = 'body_timeout';
+        fail(error, true);
+      }, timeoutMs);
+    }
+
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onError);
+    req.on('aborted', onAborted);
+    req.on('close', onClose);
   });
 }
 
@@ -147,20 +228,27 @@ function dispatchToExtension(activeExtensionWs, pendingRequests, action, args, s
   });
 }
 
-function postProcessResult(action, args, reply) {
+export function postProcessResult(action, args, reply) {
   if (!reply || !reply.ok || !reply.data) return reply;
   const data = reply.data;
 
   if (action === 'motion_test' && Array.isArray(data.screenshots)) {
     const images = [];
-    for (const { phase, base64 } of data.screenshots) {
+    // Older extension builds (or partial replies) may omit capture_errors; never
+    // let a failed screenshot write turn into a TypeError and lose the result.
+    const captureErrors = Array.isArray(data.capture_errors) ? data.capture_errors : [];
+    for (const shot of data.screenshots) {
+      const phase = typeof shot?.phase === 'string' ? shot.phase : `frame_${images.length}`;
       try {
-        images.push({ phase, ...writeBinaryArtifact(base64, 'png', null, 'motion-' + phase + '-' + crypto.randomUUID()) });
+        if (typeof shot?.base64 !== 'string' || !shot.base64) {
+          throw new Error('Screenshot frame is missing base64 data');
+        }
+        images.push({ phase, ...writeBinaryArtifact(shot.base64, 'png', null, 'motion-' + phase + '-' + crypto.randomUUID()) });
       } catch (error) {
-        data.capture_errors.push({ phase, message: error.message });
+        captureErrors.push({ phase, message: error?.message || String(error) });
       }
     }
-    return { ...reply, data: { ...data, screenshots: images } };
+    return { ...reply, data: { ...data, screenshots: images, capture_errors: captureErrors } };
   }
 
   if (action === 'screenshot' && data.base64) {
@@ -204,7 +292,7 @@ function postProcessResult(action, args, reply) {
   return reply;
 }
 
-export function loadPairingTokens({ wsUrl = makeWsUrl(DEFAULT_HOST, DEFAULT_PORT) } = {}) {
+function loadPairingTokens() {
   const configRoot = path.join(os.homedir(), '.config');
   const files = [
     path.join(configRoot, 'tabbeam-browser', 'pairing-token'),
@@ -224,7 +312,7 @@ export function loadPairingTokens({ wsUrl = makeWsUrl(DEFAULT_HOST, DEFAULT_PORT
   for (const targetFile of [LOCAL_PAIRING_FILE, STABLE_PAIRING_FILE]) {
     try {
       if (fs.existsSync(path.dirname(targetFile))) {
-        fs.writeFileSync(targetFile, JSON.stringify({ token: tokens[0], wsUrl }) + '\n', { mode: 0o600 });
+        fs.writeFileSync(targetFile, JSON.stringify({ token: tokens[0] }) + '\n', { mode: 0o600 });
       }
     } catch {
       // Ignore when extension directory is read-only or unavailable
@@ -324,15 +412,7 @@ async function executeBatch(getActiveWs, pendingRequests, args, session, default
   return { ok: true, data };
 }
 
-export function createBridgeServer(options = {}) {
-  const {
-    pairingToken,
-    pairingTokens: configuredPairingTokens,
-    apiToken = readApiToken(),
-    port = DEFAULT_PORT,
-    wsUrl = makeWsUrl(DEFAULT_HOST, port),
-  } = options;
-  const pairingTokens = configuredPairingTokens || (pairingToken ? [pairingToken] : loadPairingTokens({ wsUrl }));
+export function createBridgeServer({ pairingToken, pairingTokens = pairingToken ? [pairingToken] : loadPairingTokens(), apiToken = API_TOKEN } = {}) {
   /** @type {import('ws').WebSocket | null} */
   let activeExtensionWs = null;
   let extensionMeta = { version: null, profileHint: null, connectedAt: null };
@@ -349,7 +429,7 @@ export function createBridgeServer(options = {}) {
         return sendJson(res, 200, {
           ok: true,
           running: true,
-          port: server.address()?.port || port,
+          port: server.address()?.port || PORT,
           uptime_seconds: Math.floor((Date.now() - STARTED_AT) / 1000),
           extension_connected: Boolean(activeExtensionWs && activeExtensionWs.readyState === 1),
           extension_version: extensionMeta.version,
@@ -372,9 +452,10 @@ export function createBridgeServer(options = {}) {
         try {
           body = await readJsonBody(req);
         } catch (err) {
-          return sendJson(res, 400, {
+          if (res.destroyed || res.writableEnded) return;
+          return sendJson(res, err?.code === 'body_timeout' ? 408 : 400, {
             ok: false,
-            error: { code: 'bad_request', message: err.message },
+            error: { code: err?.code || 'bad_request', message: err.message },
           });
         }
 
@@ -415,6 +496,16 @@ export function createBridgeServer(options = {}) {
   });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 * 1024 });
+
+  // Minimal, explicit teardown for signal handling and for callers that want to
+  // stop the daemon without leaving websocket clients keeping the loop alive.
+  server.closeBridge = () => {
+    try { server.close(); } catch {}
+    for (const client of wss.clients) {
+      try { client.terminate(); } catch {}
+    }
+    try { wss.close(); } catch {}
+  };
 
   server.on('upgrade', (request, socket, head) => {
     const urlPath = (request.url || '/').split('?')[0];
@@ -503,28 +594,18 @@ export function createBridgeServer(options = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  let config;
-  try {
-    config = resolveConfig();
-  } catch (error) {
-    console.error(`[tabbeam-browser] ${error.message}`);
-    process.exitCode = 1;
-  }
+  const server = createBridgeServer();
+  server.listen(PORT, HOST, () => {
+    console.log(`[tabbeam-browser] listening on http://${HOST}:${PORT} (ws://${HOST}:${PORT}/ws)`);
+  });
 
-  if (config) {
-    const server = createBridgeServer({ port: config.port, wsUrl: config.wsUrl, apiToken: config.apiToken });
-    server.once('error', (error) => {
-      if (error.code === 'EADDRINUSE') {
-        console.error(`[tabbeam-browser] Cannot start on ${config.host}:${config.port}: the port is already in use. Set TABBEAM_BROWSER_PORT to another port.`);
-      } else if (error.code === 'EACCES') {
-        console.error(`[tabbeam-browser] Cannot listen on ${config.host}:${config.port}: permission was denied. Choose a permitted port.`);
-      } else {
-        console.error(`[tabbeam-browser] Cannot start on ${config.host}:${config.port}: ${error.message}`);
-      }
-      process.exitCode = 1;
-    });
-    server.listen(config.port, config.host, () => {
-      console.log(`[tabbeam-browser] listening on http://${config.host}:${config.port} (${config.wsUrl})`);
-    });
-  }
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    try { server.closeBridge(); } catch {}
+    process.exit(0);
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 }

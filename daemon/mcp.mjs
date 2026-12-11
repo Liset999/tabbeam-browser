@@ -26,6 +26,16 @@ const DAEMON_PORT = daemonConfig.port;
 const DEFAULT_SESSION = process.env.TABBEAM_BROWSER_SESSION || process.env.LANBO_BRIDGE_SESSION || `mcp-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
 const API_TOKEN = daemonConfig.apiToken;
 
+// The MCP client may close the stdio pipe at any time; EPIPE is expected then and
+// must not crash a bridge that is still shutting down.
+function installStdioGuards() {
+  const swallow = () => {};
+  process.stdout.on('error', swallow);
+  process.stderr.on('error', swallow);
+  process.stdin.on('error', swallow);
+}
+installStdioGuards();
+
 function httpJson(method, urlPath, body = null, timeoutMs = 50000) {
   return new Promise((resolve, reject) => {
     const payload = body ? JSON.stringify(body) : null;
@@ -510,7 +520,12 @@ function commandSocketTimeoutMs(action, args) {
 }
 
 function writeRpc(obj) {
-  process.stdout.write(JSON.stringify(obj) + '\n');
+  if (process.stdout.destroyed || process.stdout.writableEnded) return;
+  try {
+    process.stdout.write(JSON.stringify(obj) + '\n');
+  } catch {
+    // A broken stdout means the client has gone away; stop writing silently.
+  }
 }
 
 async function handleRequest(msg) {
@@ -619,6 +634,19 @@ async function handleRequest(msg) {
 }
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+
+let shuttingDown = false;
+const shutdown = () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  try { rl.close(); } catch {}
+  process.exit(0);
+};
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
+// The client closing stdin is the normal MCP shutdown signal.
+rl.on('close', shutdown);
+
 rl.on('line', (line) => {
   const trimmed = line.trim();
   if (!trimmed) return;
