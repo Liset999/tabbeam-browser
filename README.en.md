@@ -19,9 +19,7 @@ Instead of installing a separate 1 GB Chromium browser, stealing your active win
 
 Controlled local benchmark on macOS arm64: every tool loads the exact same HTML served from `127.0.0.1` (no network jitter or login-state differences), 3-run medians. Note: `ego lite` runs in its own bundled Chromium app while the others run in Chrome.
 
-![Snapshot Latency and Payload Size Comparison](docs/assets/benchmark-snapshot.png)
-
-![End-to-End Flow Time and Extra Memory RSS Comparison](docs/assets/benchmark-flow-memory.png)
+![Tabbeam Browser 1.4.0 Controlled Multi-Dimensional Benchmark Overview](docs/assets/benchmark-overview.png)
 
 <details>
 <summary>View raw numbers and reproduction commands</summary>

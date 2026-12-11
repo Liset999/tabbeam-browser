@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate publication-style matplotlib benchmark charts for Tabbeam Browser.
+"""Generate a unified 2x2 publication-style matplotlib benchmark figure for Tabbeam Browser.
 
 Run with uv (no global install needed):
     uv run --with matplotlib --with numpy python3 scripts/generate_charts.py
@@ -10,11 +10,11 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
+from matplotlib.patches import Rectangle
 
 OUT_DIR = os.path.join(os.path.dirname(__file__), "..", "docs", "assets")
 os.makedirs(OUT_DIR, exist_ok=True)
 
-# Register macOS Hiragino Sans GB / fallback CJK font for crisp Chinese labels
 for fp in [
     "/System/Library/Fonts/Hiragino Sans GB.ttc",
     "/System/Library/Fonts/STHeiti Medium.ttc",
@@ -29,209 +29,206 @@ for fp in [
 plt.rcParams["axes.unicode_minus"] = False
 plt.rcParams["figure.facecolor"] = "#FFFFFF"
 plt.rcParams["axes.facecolor"] = "#FFFFFF"
-plt.rcParams["axes.edgecolor"] = "#334155"
-plt.rcParams["axes.linewidth"] = 0.9
 
-BLUE = "#2563EB"
-BLUE_LIGHT = "#60A5FA"
-TEAL = "#0D9488"
-SLATE = "#94A3B8"
-SLATE_DARK = "#64748B"
-AMBER = "#F59E0B"
-CORAL = "#EF4444"
+BLUE = "#1D5BF5"
+BLUE_MID = "#60A5FA"
+GRAY = "#CBD5E1"
+GRAY_DARK = "#94A3B8"
+TEXT_DARK = "#0F172A"
+TEXT_MUTED = "#475569"
+GRID_COLOR = "#E2E8F0"
 
 
-def style_ax(ax, ylabel, title):
-    ax.set_title(title, fontsize=13, fontweight="bold", color="#0F172A", pad=14)
-    ax.set_ylabel(ylabel, fontsize=10.5, color="#334155", fontweight="bold")
+def style_ax(ax, title, ylabel, direction_hint, xlabel=None, hint_loc="left"):
+    ax.set_title(title, fontsize=12.5, fontweight="bold", color=TEXT_DARK, loc="left", pad=12)
+    ax.set_ylabel(ylabel, fontsize=10, color=TEXT_MUTED, fontweight="bold")
+    if xlabel:
+        ax.set_xlabel(xlabel, fontsize=10, color=TEXT_MUTED, fontweight="bold")
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     ax.spines["left"].set_color("#CBD5E1")
     ax.spines["bottom"].set_color("#94A3B8")
-    ax.yaxis.grid(True, linestyle="--", linewidth=0.7, alpha=0.65, color="#CBD5E1")
+    ax.yaxis.grid(True, linestyle="--", linewidth=0.75, alpha=0.7, color=GRID_COLOR)
     ax.set_axisbelow(True)
-    ax.tick_params(axis="x", colors="#1E293B", labelsize=9.5)
-    ax.tick_params(axis="y", colors="#475569", labelsize=9.5)
-
-
-def build_snapshot_chart():
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.6, 5.0), dpi=240)
-    fig.suptitle(
-        "网页快照基准对比（控制变量 · 3 轮中位数 · 越低越好）",
-        fontsize=14.5,
+    ax.tick_params(axis="x", colors="#1E293B", labelsize=9.2)
+    ax.tick_params(axis="y", colors="#475569", labelsize=9.2)
+    hx, ha = (0.02, "left") if hint_loc == "left" else (0.98, "right")
+    ax.text(
+        hx,
+        0.96,
+        direction_hint,
+        transform=ax.transAxes,
+        ha=ha,
+        va="top",
+        fontsize=9.2,
         fontweight="bold",
-        color="#0F172A",
-        y=0.98,
+        color=BLUE,
+        bbox=dict(boxstyle="round,pad=0.3", facecolor="#EFF6FF", edgecolor="#BFDBFE", linewidth=0.9),
     )
 
-    # --- Left: Grouped bar chart for snapshot latency (Light vs Heavy page) ---
-    tools = ["Tabbeam 1.4.0", "ego lite 2.3.1", "Kimi WebBridge\n2.0.41"]
-    light_ms = [7.8, 61.4, 46.7]
-    heavy_ms = [18.1, 44.2, 87.3]
 
-    x = np.arange(len(tools))
-    w = 0.34
-    b1 = ax1.bar(x - w / 2, light_ms, width=w, label="30 卡片轻页", color=[BLUE_LIGHT, "#CBD5E1", "#CBD5E1"], edgecolor="#FFFFFF", linewidth=0.8)
-    b2 = ax1.bar(x + w / 2, heavy_ms, width=w, label="256 KB GitHub 大页", color=[BLUE, SLATE_DARK, SLATE_DARK], edgecolor="#FFFFFF", linewidth=0.8)
+def build_overview():
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 8.8), dpi=240)
+    (ax_pareto, ax_light), (ax_flow, ax_mem) = axes
 
-    style_ax(ax1, "耗时 (ms)", "单次 snapshot 延迟对比")
-    ax1.set_xticks(x)
-    ax1.set_xticklabels(tools)
-    ax1.set_ylim(0, 105)
-
-    for bars in (b1, b2):
-        for idx, bar in enumerate(bars):
-            h = bar.get_height()
-            ax1.text(
-                bar.get_x() + bar.get_width() / 2,
-                h + 2.0,
-                f"{h:.1f}",
-                ha="center",
-                va="bottom",
-                fontsize=9.5,
-                fontweight="bold" if idx == 0 else "normal",
-                color=BLUE if idx == 0 else "#334155",
-            )
-
-    # Custom clean legend
-    from matplotlib.patches import Patch
-    ax1.legend(
-        handles=[
-            Patch(facecolor=BLUE_LIGHT, label="30 卡片轻页 (Tabbeam 蓝 / 竞品浅灰)"),
-            Patch(facecolor=BLUE, label="256 KB GitHub 大页 (Tabbeam 深蓝 / 竞品深灰)"),
-        ],
-        frameon=True,
-        facecolor="#F8FAFC",
-        edgecolor="#E2E8F0",
-        fontsize=8.5,
-        loc="upper left",
+    fig.suptitle(
+        "Tabbeam Browser 1.4.0 多维度控制变量基准对比",
+        fontsize=16,
+        fontweight="bold",
+        color=TEXT_DARK,
+        y=0.978,
+    )
+    fig.text(
+        0.5,
+        0.928,
+        "macOS arm64 · 同一份本地 127.0.0.1 静态 HTML（零公网/登录态差异）· 连续 3 轮中位数 · 蓝色为 Tabbeam，灰色为竞品",
+        ha="center",
+        fontsize=9.5,
+        color=TEXT_MUTED,
     )
 
-    # --- Right: Vertical bar chart for 256 KB snapshot payload size ---
-    p_tools = ["Tabbeam\n1.4.0", "ego lite\n2.3.1", "Chrome DevTools\nMCP", "Kimi WebBridge\n2.0.41"]
-    sizes_kb = [7.80, 11.51, 16.78, 32.92]
-    ratios = ["1.0x", "1.48x", "2.15x", "4.22x"]
-    colors2 = [BLUE, SLATE, SLATE, SLATE_DARK]
+    # ------------------------------------------------------------------
+    # 1. Top-Left: Pareto Scatter (256 KB Page: Latency vs Payload Size)
+    # ------------------------------------------------------------------
+    style_ax(
+        ax_pareto,
+        "① 大页快照效率：速度 × Token 体积 (256 KB 页面)",
+        "单次 snapshot 载荷 (KB)",
+        "↙ 越靠左下角越好（更快 + 更省 Token）",
+        xlabel="单次 snapshot 耗时 (ms)",
+        hint_loc="right",
+    )
+    ax_pareto.xaxis.grid(True, linestyle="--", linewidth=0.75, alpha=0.7, color=GRID_COLOR)
+    ax_pareto.set_xlim(0, 108)
+    ax_pareto.set_ylim(0, 44)
 
-    x2 = np.arange(len(p_tools))
-    bars2 = ax2.bar(x2, sizes_kb, width=0.52, color=colors2, edgecolor="#FFFFFF", linewidth=0.8)
+    # Shaded optimal lower-left quadrant hint
+    ax_pareto.add_patch(
+        Rectangle((0, 0), 30, 13, facecolor="#EFF6FF", edgecolor="#93C5FD", linestyle=":", linewidth=1.0, alpha=0.65, zorder=1)
+    )
 
-    style_ax(ax2, "返回体积 (KB)", "256 KB 大页 snapshot 载荷（直接决定 Token 成本）")
-    ax2.set_xticks(x2)
-    ax2.set_xticklabels(p_tools)
-    ax2.set_ylim(0, 39)
+    pts = [
+        ("Tabbeam 1.4.0\n18.1 ms · 7.8 KB (~1.9k tok)", 18.1, 7.80, BLUE, 150, (3, 21.5), "left", True),
+        ("ego lite 2.3.1\n44.2 ms · 11.5 KB (1.48x)", 44.2, 11.51, GRAY_DARK, 100, (44.2, 2.2), "center", False),
+        ("Kimi WebBridge 2.0.41\n87.3 ms · 32.9 KB (4.22x)", 87.3, 32.92, GRAY_DARK, 100, (82.0, 25.5), "right", False),
+    ]
+    for label, px, py, col, sz, text_xy, ha, use_arrow in pts:
+        ax_pareto.scatter([px], [py], s=sz, color=col, edgecolors="#FFFFFF", linewidths=1.5, zorder=4)
+        ax_pareto.annotate(
+            label,
+            xy=(px, py),
+            xytext=text_xy,
+            textcoords="data",
+            ha=ha,
+            va="bottom",
+            fontsize=8.6,
+            fontweight="bold" if col == BLUE else "normal",
+            color=BLUE if col == BLUE else "#334155",
+            arrowprops=dict(arrowstyle="-", color=BLUE, lw=1.0, alpha=0.7) if use_arrow else None,
+            zorder=5,
+        )
 
-    for idx, (bar, ratio) in enumerate(zip(bars2, ratios)):
-        h = bar.get_height()
-        ax2.text(
-            bar.get_x() + bar.get_width() / 2,
-            h + 0.8,
-            f"{h:.1f} KB\n({ratio})",
+    # Reference horizontal line for Chrome DevTools MCP payload
+    ax_pareto.axhline(16.78, color="#94A3B8", linestyle="-.", linewidth=1.0, alpha=0.8, zorder=2)
+    ax_pareto.text(105, 17.6, "Chrome DevTools MCP 体积基线: 16.8 KB (2.15x)", ha="right", va="bottom", fontsize=8.2, color="#64748B")
+
+    # ------------------------------------------------------------------
+    # 2. Top-Right: Light Page Snapshot Latency (Sorted Best -> Worst)
+    # ------------------------------------------------------------------
+    l_tools = ["Tabbeam\n1.4.0", "Kimi WebBridge\n2.0.41", "ego lite\n2.3.1"]
+    l_ms = [7.8, 46.7, 61.4]
+    l_ratios = ["1.0x", "6.0x", "7.9x"]
+    x_l = np.arange(len(l_tools))
+    bars_l = ax_light.bar(x_l, l_ms, width=0.46, color=[BLUE, GRAY, GRAY], edgecolor="#64748B", linewidth=0.6)
+    bars_l[0].set_edgecolor(BLUE)
+
+    style_ax(ax_light, "② 轻页快照延迟 (30 卡片交互页)", "耗时 (ms)", "↓ 越低越好")
+    ax_light.set_xticks(x_l)
+    ax_light.set_xticklabels(l_tools)
+    ax_light.set_ylim(0, 78)
+
+    for idx, (b, r) in enumerate(zip(bars_l, l_ratios)):
+        h = b.get_height()
+        ax_light.text(
+            b.get_x() + b.get_width() / 2,
+            h + 1.8,
+            f"{h:.1f} ms\n({r})",
             ha="center",
             va="bottom",
-            fontsize=9.2,
+            fontsize=9.3,
             fontweight="bold" if idx == 0 else "normal",
             color=BLUE if idx == 0 else "#334155",
         )
 
-    fig.text(
-        0.5,
-        0.015,
-        "测试环境：macOS arm64 · 本地 127.0.0.1 静态托管同一份 HTML · 零公网与登录态差异 · 3 轮中位数",
-        ha="center",
-        fontsize=8.5,
-        color="#64748B",
-    )
-    plt.tight_layout(rect=[0, 0.045, 1, 0.93])
-    out = os.path.join(OUT_DIR, "benchmark-snapshot.png")
-    fig.savefig(out, dpi=240)
-    plt.close(fig)
-    print(f"Saved {out} ({os.path.getsize(out)} bytes)")
-
-
-def build_flow_memory_chart():
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.6, 5.0), dpi=240, gridspec_kw={"width_ratios": [1.35, 1]})
-    fig.suptitle(
-        "完整交互耗时与后台常驻内存对比（越低越好）",
-        fontsize=14.5,
-        fontweight="bold",
-        color="#0F172A",
-        y=0.98,
-    )
-
-    # --- Left: End-to-end flow time ---
-    labels = [
-        "Tabbeam\nbatch 5步\n(1次调用)",
+    # ------------------------------------------------------------------
+    # 3. Bottom-Left: Full 30-Card Flow Time (Sorted Best -> Worst)
+    # ------------------------------------------------------------------
+    f_labels = [
+        "Tabbeam\nbatch 5步\n(复放)",
         "Tabbeam\nbatch 6步\n(含快照)",
-        "Kimi\nWebBridge\n(6次调用)",
-        "Tabbeam\n逐条 6步\n(6次调用)",
-        "ego lite\n2.3.1\n(1次脚本)",
+        "Kimi\n6步逐条",
+        "Tabbeam\n6步逐条",
+        "ego lite\n6步 JS",
     ]
-    times = [509.1, 512.3, 586.7, 607.7, 1934.0]
-    colors1 = [BLUE, BLUE, SLATE, BLUE_LIGHT, SLATE_DARK]
+    f_ms = [509.1, 512.3, 586.7, 607.7, 1934.0]
+    f_colors = [BLUE, BLUE, GRAY, BLUE_MID, GRAY]
+    x_f = np.arange(len(f_labels))
+    bars_f = ax_flow.bar(x_f, f_ms, width=0.52, color=f_colors, edgecolor="#64748B", linewidth=0.6)
+    bars_f[0].set_edgecolor(BLUE)
+    bars_f[1].set_edgecolor(BLUE)
+    bars_f[3].set_edgecolor(BLUE_MID)
 
-    x1 = np.arange(len(labels))
-    bars1 = ax1.bar(x1, times, width=0.55, color=colors1, edgecolor="#FFFFFF", linewidth=0.8)
-    style_ax(ax1, "总耗时 (ms)", "30 卡片交互全流程耗时")
-    ax1.set_xticks(x1)
-    ax1.set_xticklabels(labels, fontsize=8.8)
-    ax1.set_ylim(0, 2250)
+    style_ax(ax_flow, "③ 交互全流程总耗时 (开页→交互→读结果→清场)", "总耗时 (ms)", "↓ 越低越好")
+    ax_flow.set_xticks(x_f)
+    ax_flow.set_xticklabels(f_labels, fontsize=8.7)
+    ax_flow.set_ylim(0, 2320)
 
-    for idx, bar in enumerate(bars1):
-        h = bar.get_height()
-        extra = "\n(慢 3.8x)" if idx == 4 else ""
-        ax1.text(
-            bar.get_x() + bar.get_width() / 2,
-            h + 35,
-            f"{h:.0f} ms{extra}",
+    for idx, b in enumerate(bars_f):
+        h = b.get_height()
+        tag = "\n(3.8x)" if idx == 4 else ""
+        ax_flow.text(
+            b.get_x() + b.get_width() / 2,
+            h + 40,
+            f"{h:.0f} ms{tag}",
             ha="center",
             va="bottom",
-            fontsize=9.2,
+            fontsize=9.0,
             fontweight="bold" if idx in (0, 1) else "normal",
             color=BLUE if idx in (0, 1) else "#334155",
         )
 
-    # --- Right: Extra Resident Memory (RSS) ---
-    m_labels = ["Tabbeam 1.4.0\n(仅 1 个 Node 进程\n复用现有 Chrome)", "ego lite 2.3.1\n(19 个独立 Chromium\n浏览器进程)"]
-    m_vals = [49.0, 1142.8]
-    x2 = np.arange(len(m_labels))
-    bars2 = ax2.bar(x2, m_vals, width=0.45, color=[BLUE, CORAL], edgecolor="#FFFFFF", linewidth=0.8)
+    # ------------------------------------------------------------------
+    # 4. Bottom-Right: Extra Resident Memory (RSS)
+    # ------------------------------------------------------------------
+    m_labels = ["Tabbeam 1.4.0\n(1 个 Node 进程\n直接复用现有 Chrome)", "ego lite 2.3.1\n(19 个独立 Chromium\n浏览器进程)"]
+    m_mb = [49.0, 1142.8]
+    x_m = np.arange(len(m_labels))
+    bars_m = ax_mem.bar(x_m, m_mb, width=0.40, color=[BLUE, GRAY], edgecolor="#64748B", linewidth=0.6)
+    bars_m[0].set_edgecolor(BLUE)
 
-    style_ax(ax2, "额外内存占用 (MB RSS)", "后台常驻额外内存对比")
-    ax2.set_xticks(x2)
-    ax2.set_xticklabels(m_labels, fontsize=9.2)
-    ax2.set_ylim(0, 1340)
+    style_ax(ax_mem, "④ 后台常驻额外内存占用 (RSS)", "额外内存 (MB)", "↓ 越低越好")
+    ax_mem.set_xticks(x_m)
+    ax_mem.set_xticklabels(m_labels, fontsize=9.2)
+    ax_mem.set_ylim(0, 1420)
 
-    ax2.text(bars2[0].get_x() + bars2[0].get_width() / 2, 49 + 28, "49 MB\n(1.0x)", ha="center", va="bottom", fontsize=10, fontweight="bold", color=BLUE)
-    ax2.text(bars2[1].get_x() + bars2[1].get_width() / 2, 1142.8 + 28, "1,143 MB\n(23.3x)", ha="center", va="bottom", fontsize=10, fontweight="bold", color=CORAL)
-
-    # Draw clean annotation pointing above the "49 MB (1.0x)" label (never crossing text)
-    ax2.annotate(
-        "节省 95.7% 额外内存",
-        xy=(0.04, 265),
-        xytext=(0.14, 760),
-        arrowprops=dict(arrowstyle="->", color=BLUE, lw=1.4, connectionstyle="arc3,rad=0.14"),
-        fontsize=9.5,
-        fontweight="bold",
-        color=BLUE,
-        bbox=dict(boxstyle="round,pad=0.35", facecolor="#EFF6FF", edgecolor="#BFDBFE"),
-    )
+    ax_mem.text(bars_m[0].get_x() + bars_m[0].get_width() / 2, 49 + 30, "49 MB\n(1.0x · 省 95.7%)", ha="center", va="bottom", fontsize=9.5, fontweight="bold", color=BLUE)
+    ax_mem.text(bars_m[1].get_x() + bars_m[1].get_width() / 2, 1142.8 + 30, "1,143 MB\n(23.3x)", ha="center", va="bottom", fontsize=9.5, color="#334155")
 
     fig.text(
         0.5,
-        0.015,
-        "注：fill + click 单步交互延迟 Tabbeam 14.8 ms vs Kimi 16.6 ms vs ego lite 727.7 ms；ego lite 运行在自带独立 Chromium App 中",
+        0.012,
+        "注：ego lite 运行在自带独立 Chromium App 中，其余工具运行在 Chrome Profile；fill + click 单步延迟 Tabbeam 14.8 ms vs Kimi 16.6 ms vs ego lite 727.7 ms。",
         ha="center",
-        fontsize=8.5,
+        fontsize=8.6,
         color="#64748B",
     )
-    plt.tight_layout(rect=[0, 0.045, 1, 0.93])
-    out = os.path.join(OUT_DIR, "benchmark-flow-memory.png")
+
+    plt.tight_layout(rect=[0.01, 0.035, 0.99, 0.915], h_pad=2.4, w_pad=2.2)
+    out = os.path.join(OUT_DIR, "benchmark-overview.png")
     fig.savefig(out, dpi=240)
     plt.close(fig)
     print(f"Saved {out} ({os.path.getsize(out)} bytes)")
 
 
 if __name__ == "__main__":
-    build_snapshot_chart()
-    build_flow_memory_chart()
+    build_overview()
