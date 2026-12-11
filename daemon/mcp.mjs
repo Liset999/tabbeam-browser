@@ -1,0 +1,530 @@
+#!/usr/bin/env node
+import http from 'node:http';
+import readline from 'node:readline';
+
+const DAEMON_HOST = process.env.TABBEAM_BROWSER_HOST || process.env.LANBO_BRIDGE_HOST || '127.0.0.1';
+const DAEMON_PORT = Number(process.env.TABBEAM_BROWSER_PORT || process.env.LANBO_BRIDGE_PORT || 10088);
+const DEFAULT_SESSION = process.env.TABBEAM_BROWSER_SESSION || process.env.LANBO_BRIDGE_SESSION || 'mcp-default';
+const API_TOKEN = process.env.TABBEAM_BROWSER_API_TOKEN || process.env.LANBO_BRIDGE_API_TOKEN || '';
+
+function httpJson(method, urlPath, body = null, timeoutMs = 50000) {
+  return new Promise((resolve, reject) => {
+    const payload = body ? JSON.stringify(body) : null;
+    const req = http.request(
+      {
+        host: DAEMON_HOST,
+        port: DAEMON_PORT,
+        path: urlPath,
+        method,
+        timeout: timeoutMs,
+        headers: payload
+          ? {
+              'Content-Type': 'application/json',
+              'Content-Length': Buffer.byteLength(payload),
+              ...(API_TOKEN ? { Authorization: `Bearer ${API_TOKEN}` } : {}),
+            }
+          : (API_TOKEN ? { Authorization: `Bearer ${API_TOKEN}` } : {}),
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          try {
+            const text = Buffer.concat(chunks).toString('utf8');
+            resolve(JSON.parse(text));
+          } catch (err) {
+            reject(new Error(`Invalid daemon JSON: ${err.message}`));
+          }
+        });
+      },
+    );
+    req.on('timeout', () => {
+      req.destroy(new Error(`Daemon HTTP timeout after ${timeoutMs}ms`));
+    });
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+const TOOLS = [
+  {
+    name: 'browser_status',
+    description: 'Check Tabbeam Browser daemon and Chrome extension connection status.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    action: '__status__',
+  },
+  {
+    name: 'navigate',
+    description: 'Open or navigate a Chrome tab in the designated profile. Does NOT create tab groups unless group_title is explicitly given. Defaults to background=true for newTab so user focus is not stolen.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string' },
+        newTab: { type: 'boolean', description: 'Open a new tab instead of navigating current tab' },
+        background: { type: 'boolean', description: 'Open new tab in background (default true)' },
+        tabId: { type: 'number', description: 'Target existing tabId' },
+        group_title: { type: 'string', description: 'Optional tab group title (omit to avoid tab group clutter)' },
+        session: { type: 'string' },
+      },
+      required: ['url'],
+    },
+    action: 'navigate',
+  },
+  {
+    name: 'find_tab',
+    description: 'Find and select a tab by URL host/prefix in this session, or active:true for the current foreground tab.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string' },
+        active: { type: 'boolean' },
+        session: { type: 'string' },
+      },
+    },
+    action: 'find_tab',
+  },
+  {
+    name: 'list_tabs',
+    description: 'List tabs tracked in the current session.',
+    inputSchema: {
+      type: 'object',
+      properties: { session: { type: 'string' } },
+    },
+    action: 'list_tabs',
+  },
+  {
+    name: 'list_browser_tabs',
+    description: 'List all tabs across all windows in this designated Chrome profile.',
+    inputSchema: { type: 'object', properties: {} },
+    action: 'list_browser_tabs',
+  },
+  {
+    name: 'attach_tab',
+    description: 'Attach an existing browser tabId to this session without changing foreground focus.',
+    inputSchema: {
+      type: 'object',
+      properties: { tabId: { type: 'number' }, session: { type: 'string' } },
+      required: ['tabId'],
+    },
+    action: 'attach_tab',
+  },
+  {
+    name: 'close_tab',
+    description: 'Close a tab by tabId (or the current session tab).',
+    inputSchema: {
+      type: 'object',
+      properties: { tabId: { type: 'number' }, session: { type: 'string' } },
+    },
+    action: 'close_tab',
+  },
+  {
+    name: 'close_session',
+    description: 'Close temporary tabs opened by this session (preserves borrowed tabs).',
+    inputSchema: {
+      type: 'object',
+      properties: { mode: { type: 'string' }, session: { type: 'string' } },
+    },
+    action: 'close_session',
+  },
+  {
+    name: 'mark_tab',
+    description: 'Mark current/specified tab as deliverable or handoff so finish_browser_work retains it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        keep: { type: 'string', enum: ['deliverable', 'handoff'] },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+      required: ['keep'],
+    },
+    action: 'mark_tab',
+  },
+  {
+    name: 'finish_browser_work',
+    description: 'Close temporary working tabs for a workId while preserving user/marked tabs.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        workId: { type: 'string' },
+        keep_group: { type: 'boolean' },
+        session: { type: 'string' },
+      },
+    },
+    action: 'finish_browser_work',
+  },
+  {
+    name: 'snapshot',
+    description: 'Take a lightweight semantic/ARIA snapshot with @e refs of the current or specified tab (no debugger banner needed).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'number' },
+        ref: { type: 'string' },
+        format: { type: 'string', enum: ['tree', 'aria'] },
+        max_chars: { type: 'number' },
+        cursor: { type: 'string' },
+        session: { type: 'string' },
+      },
+    },
+    action: 'snapshot',
+  },
+  {
+    name: 'find',
+    description: 'Search interactive elements on the page by text/role/placeholder and return matching @e refs.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string' },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+      required: ['query'],
+    },
+    action: 'find',
+  },
+  {
+    name: 'read_page',
+    description: 'Read clean document text from the current or specified tab (or embedded frame).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'number' },
+        max_chars: { type: 'number' },
+        start: { type: 'number' },
+        frame: { type: 'string' },
+        session: { type: 'string' },
+      },
+    },
+    action: 'read_page',
+  },
+  {
+    name: 'wait',
+    description: 'Wait until selector, text, or text_gone condition is satisfied (with optional snapshot).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'number' },
+        selector: { type: 'string' },
+        text: { type: 'string' },
+        text_gone: { type: 'string' },
+        frame: { type: 'string' },
+        timeout_ms: { type: 'number' },
+        snapshot: { type: 'boolean' },
+        session: { type: 'string' },
+      },
+    },
+    action: 'wait',
+  },
+  {
+    name: 'click',
+    description: 'Click once. Optionally wait for a visible CSS target and return its scoped snapshot with reusable refs.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        selector: { type: 'string' },
+        wait_for: { type: 'string', description: 'CSS selector for the menu, panel, or option revealed by the click' },
+        timeout_ms: { type: 'integer', minimum: 500, maximum: 60000 },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+      required: ['selector'],
+    },
+    action: 'click',
+  },
+  {
+    name: 'motion_test',
+    description: 'Click a trigger once in a visible tab and sample target geometry, opacity and transform on animation frames. Returns curve, longest frame gap, settling status and optional viewport PNG paths. Works on the same document.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        trigger: { type: 'string', description: 'Button CSS selector or @e ref' },
+        target: { type: 'string', description: 'Observed element CSS selector or @e ref' },
+        duration_ms: { type: 'integer', minimum: 300, maximum: 5000, default: 1800 },
+        settle_ms: { type: 'integer', minimum: 50, default: 200 },
+        screenshots: { type: 'boolean', default: true },
+        tabId: { type: 'number' }, session: { type: 'string' },
+      },
+      required: ['trigger', 'target'],
+    },
+    action: 'motion_test',
+  },
+  {
+    name: 'mouse_click',
+    description: 'Dispatch real trusted pointer events via chrome.debugger on an @e ref or CSS selector.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        selector: { type: 'string' },
+        tabId: { type: 'number' },
+        focus_emulation: { type: 'boolean' },
+        session: { type: 'string' },
+      },
+      required: ['selector'],
+    },
+    action: 'mouse_click',
+  },
+  {
+    name: 'fill',
+    description: 'Clear and fill <input>, <textarea>, or [contenteditable] rich editors by @e ref or CSS selector.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        selector: { type: 'string' },
+        value: { type: 'string' },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+      required: ['selector', 'value'],
+    },
+    action: 'fill',
+  },
+  {
+    name: 'send_keys',
+    description: 'Send keyboard keys (Enter, Escape, Tab, Mod+A, etc.) via chrome.debugger.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        keys: { type: 'string' },
+        repeat: { type: 'number' },
+        focus_emulation: { type: 'boolean' },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+      required: ['keys'],
+    },
+    action: 'send_keys',
+  },
+  {
+    name: 'evaluate',
+    description: 'Execute JavaScript in the target page MAIN world (supports async/await IIFEs, no debugger banner).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        code: { type: 'string' },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+      required: ['code'],
+    },
+    action: 'evaluate',
+  },
+  {
+    name: 'screenshot',
+    description: 'Capture viewport or element screenshot and save to a local file path.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        format: { type: 'string', enum: ['png', 'jpeg'] },
+        quality: { type: 'number' },
+        selector: { type: 'string' },
+        path: { type: 'string' },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+    },
+    action: 'screenshot',
+  },
+  {
+    name: 'save_as_pdf',
+    description: 'Print current page to PDF via chrome.debugger and save to a local file path.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        paper_format: { type: 'string', enum: ['letter', 'a4', 'legal', 'a3', 'tabloid'] },
+        landscape: { type: 'boolean' },
+        scale: { type: 'number' },
+        print_background: { type: 'boolean' },
+        path: { type: 'string' },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+    },
+    action: 'save_as_pdf',
+  },
+  {
+    name: 'network',
+    description: 'Capture/inspect network requests on a tab (cmd: start | stop | list | detail).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        cmd: { type: 'string', enum: ['start', 'stop', 'list', 'detail'] },
+        filter: { type: 'string' },
+        requestId: { type: 'string' },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+      required: ['cmd'],
+    },
+    action: 'network',
+  },
+  {
+    name: 'upload',
+    description: 'Set local file paths on a file input element via chrome.debugger.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        selector: { type: 'string' },
+        files: { type: 'array', items: { type: 'string' } },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+      required: ['selector', 'files'],
+    },
+    action: 'upload',
+  },
+  {
+    name: 'cdp',
+    description: 'Send a raw Chrome DevTools Protocol command via chrome.debugger.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        method: { type: 'string' },
+        params: { type: 'object' },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+      required: ['method'],
+    },
+    action: 'cdp',
+  },
+  {
+    name: 'detach_debugger',
+    description: 'Detach chrome.debugger from a tab (or all attached tabs) to remove the Chrome debugging banner.',
+    inputSchema: {
+      type: 'object',
+      properties: { tabId: { type: 'number' }, session: { type: 'string' } },
+    },
+    action: 'detach_debugger',
+  },
+];
+
+const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
+
+function writeRpc(obj) {
+  process.stdout.write(JSON.stringify(obj) + '\n');
+}
+
+async function handleRequest(msg) {
+  const { id, method, params } = msg;
+
+  if (method === 'initialize') {
+    return writeRpc({
+      jsonrpc: '2.0',
+      id,
+      result: {
+        protocolVersion: params?.protocolVersion || '2024-11-05',
+        capabilities: { tools: {} },
+        serverInfo: { name: 'tabbeam-browser', version: '1.4.0' },
+      },
+    });
+  }
+
+  if (method === 'notifications/initialized') {
+    return;
+  }
+
+  if (method === 'ping') {
+    return writeRpc({ jsonrpc: '2.0', id, result: {} });
+  }
+
+  if (method === 'tools/list') {
+    return writeRpc({
+      jsonrpc: '2.0',
+      id,
+      result: {
+        tools: TOOLS.map(({ name, description, inputSchema }) => ({
+          name,
+          description,
+          inputSchema,
+        })),
+      },
+    });
+  }
+
+  if (method === 'tools/call') {
+    const toolName = params?.name;
+    const tool = TOOL_BY_NAME.get(toolName);
+    if (!tool) {
+      return writeRpc({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          isError: true,
+          content: [{ type: 'text', text: `Unknown tool: ${toolName}` }],
+        },
+      });
+    }
+
+    const args = { ...(params?.arguments || {}) };
+    const session = typeof args.session === 'string' && args.session.trim() ? args.session.trim() : DEFAULT_SESSION;
+    delete args.session;
+
+    try {
+      const reply =
+        tool.action === '__status__'
+          ? await httpJson('GET', '/status', null, 8000)
+          : await httpJson('POST', '/command', { action: tool.action, args, session }, Math.max(55000, Math.min(Number(args.timeout_ms) || 0, 60000) + 15000));
+
+      const isError = reply?.ok === false;
+      return writeRpc({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          isError,
+          content: [{ type: 'text', text: JSON.stringify(reply) }],
+        },
+      });
+    } catch (err) {
+      return writeRpc({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                ok: false,
+                error: {
+                  code: 'daemon_unreachable',
+                  message: `Tabbeam Browser daemon is unreachable on ${DAEMON_HOST}:${DAEMON_PORT}: ${err.message}`,
+                },
+              }),
+            },
+          ],
+        },
+      });
+    }
+  }
+
+  if (id !== undefined && id !== null) {
+    writeRpc({
+      jsonrpc: '2.0',
+      id,
+      error: { code: -32601, message: `Method not found: ${method}` },
+    });
+  }
+}
+
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on('line', (line) => {
+  const trimmed = line.trim();
+  if (!trimmed) return;
+  let msg;
+  try {
+    msg = JSON.parse(trimmed);
+  } catch {
+    return;
+  }
+  handleRequest(msg).catch((err) => {
+    if (msg?.id !== undefined) {
+      writeRpc({
+        jsonrpc: '2.0',
+        id: msg.id,
+        error: { code: -32603, message: err.message },
+      });
+    }
+  });
+});

@@ -1,0 +1,370 @@
+#!/usr/bin/env node
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { WebSocketServer } from 'ws';
+
+const legacyEnv = (name, fallback = '') => process.env[name] ?? fallback;
+const HOST = legacyEnv('TABBEAM_BROWSER_HOST', process.env.LANBO_BRIDGE_HOST || '127.0.0.1');
+const PORT = Number(legacyEnv('TABBEAM_BROWSER_PORT', process.env.LANBO_BRIDGE_PORT || 10088));
+const API_TOKEN = legacyEnv('TABBEAM_BROWSER_API_TOKEN', process.env.LANBO_BRIDGE_API_TOKEN || '');
+const OUTPUT_DIR = path.join(os.tmpdir(), 'tabbeam-browser');
+const STARTED_AT = Date.now();
+
+fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+
+function sanitizeFilename(name, fallback = 'capture') {
+  const cleaned = String(name || fallback)
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+  return cleaned || fallback;
+}
+
+function writeBinaryArtifact(base64Data, defaultExt, explicitPath, suggestedTitle) {
+  const buf = Buffer.from(base64Data, 'base64');
+  let targetPath = explicitPath ? path.resolve(String(explicitPath)) : '';
+  if (!targetPath) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const safeTitle = sanitizeFilename(suggestedTitle, 'page');
+    targetPath = path.join(OUTPUT_DIR, `${safeTitle}-${stamp}.${defaultExt}`);
+  }
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  fs.writeFileSync(targetPath, buf);
+  return { path: targetPath, sizeBytes: buf.length };
+}
+
+function sendJson(res, statusCode, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+  });
+  res.end(body);
+}
+
+function hasApiAccess(req, apiToken) {
+  if (!apiToken) return true;
+  const header = req.headers.authorization || req.headers['x-tabbeam-browser-token'] || req.headers['x-lanbo-bridge-token'] || '';
+  const presented = String(header).startsWith('Bearer ')
+    ? String(header).slice('Bearer '.length).trim()
+    : String(header).trim();
+  return presented.length === apiToken.length && crypto.timingSafeEqual(
+    Buffer.from(presented),
+    Buffer.from(apiToken),
+  );
+}
+
+function sendUnauthorized(res) {
+  return sendJson(res, 401, {
+    ok: false,
+    error: { code: 'unauthorized', message: 'Missing or invalid TABBEAM_BROWSER_API_TOKEN' },
+  });
+}
+
+function readJsonBody(req, maxBytes = 16 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error('Request body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        const text = Buffer.concat(chunks).toString('utf8').trim();
+        resolve(text ? JSON.parse(text) : {});
+      } catch (err) {
+        reject(new Error(`Invalid JSON: ${err.message}`));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function dispatchToExtension(activeExtensionWs, pendingRequests, action, args, session, timeoutMs = 45000) {
+  if (!activeExtensionWs || activeExtensionWs.readyState !== 1) {
+    return Promise.resolve({
+      ok: false,
+      error: {
+        code: 'extension_not_connected',
+        message: 'Tabbeam Browser Chrome extension is not connected. Open the target Chrome profile and ensure the extension is enabled.',
+      },
+    });
+  }
+
+  const requestId = crypto.randomUUID();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingRequests.delete(requestId);
+      resolve({
+        ok: false,
+        error: {
+          code: 'timeout',
+          message: `Extension command '${action}' timed out after ${timeoutMs}ms`,
+        },
+      });
+    }, timeoutMs);
+
+    pendingRequests.set(requestId, { socket: activeExtensionWs, resolve, timer, action, args });
+    try {
+      activeExtensionWs.send(
+        JSON.stringify({
+          type: 'command',
+          requestId,
+          action,
+          args: args || {},
+          session: session || 'default',
+        }),
+      );
+    } catch (err) {
+      clearTimeout(timer);
+      pendingRequests.delete(requestId);
+      resolve({
+        ok: false,
+        error: {
+          code: 'ws_send_failed',
+          message: err.message,
+        },
+      });
+    }
+  });
+}
+
+function postProcessResult(action, args, reply) {
+  if (!reply || !reply.ok || !reply.data) return reply;
+  const data = reply.data;
+
+  if (action === 'motion_test' && Array.isArray(data.screenshots)) {
+    const images = [];
+    for (const { phase, base64 } of data.screenshots) {
+      try {
+        images.push({ phase, ...writeBinaryArtifact(base64, 'png', null, 'motion-' + phase + '-' + crypto.randomUUID()) });
+      } catch (error) {
+        data.capture_errors.push({ phase, message: error.message });
+      }
+    }
+    return { ...reply, data: { ...data, screenshots: images } };
+  }
+
+  if (action === 'screenshot' && data.base64) {
+    const format = data.format === 'jpeg' ? 'jpeg' : 'png';
+    const ext = format === 'jpeg' ? 'jpg' : 'png';
+    const { path: savedPath, sizeBytes } = writeBinaryArtifact(
+      data.base64,
+      ext,
+      args?.path,
+      data.pageTitle || 'screenshot',
+    );
+    return {
+      ok: true,
+      data: {
+        format,
+        path: savedPath,
+        sizeBytes,
+        mimeType: `image/${format}`,
+      },
+    };
+  }
+
+  if (action === 'save_as_pdf' && data.base64) {
+    const { path: savedPath, sizeBytes } = writeBinaryArtifact(
+      data.base64,
+      'pdf',
+      args?.path,
+      data.pageTitle || 'page',
+    );
+    return {
+      ok: true,
+      data: {
+        path: savedPath,
+        sizeBytes,
+        mimeType: 'application/pdf',
+        pageTitle: data.pageTitle || '',
+      },
+    };
+  }
+
+  return reply;
+}
+
+function loadPairingTokens() {
+  const configRoot = path.join(os.homedir(), '.config');
+  const files = [
+    path.join(configRoot, 'tabbeam-browser', 'pairing-token'),
+    path.join(configRoot, 'lanbo-browser-bridge', 'pairing-token'),
+  ];
+  const [primaryDir] = files;
+  fs.mkdirSync(path.dirname(primaryDir), { recursive: true, mode: 0o700 });
+  if (!files.some((file) => fs.existsSync(file))) {
+    const tmp = path.join(path.dirname(primaryDir), crypto.randomUUID());
+    fs.writeFileSync(tmp, crypto.randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 });
+    try { fs.linkSync(tmp, primaryDir); }
+    catch (error) { if (error.code !== 'EEXIST') throw error; }
+    finally { fs.unlinkSync(tmp); }
+  }
+  const tokens = files.filter((file) => fs.existsSync(file)).map((file) => fs.readFileSync(file, 'utf8').trim());
+  if (!tokens.length || tokens.some((token) => !/^[a-f0-9]{64}$/.test(token))) throw new Error('Invalid pairing file');
+  return tokens;
+}
+
+export function createBridgeServer({ pairingToken, pairingTokens = pairingToken ? [pairingToken] : loadPairingTokens(), apiToken = API_TOKEN } = {}) {
+  /** @type {import('ws').WebSocket | null} */
+  let activeExtensionWs = null;
+  let extensionMeta = { version: null, profileHint: null, connectedAt: null };
+  const pendingRequests = new Map();
+  const server = http.createServer(async (req, res) => {
+    const urlPath = (req.url || '/').split('?')[0];
+
+    if (req.method === 'GET' && urlPath === '/status') {
+      if (!hasApiAccess(req, apiToken)) return sendUnauthorized(res);
+      return sendJson(res, 200, {
+        ok: true,
+        running: true,
+        port: server.address()?.port || PORT,
+        uptime_seconds: Math.floor((Date.now() - STARTED_AT) / 1000),
+        extension_connected: Boolean(activeExtensionWs && activeExtensionWs.readyState === 1),
+        extension_version: extensionMeta.version,
+        profile_hint: extensionMeta.profileHint,
+        capabilities: { tab_lifecycle: 1 },
+        tab_id_arg: true,
+      });
+    }
+
+    if (req.method === 'POST' && urlPath === '/command') {
+      if (!hasApiAccess(req, apiToken)) return sendUnauthorized(res);
+      let body;
+      try {
+        body = await readJsonBody(req);
+      } catch (err) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: { code: 'bad_request', message: err.message },
+        });
+      }
+
+      const action = body?.action;
+      if (!action || typeof action !== 'string') {
+        return sendJson(res, 400, {
+          ok: false,
+          error: { code: 'bad_request', message: 'Missing required string field: action' },
+        });
+      }
+
+      const args = body.args && typeof body.args === 'object' ? body.args : {};
+      const session = typeof body.session === 'string' && body.session.trim() ? body.session.trim() : 'default';
+      const timeoutMs = Number(args.timeout_ms) > 0 ? Math.min(Number(args.timeout_ms) + 10000, 90000) : 45000;
+
+      const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, action, args, session, timeoutMs);
+      const finalReply = postProcessResult(action, args, rawReply);
+      return sendJson(res, 200, finalReply);
+    }
+
+    sendJson(res, 404, {
+      ok: false,
+      error: { code: 'not_found', message: `Unknown route: ${req.method} ${urlPath}` },
+    });
+  });
+
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 * 1024 });
+
+  server.on('upgrade', (request, socket, head) => {
+    const urlPath = (request.url || '/').split('?')[0];
+    if (urlPath !== '/ws') {
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      wss.emit('connection', ws, request);
+    });
+  });
+
+  wss.on('connection', (ws) => {
+    ws.on('error', () => ws.terminate());
+    const deadline = setTimeout(() => ws.terminate(), 5000);
+    const activate = (msg) => {
+      clearTimeout(deadline);
+      if (activeExtensionWs && activeExtensionWs !== ws && activeExtensionWs.readyState === 1) {
+        try {
+          activeExtensionWs.close(4000, 'Replaced by newer extension connection');
+        } catch {}
+      }
+      activeExtensionWs = ws;
+      extensionMeta = { version: msg.version, profileHint: msg.profileHint, connectedAt: new Date().toISOString() };
+      ws.send(JSON.stringify({ type: 'paired' }));
+    };
+    let authenticated = false;
+
+    ws.on('message', (raw) => {
+      let msg;
+      try {
+        msg = JSON.parse(raw.toString('utf8'));
+      } catch {
+        return;
+      }
+
+      if (!authenticated) {
+        const validToken = typeof msg?.token === 'string' && pairingTokens.some((expected) =>
+          Buffer.byteLength(msg.token) === Buffer.byteLength(expected) &&
+          crypto.timingSafeEqual(Buffer.from(msg.token), Buffer.from(expected)));
+        if (msg?.type !== 'hello' || !validToken) {
+          ws.close(1008, 'Pairing required');
+          return;
+        }
+        if (ws.readyState !== 1) return;
+        authenticated = true;
+        activate(msg);
+        return;
+      }
+      if (ws !== activeExtensionWs || !msg) return;
+
+      if (msg.type === 'ping') {
+        try {
+          ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+        } catch {}
+        return;
+      }
+
+      if (msg.type === 'response' && msg.requestId) {
+        const pending = pendingRequests.get(msg.requestId);
+        if (!pending || pending.socket !== ws) return;
+        clearTimeout(pending.timer);
+        pendingRequests.delete(msg.requestId);
+        pending.resolve(msg.reply || { ok: false, error: { code: 'empty_reply', message: 'Empty reply from extension' } });
+      }
+    });
+
+    ws.on('close', () => {
+      clearTimeout(deadline);
+      if (activeExtensionWs === ws) {
+        activeExtensionWs = null;
+      }
+      for (const [reqId, pending] of pendingRequests.entries()) {
+        if (pending.socket !== ws) continue;
+        clearTimeout(pending.timer);
+        pendingRequests.delete(reqId);
+        pending.resolve({
+          ok: false,
+          error: { code: 'extension_disconnected', message: 'Extension disconnected while command was in flight' },
+        });
+      }
+    });
+  });
+
+  return server;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const server = createBridgeServer();
+  server.listen(PORT, HOST, () => {
+    console.log(`[tabbeam-browser] listening on http://${HOST}:${PORT} (ws://${HOST}:${PORT}/ws)`);
+  });
+}

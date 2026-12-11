@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Tabbeam Browser",
+  "version": "1.4.0",
+  "description": "Lightweight local browser bridge locked to this Chrome profile. Zero tab-group clutter, zero permission popups.",
+  "permissions": [
+    "tabs",
+    "tabGroups",
+    "scripting",
+    "debugger",
+    "alarms",
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Tabbeam Browser",
+    "default_popup": "popup.html"
+  }
+}

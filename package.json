@@ -1,0 +1,22 @@
+{
+  "name": "tabbeam-browser",
+  "version": "1.4.0",
+  "description": "Lightweight local Chrome bridge & MCP server locked to a designated Chrome profile",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Liset999/tabbeam-browser.git"
+  },
+  "type": "module",
+  "scripts": {
+    "start": "node daemon/server.mjs",
+    "mcp": "node daemon/mcp.mjs",
+    "test": "node --test test/*.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
