@@ -2,9 +2,10 @@
 
 # Tabbeam Browser
 
+[![npm](https://img.shields.io/npm/v/tabbeam-browser?style=flat-square&logo=npm)](https://www.npmjs.com/package/tabbeam-browser)
+[![Release](https://img.shields.io/github/v/release/Liset999/tabbeam-browser?style=flat-square)](https://github.com/Liset999/tabbeam-browser/releases)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-MV3%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](extension/manifest.json)
 [![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
-[![Release](https://img.shields.io/github/v/release/Liset999/tabbeam-browser?style=flat-square)](https://github.com/Liset999/tabbeam-browser/releases)
 [![License MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
 Tabbeam Browser connects MCP clients to your everyday Google Chrome profile using a lightweight MV3 extension and a local Node daemon.
@@ -59,11 +60,32 @@ uv run --with matplotlib --with numpy python3 scripts/generate_charts.py
 
 ## Setup
 
-Requires Node.js 18+ and Google Chrome. Choose either option:
+Requires Node.js 18+ and Google Chrome.
 
-### Option 1: Download from Releases (Recommended)
+### Option 1: npm / npx (Recommended)
 
-1. Download the latest `tabbeam-browser-v*.zip` from [Releases](https://github.com/Liset999/tabbeam-browser/releases) and extract it (or download `tabbeam-extension-v*.zip` if you only need to update the Chrome extension).
+Start the local daemon (automatically syncs the extension to `~/.config/tabbeam-browser/extension` and prints its path):
+
+```bash
+npx -y tabbeam-browser
+```
+
+Add to your MCP client (no local path needed):
+
+```json
+{
+  "mcpServers": {
+    "tabbeam-browser": {
+      "command": "npx",
+      "args": ["-y", "tabbeam-browser", "mcp"]
+    }
+  }
+}
+```
+
+### Option 2: Download from Releases
+
+1. Download the latest `tabbeam-browser-v*.zip` from [Releases](https://github.com/Liset999/tabbeam-browser/releases) and extract it (or `tabbeam-extension-v*.zip` for extension-only updates).
 2. Install runtime dependencies and start the daemon:
 
 ```bash
@@ -72,7 +94,7 @@ npm install --omit=dev
 npm start
 ```
 
-### Option 2: Clone with Git
+### Option 3: Clone with Git
 
 ```bash
 git clone https://github.com/Liset999/tabbeam-browser.git
@@ -81,23 +103,11 @@ npm install
 npm start
 ```
 
-> Listens on `127.0.0.1:10088` and writes `extension/pairing.local.json` automatically. Keep `npm start` running in the background via `launchd`, `systemd`, or `pm2`.
+> Listens on `127.0.0.1:10088` and writes `pairing.local.json` automatically. Keep the daemon running in the background via `launchd`, `systemd`, or `pm2`.
 
-### Load Chrome Extension & Connect MCP
+### Load Chrome Extension
 
-1. Open `chrome://extensions` in your single target Chrome profile, enable **Developer mode**, click **Load unpacked**, and select the `extension/` folder. It pairs automatically on load.
-2. Add to your MCP client:
-
-```json
-{
-  "mcpServers": {
-    "tabbeam-browser": {
-      "command": "node",
-      "args": ["/absolute/path/to/tabbeam-browser/daemon/mcp.mjs"]
-    }
-  }
-}
-```
+Open `chrome://extensions` in your single target Chrome profile, enable **Developer mode**, click **Load unpacked**, and select `~/.config/tabbeam-browser/extension` (when using `npx`) or the repo's `extension/` folder. It pairs automatically on load.
 
 ---
 
