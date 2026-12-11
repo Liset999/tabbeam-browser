@@ -80,7 +80,7 @@ Requires Node.js 18+ and Google Chrome.
   git clone https://github.com/Liset999/tabbeam-browser.git && cd tabbeam-browser && npm install && npm start
   ```
 
-> Listens on `127.0.0.1:10088` and writes `pairing.local.json` automatically. The pairing file also records the `wsUrl` used by the extension, so a custom host or port is shared by the daemon and the extension directory. Keep the daemon running in the background via `launchd`, `systemd`, or `pm2`.
+> Listens on `127.0.0.1:10088` and writes `pairing.local.json` automatically. The pairing file also records the `wsUrl` used by the extension, so a custom host or port is shared by the daemon and the extension directory. `start` runs in the foreground: closing that terminal stops the daemon and the extension loses its connection. For daily use keep it in the background with `launchd` on macOS or `systemd` on Linux. Windows has no built-in equivalent: keep the terminal open or run it under `pm2` (background/autostart on Windows has not been verified on real hardware by this project). The MCP process only forwards requests and does not start the daemon for you.
 
 ### Step 2: Load the Chrome extension (required)
 
@@ -146,7 +146,7 @@ Decouple 60/120fps `requestAnimationFrame` sampling and CSS/WAAPI recipe extract
 
 ## FAQ
 
-**Do screenshots burn tokens?** Reading a page doesn't need one: `snapshot` returns structured text (about 7.8 KB on a large page). `screenshot` never returns base64; it saves the image locally (default `<tmpdir>/tabbeam-browser/`) and returns the path, so image tokens only appear if the model actually opens the file.
+**Do screenshots burn tokens?** Reading a page doesn't need one: `snapshot` returns structured text (about 7.8 KB on a large page). One call returns at most 400 interactive nodes; beyond that the reply carries `nodes_truncated: true` and `candidates_total`, and aria output ends with a `[truncated]` line, so narrow the read with `ref` or `find`. `screenshot` never returns base64; it saves the image locally (default `<tmpdir>/tabbeam-browser/`) and returns the path, so image tokens only appear if the model actually opens the file.
 
 **Does a strict page CSP block JS?** `snapshot`, `find`, `click`, `fill` and `read_page` don't evaluate strings, so they work on GitHub, Gmail, Notion and other strict-CSP pages. `evaluate` does need string evaluation; when the page forbids `unsafe-eval` it automatically falls back to the debugger's `Runtime.evaluate` (not subject to page CSP) and detaches right after. The reply carries `via: "cdp"`.
 
@@ -155,6 +155,8 @@ Decouple 60/120fps `requestAnimationFrame` sampling and CSS/WAAPI recipe extract
 **Why does `motion_observe` need a foreground tab?** Chrome pauses `requestAnimationFrame` in hidden tabs, so open the page with `navigate` and `"background": false`. For an already-open background tab, call `navigate` again with `"background": false` to bring it forward.
 
 **`spawn npx ENOENT` on Windows?** Use `"command": "cmd", "args": ["/c", "npx", "-y", "tabbeam-browser", "mcp"]`.
+
+**`WebSocket connection to 'ws://127.0.0.1:10088/ws' failed: ERR_CONNECTION_REFUSED` on the extension error page?** The local daemon is not listening; the extension itself is fine. Run the Step 1 command, keep that window open, then click "Reconnect" in the extension popup. Versions after 1.4.2 probe the daemon first and show "daemon not running" in the popup.
 
 **How do I upgrade?** Run `npx -y tabbeam-browser@latest` (refreshes the extension folder), then click the reload icon of Tabbeam Browser in `chrome://extensions`.
 

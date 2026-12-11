@@ -3,14 +3,19 @@ async function refresh() {
   const meta = document.getElementById('meta');
   try {
     const resp = await chrome.runtime.sendMessage({ type: 'get_status' });
+    let hint = '';
     if (resp?.connected) {
       badge.textContent = '已连接';
       badge.className = 'badge ok';
+    } else if (resp?.daemonReachable === false) {
+      badge.textContent = '守护进程未运行';
+      badge.className = 'badge err';
+      hint = '\n本机守护进程没有在监听。请在终端运行 npx -y tabbeam-browser 并保持窗口打开';
     } else {
       badge.textContent = resp?.pairingRequired ? '需要配对' : '未连接';
       badge.className = 'badge err';
     }
-    meta.textContent = `地址: ${resp?.wsUrl || '读取中'}\n版本: v${chrome.runtime.getManifest().version} (仅限当前 Chrome 账号)`;
+    meta.textContent = `地址: ${resp?.wsUrl || '读取中'}\n版本: v${chrome.runtime.getManifest().version} (仅限当前 Chrome 账号)${hint}`;
   } catch (err) {
     badge.textContent = '异常';
     badge.className = 'badge err';

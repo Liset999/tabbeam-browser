@@ -105,7 +105,7 @@ uv run --with matplotlib --with numpy python3 scripts/generate_charts.py
   git clone https://github.com/Liset999/tabbeam-browser.git && cd tabbeam-browser && npm install && npm start
   ```
 
-> 守护进程默认监听 `127.0.0.1:10088`，首次启动会自动生成本地配对文件 `pairing.local.json`。配对文件同时记录扩展应连接的 `wsUrl`，所以自定义端口或地址时只需让 daemon 和扩展目录使用同一份文件。日常使用建议用 `launchd`、`systemd` 或 `pm2` 后台常驻。
+> 守护进程默认监听 `127.0.0.1:10088`，首次启动会自动生成本地配对文件 `pairing.local.json`。配对文件同时记录扩展应连接的 `wsUrl`，所以自定义端口或地址时只需让 daemon 和扩展目录使用同一份文件。`start` 在前台运行，关掉这个终端窗口 daemon 就会退出，扩展随即连不上。日常使用建议后台常驻：macOS 用 `launchd`，Linux 用 `systemd`；Windows 没有内置方式，可以保持这个终端窗口不关，或者用 `pm2` 托管（Windows 上的常驻与开机自启本项目还没有在真机验证）。MCP 进程只负责转发请求，不会替你拉起 daemon。
 
 ### 第 2 步：在 Chrome 中导入扩展（必须）
 
@@ -186,7 +186,7 @@ Windows 路径在 JSON 中需双反斜杠转义（如 `"C:\\path\\to\\tabbeam-br
 
 ## 常见问题
 
-**截图会不会很费 Token？** 日常读页面优先用 `snapshot`，它直接返回结构化文本，大页也只有 7.8 KB 左右。`screenshot` 把图片存到本地（默认 `<系统临时目录>/tabbeam-browser/`）并返回路径。只有模型进一步读取这张图片时，才会产生图片 Token。视觉布局、画布内容和截图验收可以使用它，页面结构读取不需要调用它。
+**截图会不会很费 Token？** 日常读页面优先用 `snapshot`，它直接返回结构化文本，大页也只有 7.8 KB 左右。单次最多返回 400 个可交互节点，超出时回包带 `nodes_truncated: true` 和 `candidates_total`，aria 格式末尾还会多一行 `[truncated]`，这时用 `ref` 或 `find` 缩小范围再读。`screenshot` 把图片存到本地（默认 `<系统临时目录>/tabbeam-browser/`）并返回路径。只有模型进一步读取这张图片时，才会产生图片 Token。视觉布局、画布内容和截图验收可以使用它，页面结构读取不需要调用它。
 
 **页面开了严格 CSP，JS 会被拦吗？** `snapshot`、`find`、`click`、`fill`、`read_page` 不依赖字符串求值，在 GitHub、Gmail、Notion 这类严格 CSP 页面上照常工作。`evaluate` 需要执行字符串，遇到禁止 `unsafe-eval` 的页面时会自动改走调试器的 `Runtime.evaluate`（不受页面 CSP 限制），执行完立即解除调试器，回包里带 `via: "cdp"`。
 
@@ -197,6 +197,8 @@ Windows 路径在 JSON 中需双反斜杠转义（如 `"C:\\path\\to\\tabbeam-br
 **`motion_observe` 为什么要前台标签页？** Chrome 会暂停后台标签页的 `requestAnimationFrame`，所以观察动效时用 `navigate` 的 `"background": false` 打开页面。对已打开的后台标签页，再 `navigate` 一次并传 `"background": false` 即可切到前台。
 
 **Windows 上 MCP 报 `spawn npx ENOENT`？** 把配置改成 `"command": "cmd", "args": ["/c", "npx", "-y", "tabbeam-browser", "mcp"]`。
+
+**扩展错误页出现 `WebSocket connection to 'ws://127.0.0.1:10088/ws' failed: ERR_CONNECTION_REFUSED`？** 说明本机 daemon 没有在监听，扩展本身没坏。先运行第 1 步的启动命令并保持窗口打开，再点扩展弹窗里的「立即重连」。1.4.2 之后的版本会先探测 daemon，弹窗直接显示「守护进程未运行」。
 
 **升级后怎么生效？** 重新运行 `npx -y tabbeam-browser@latest`（会刷新扩展目录），然后在 `chrome://extensions` 点一下 Tabbeam Browser 的刷新图标。
 

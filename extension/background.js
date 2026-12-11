@@ -11,6 +11,7 @@ let reconnectTimer = null;
 let heartbeatTimer = null;
 let reconnectDelayMs = 1000;
 let connecting = false;
+let daemonReachable = null; // null = not probed yet, false = daemon not listening
 
 // Session state: sessionName -> { currentTabId, tabs: Map<tabId, { borrowed, groupId, mark, workId }>, groupId, workId }
 const sessions = new Map();
@@ -425,6 +426,8 @@ function pageSnapshot(targetRef, ariaMode, scopeSelector) {
   const interactiveSelector =
     'a[href],button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],[role="menuitem"],[role="option"],[role="tab"],[role="checkbox"],[role="radio"],[role="switch"],[role="combobox"],[role="listbox"],[contenteditable="true"],h1,h2,h3';
 
+  const NODE_LIMIT = 400;
+  let nodesTruncated = false;
   const nodes = [];
   const seen = new Set();
   const children = root.querySelectorAll(interactiveSelector);
@@ -443,8 +446,12 @@ function pageSnapshot(targetRef, ariaMode, scopeSelector) {
       item.href = el.getAttribute('href').slice(0, 160);
     }
     nodes.push(item);
-    if (nodes.length >= 400) break;
+    if (nodes.length >= NODE_LIMIT) { nodesTruncated = true; break; }
   }
+  // candidates_total counts matching elements before the visibility filter, so it is an upper bound.
+  const truncInfo = nodesTruncated
+    ? { nodes_truncated: true, node_limit: NODE_LIMIT, candidates_total: candidates.length }
+    : {};
 
   const frames = Array.from(document.querySelectorAll('iframe')).map((fr, idx) => ({
     frame: `#f${idx + 1}`,
@@ -457,11 +464,15 @@ function pageSnapshot(targetRef, ariaMode, scopeSelector) {
       const val = n.value ? ` value=${JSON.stringify(n.value)}` : '';
       return `${n.ref} [${n.role}] ${n.label}${val}`.trim();
     });
+    if (nodesTruncated) {
+      lines.push(`[truncated] showing first ${NODE_LIMIT} visible nodes of up to ${candidates.length} candidates; narrow with ref or find`);
+    }
     return {
       url: location.href,
       title: document.title,
       tree_text: lines.join('\n'),
       frames,
+      ...truncInfo,
     };
   }
 
@@ -470,6 +481,7 @@ function pageSnapshot(targetRef, ariaMode, scopeSelector) {
     title: document.title,
     tree: nodes,
     frames,
+    ...truncInfo,
   };
 }
 
@@ -1323,6 +1335,9 @@ async function executeCommand(action, args, sessionName) {
             truncated: true,
             next_cursor: cursorId,
             frames: snap.frames,
+            ...(snap.nodes_truncated
+              ? { nodes_truncated: true, node_limit: snap.node_limit, candidates_total: snap.candidates_total }
+              : {}),
           };
         }
       }
@@ -1878,6 +1893,29 @@ async function resolvePairingToken({ forceReload = false } = {}) {
   return typeof pairingToken === 'string' ? pairingToken : '';
 }
 
+function statusUrlFor(url) {
+  const m = /^ws(s?):\/\/([^\s/]+)\/ws$/.exec(String(url || ''));
+  return m ? `http${m[1]}://${m[2]}/status` : null;
+}
+
+// Probe the daemon over plain HTTP before opening the WebSocket, so a stopped
+// daemon shows up as a clear popup state instead of repeated
+// "WebSocket connection failed" entries on chrome://extensions.
+async function probeDaemon(url) {
+  const statusUrl = statusUrlFor(url);
+  if (!statusUrl) return false;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 2000);
+  try {
+    await fetch(statusUrl, { cache: 'no-store', signal: ctrl.signal });
+    return true; // any HTTP reply (even 401) means the daemon is listening
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function connect() {
   if (connecting || (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING))) return;
   connecting = true;
@@ -1887,6 +1925,12 @@ async function connect() {
     const pairingToken = await resolvePairingToken({ forceReload: shouldReload });
     if (!wsUrl) {
       pairingRequired = true;
+      return;
+    }
+    if (ws) return;
+    daemonReachable = await probeDaemon(wsUrl);
+    if (!daemonReachable) {
+      scheduleReconnect();
       return;
     }
     if (ws) return;
@@ -1979,6 +2023,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     sendResponse({
       connected: Boolean(paired && ws && ws.readyState === WebSocket.OPEN),
       pairingRequired,
+      daemonReachable,
       wsUrl,
     });
     return true;
@@ -2005,4 +2050,7 @@ export const __test = {
   snapshotCursors,
   networkCaptures,
   attachedDebuggers,
+  statusUrlFor,
+  probeDaemon,
+  pageSnapshot,
 };

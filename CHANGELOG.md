@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The extension probes the daemon's `/status` over HTTP before opening the WebSocket. A stopped daemon now shows as "守护进程未运行" in the popup with the start command, instead of only failing WebSocket attempts.
+- `snapshot` no longer drops nodes beyond its 400-node limit silently: replies carry `nodes_truncated`, `node_limit` and `candidates_total`, and aria output ends with a `[truncated]` line.
+- README: `start` runs in the foreground, the MCP process does not start the daemon, Windows has no built-in background option, and `ERR_CONNECTION_REFUSED` on the extension error page means the daemon is not listening.
+
 ## 1.4.2 - 2026-12-11
 
 - `evaluate` falls back to the debugger's `Runtime.evaluate` on pages whose CSP forbids `unsafe-eval`, then detaches immediately. It also no longer re-runs code that threw at runtime.

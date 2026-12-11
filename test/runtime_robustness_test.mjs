@@ -426,3 +426,55 @@ test('daemon exits cleanly on SIGTERM', async () => {
   assert.equal(code, 0);
   fs.rmSync(fakeHome, { recursive: true, force: true });
 });
+
+test('statusUrlFor maps the pairing wsUrl to the daemon /status endpoint', () => {
+  assert.equal(__test.statusUrlFor('ws://127.0.0.1:10088/ws'), 'http://127.0.0.1:10088/status');
+  assert.equal(__test.statusUrlFor('wss://[::1]:9000/ws'), 'https://[::1]:9000/status');
+  assert.equal(__test.statusUrlFor(''), null);
+  assert.equal(__test.statusUrlFor('ws://127.0.0.1:10088/other'), null);
+});
+
+test('probeDaemon reports a stopped daemon without opening a WebSocket', async () => {
+  const port = await reservePort();
+  assert.equal(await __test.probeDaemon(`ws://127.0.0.1:${port}/ws`), false);
+
+  const http = await import('node:http');
+  const server = http.createServer((_req, res) => { res.writeHead(401); res.end(); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    assert.equal(await __test.probeDaemon(`ws://127.0.0.1:${server.address().port}/ws`), true, 'any HTTP reply counts as reachable');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+function withFakeDom(count, fn) {
+  const saved = { document: globalThis.document, window: globalThis.window, location: globalThis.location };
+  const els = Array.from({ length: count }, (_, i) => ({
+    nodeType: 1, tagName: 'BUTTON', isConnected: true, isContentEditable: false,
+    textContent: `Inspect #${i + 1}`,
+    getClientRects: () => [1], getAttribute: () => null, hasAttribute: () => false,
+  }));
+  globalThis.window = { getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }) };
+  globalThis.document = { title: 'Fake', body: { querySelectorAll: () => els }, querySelectorAll: () => [] };
+  globalThis.location = { href: 'https://example.test/fake' };
+  try { return fn(); } finally { Object.assign(globalThis, saved); }
+}
+
+test('pageSnapshot flags node-limit truncation instead of silently dropping nodes', () => {
+  const snap = withFakeDom(500, () => __test.pageSnapshot(null, false));
+  assert.equal(snap.tree.length, 400);
+  assert.equal(snap.nodes_truncated, true);
+  assert.equal(snap.node_limit, 400);
+  assert.equal(snap.candidates_total, 500);
+
+  const aria = withFakeDom(500, () => __test.pageSnapshot(null, true));
+  assert.equal(aria.nodes_truncated, true);
+  assert.match(aria.tree_text.split('\n').at(-1), /^\[truncated\] showing first 400 visible nodes of up to 500 candidates/);
+});
+
+test('pageSnapshot leaves small pages unmarked', () => {
+  const snap = withFakeDom(100, () => __test.pageSnapshot(null, false));
+  assert.equal(snap.tree.length, 100);
+  assert.equal(snap.nodes_truncated, undefined);
+});
