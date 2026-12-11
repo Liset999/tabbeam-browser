@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.2 - 2026-12-11
+
+- `evaluate` falls back to the debugger's `Runtime.evaluate` on pages whose CSP forbids `unsafe-eval`, then detaches immediately. It also no longer re-runs code that threw at runtime.
+- `navigate` waits for a real navigation before reporting completion, so it no longer returns early on the previous page's `complete` state. `background: false` also brings an existing tab forward.
+- Each MCP process now gets its own session by default, so parallel agents do not share or close each other's tabs.
+- The MCP adapter's socket timeout now stays above the daemon's batch budget, and its reported version follows `package.json`.
+- Windows: fixed the daemon entry check and made `send_keys` map `mod` to Ctrl outside macOS.
+
 ## 1.4.0 - 2026-12-11
 
 - Added an optional `TABBEAM_BROWSER_API_TOKEN` for local HTTP callers.

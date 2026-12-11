@@ -1,10 +1,21 @@
 #!/usr/bin/env node
 import http from 'node:http';
 import readline from 'node:readline';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+
+const PKG_VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  } catch {
+    return '0.0.0';
+  }
+})();
 
 const DAEMON_HOST = process.env.TABBEAM_BROWSER_HOST || process.env.LANBO_BRIDGE_HOST || '127.0.0.1';
 const DAEMON_PORT = Number(process.env.TABBEAM_BROWSER_PORT || process.env.LANBO_BRIDGE_PORT || 10088);
-const DEFAULT_SESSION = process.env.TABBEAM_BROWSER_SESSION || process.env.LANBO_BRIDGE_SESSION || 'mcp-default';
+// Each MCP stdio process gets its own session by default so concurrent agents never share tab state.
+const DEFAULT_SESSION = process.env.TABBEAM_BROWSER_SESSION || process.env.LANBO_BRIDGE_SESSION || `mcp-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
 const API_TOKEN = process.env.TABBEAM_BROWSER_API_TOKEN || process.env.LANBO_BRIDGE_API_TOKEN || '';
 
 function httpJson(method, urlPath, body = null, timeoutMs = 50000) {
@@ -143,7 +154,7 @@ const TOOLS = [
   },
   {
     name: 'finish_browser_work',
-    description: 'Close temporary working tabs for a workId while preserving user/marked tabs.',
+    description: 'Close the temporary tabs opened in this session, while keeping borrowed tabs and tabs marked deliverable/handoff. Note: the session defaults to one per MCP process, so parallel agents do not close each other\'s tabs.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -265,7 +276,7 @@ const TOOLS = [
   },
   {
     name: 'motion_observe',
-    description: 'Decoupled animation observer (cmd: start | stop) that records requestAnimationFrame curves (with scrollY), CSS transitions, and Web Animations API recipes (with trigger_ms, scroll_y, scroll_percent) while you compose any interaction sequence (hover, scroll, click, fill, send_keys, batch).',
+    description: 'Decoupled animation observer (cmd: start | stop) that records requestAnimationFrame curves (with scrollY), CSS transitions, and Web Animations API recipes (with trigger_ms, scroll_y, scroll_percent) while you compose any interaction sequence (hover, scroll, click, fill, send_keys, batch). Requires a visible foreground tab (open it with navigate background:false), because Chrome pauses requestAnimationFrame in hidden tabs.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -482,6 +493,14 @@ const TOOLS = [
 
 const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
 
+// Keep the HTTP socket open longer than the daemon's own budget, so the daemon can always
+// answer with structured timeout/partial-batch JSON before this adapter gives up.
+function commandSocketTimeoutMs(action, args) {
+  const requested = Number(args?.timeout_ms) > 0 ? Number(args.timeout_ms) : 0;
+  if (action === 'batch') return Math.min(requested || 90000, 120000) + 10000;
+  return (requested ? Math.min(requested + 10000, 90000) : 45000) + 10000;
+}
+
 function writeRpc(obj) {
   process.stdout.write(JSON.stringify(obj) + '\n');
 }
@@ -496,7 +515,7 @@ async function handleRequest(msg) {
       result: {
         protocolVersion: params?.protocolVersion || '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'tabbeam-browser', version: '1.4.0' },
+        serverInfo: { name: 'tabbeam-browser', version: PKG_VERSION },
       },
     });
   }
@@ -545,7 +564,7 @@ async function handleRequest(msg) {
       const reply =
         tool.action === '__status__'
           ? await httpJson('GET', '/status', null, 8000)
-          : await httpJson('POST', '/command', { action: tool.action, args, session }, Math.max(55000, Math.min(Number(args.timeout_ms) || 0, 60000) + 15000));
+          : await httpJson('POST', '/command', { action: tool.action, args, session }, commandSocketTimeoutMs(tool.action, args));
 
       const isError = reply?.ok === false;
       return writeRpc({

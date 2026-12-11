@@ -141,6 +141,20 @@ Decouple 60/120fps `requestAnimationFrame` sampling and CSS/WAAPI recipe extract
 
 ---
 
+## FAQ
+
+**Do screenshots burn tokens?** Reading a page doesn't need one: `snapshot` returns structured text (about 7.8 KB on a large page). `screenshot` never returns base64; it saves the image locally (default `<tmpdir>/tabbeam-browser/`) and returns the path, so image tokens only appear if the model actually opens the file.
+
+**Does a strict page CSP block JS?** `snapshot`, `find`, `click`, `fill` and `read_page` don't evaluate strings, so they work on GitHub, Gmail, Notion and other strict-CSP pages. `evaluate` does need string evaluation; when the page forbids `unsafe-eval` it automatically falls back to the debugger's `Runtime.evaluate` (not subject to page CSP) and detaches right after. The reply carries `via: "cdp"`.
+
+**Do parallel agents collide?** Each MCP process gets its own session by default, and `finish_browser_work` only closes the temporary tabs of that session (borrowed tabs and tabs marked with `mark_tab` are kept). To share tabs across tasks, set the same `TABBEAM_BROWSER_SESSION`.
+
+**Why does `motion_observe` need a foreground tab?** Chrome pauses `requestAnimationFrame` in hidden tabs, so open the page with `navigate` and `"background": false`. For an already-open background tab, call `navigate` again with `"background": false` to bring it forward.
+
+**`spawn npx ENOENT` on Windows?** Use `"command": "cmd", "args": ["/c", "npx", "-y", "tabbeam-browser", "mcp"]`.
+
+**How do I upgrade?** Run `npx -y tabbeam-browser@latest` (refreshes the extension folder), then click the reload icon of Tabbeam Browser in `chrome://extensions`.
+
 ## Tools & Config
 
 <details>

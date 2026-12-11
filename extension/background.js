@@ -87,18 +87,30 @@ async function ensureTabExists(tabId) {
   }
 }
 
-function waitForTabComplete(tabId, timeoutMs = 15000) {
+function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
+  const { expectNavigation = false, prevUrl = '', targetUrl = '' } = opts;
+  const stripHash = (u) => String(u || '').split('#')[0];
+  const isBlank = (u) => !u || u === 'about:blank';
   return new Promise((resolve, reject) => {
+    let sawLoading = !expectNavigation;
     const cleanup = () => {
       clearTimeout(timer);
       chrome.tabs.onUpdated.removeListener(updated);
       chrome.tabs.onRemoved.removeListener(removed);
     };
+    const isHashOnly = (url) => Boolean(prevUrl && url && url !== prevUrl && stripHash(url) === stripHash(prevUrl));
+    const settle = (tab) => {
+      if (!tab || tab.status !== 'complete' || tab.pendingUrl) return false;
+      if (targetUrl && !isBlank(targetUrl) && isBlank(tab.url)) return false;
+      if (!sawLoading && !isHashOnly(tab.url)) return false;
+      cleanup();
+      resolve(tab);
+      return true;
+    };
     const updated = (id, change, tab) => {
-      if (id === tabId && change.status === 'complete') {
-        cleanup();
-        resolve(tab);
-      }
+      if (id !== tabId) return;
+      if (change.status === 'loading' || (change.url && change.url !== prevUrl)) sawLoading = true;
+      if (change.status === 'complete' || isHashOnly(change.url)) settle(tab);
     };
     const removed = (id) => {
       if (id === tabId) {
@@ -108,11 +120,14 @@ function waitForTabComplete(tabId, timeoutMs = 15000) {
     };
     const timer = setTimeout(() => {
       cleanup();
-      resolve(chrome.tabs.get(tabId));
+      chrome.tabs.get(tabId).then(resolve, reject);
     }, timeoutMs);
     chrome.tabs.onUpdated.addListener(updated);
     chrome.tabs.onRemoved.addListener(removed);
-    chrome.tabs.get(tabId).then(tab => updated(tab.id, tab, tab), error => {
+    chrome.tabs.get(tabId).then((tab) => {
+      if (tab.status === 'loading' || tab.pendingUrl || (expectNavigation && tab.url && tab.url !== prevUrl)) sawLoading = true;
+      settle(tab);
+    }, (error) => {
       cleanup();
       reject(error);
     });
@@ -952,31 +967,28 @@ function motionProbeResult(id, field) {
 }
 
 function pageEval(codeStr) {
+  const isCsp = (e) => e instanceof EvalError || /unsafe-eval|Content Security Policy|TrustedScript|Trusted Type/i.test(e?.message || '');
+  const fail = (e) => ({ ok: false, error: e?.message || String(e) });
+  // Compile first, execute exactly once: a runtime error must never trigger a second run.
+  let fn;
   try {
-    const fn = new Function(`return (${codeStr})`);
+    fn = new Function(`return (${codeStr})`);
+  } catch (e1) {
+    if (isCsp(e1)) return { ok: false, cspBlocked: true, error: e1.message };
+    try {
+      fn = new Function(codeStr);
+    } catch (e2) {
+      return isCsp(e2) ? { ok: false, cspBlocked: true, error: e2.message } : fail(e2);
+    }
+  }
+  try {
     const val = fn();
     if (val && typeof val.then === 'function') {
-      return val.then(
-        (resolved) => ({ ok: true, value: resolved }),
-        (err) => ({ ok: false, error: err?.message || String(err) }),
-      );
+      return val.then((resolved) => ({ ok: true, value: resolved }), fail);
     }
     return { ok: true, value: val };
   } catch (err) {
-    // Fallback for multi-statement scripts without expression wrapper
-    try {
-      const fn2 = new Function(codeStr);
-      const val2 = fn2();
-      if (val2 && typeof val2.then === 'function') {
-        return val2.then(
-          (resolved) => ({ ok: true, value: resolved }),
-          (err2) => ({ ok: false, error: err2?.message || String(err2) }),
-        );
-      }
-      return { ok: true, value: val2 };
-    } catch (err2) {
-      return { ok: false, error: err2?.message || String(err2) };
-    }
+    return fail(err);
   }
 }
 
@@ -1004,19 +1016,27 @@ async function executeCommand(action, args, sessionName) {
       const openNew = args.newTab !== false && (args.newTab === true || (!Number.isInteger(args.tabId) && st.currentTabId == null));
       let tab;
       if (Number.isInteger(args.tabId)) {
-        await ensureTabExists(args.tabId);
-        tab = await chrome.tabs.update(args.tabId, { url });
-        tab = await waitForTabComplete(tab.id);
+        const existing = await ensureTabExists(args.tabId);
+        const waiter = waitForTabComplete(args.tabId, 15000, { expectNavigation: true, prevUrl: existing.url || '', targetUrl: url });
+        waiter.catch(() => {});
+        const update = { url };
+        if (args.background === false) update.active = true;
+        tab = await chrome.tabs.update(args.tabId, update);
+        tab = await waiter;
       } else if (!openNew && Number.isInteger(st.currentTabId)) {
-        await ensureTabExists(st.currentTabId);
-        tab = await chrome.tabs.update(st.currentTabId, { url });
-        tab = await waitForTabComplete(tab.id);
+        const existing = await ensureTabExists(st.currentTabId);
+        const waiter = waitForTabComplete(st.currentTabId, 15000, { expectNavigation: true, prevUrl: existing.url || '', targetUrl: url });
+        waiter.catch(() => {});
+        const update = { url };
+        if (args.background === false) update.active = true;
+        tab = await chrome.tabs.update(st.currentTabId, update);
+        tab = await waiter;
       } else {
         const active = args.background === false;
         tab = await chrome.tabs.create({ url, active });
         st.tabs.set(tab.id, { borrowed: false, mark: null, workId: st.workId });
         await saveSessions();
-        tab = await waitForTabComplete(tab.id);
+        tab = await waitForTabComplete(tab.id, 15000, { targetUrl: url });
         // Only create Chrome tab group if explicitly requested
         if (args.group_title) {
           try {
@@ -1275,6 +1295,25 @@ async function executeCommand(action, args, sessionName) {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
       const res = await runInPage(tabId, pageEval, [args.code], 'MAIN');
+      if (res?.cspBlocked) {
+        // Strict page CSP / Trusted Types forbids string eval. Fall back to the debugger
+        // (V8 inspector is not subject to page CSP) and detach right away if we attached it.
+        const wasAttached = attachedDebuggers.has(tabId);
+        try {
+          const code = String(args.code);
+          let out = await cdpSend(tabId, 'Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true, userGesture: true });
+          if (out?.exceptionDetails?.exception?.className === 'SyntaxError') {
+            out = await cdpSend(tabId, 'Runtime.evaluate', { expression: `(function(){ ${code}\n})()`, awaitPromise: true, returnByValue: true, userGesture: true });
+          }
+          if (out?.exceptionDetails) {
+            throw new Error(out.exceptionDetails.exception?.description || out.exceptionDetails.text || 'Evaluate failed');
+          }
+          const value = out?.result?.value;
+          return { type: typeof value, value, via: 'cdp' };
+        } finally {
+          if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
+        }
+      }
       if (!res?.ok) throw new Error(res?.error || 'Evaluate failed');
       return { type: typeof res.value, value: res.value };
     }

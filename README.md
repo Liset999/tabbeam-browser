@@ -166,6 +166,20 @@ Windows 路径在 JSON 中需双反斜杠转义（如 `"C:\\path\\to\\tabbeam-br
 
 ---
 
+## 常见问题
+
+**截图会不会很费 Token？** 日常读页面不需要截图：`snapshot` 直接返回结构化文本，大页也只有 7.8 KB 左右。`screenshot` 不回传 base64，只把图片存到本地（默认 `<系统临时目录>/tabbeam-browser/`）并返回路径，只有模型真的去读这张图时才会产生图片 Token。
+
+**页面开了严格 CSP，JS 会被拦吗？** `snapshot`、`find`、`click`、`fill`、`read_page` 不依赖字符串求值，在 GitHub、Gmail、Notion 这类严格 CSP 页面上照常工作。`evaluate` 需要执行字符串，遇到禁止 `unsafe-eval` 的页面时会自动改走调试器的 `Runtime.evaluate`（不受页面 CSP 限制），执行完立即解除调试器，回包里带 `via: "cdp"`。
+
+**多个 Agent 同时用会不会串？** 每个 MCP 进程默认使用独立的 session，互不干扰，`finish_browser_work` 只清理自己开的临时页（借用页和 `mark_tab` 标记的页面保留）。需要多个任务共用同一批标签页时，设置同一个 `TABBEAM_BROWSER_SESSION`。
+
+**`motion_observe` 为什么要前台标签页？** Chrome 会暂停后台标签页的 `requestAnimationFrame`，所以观察动效时用 `navigate` 的 `"background": false` 打开页面。对已打开的后台标签页，再 `navigate` 一次并传 `"background": false` 即可切到前台。
+
+**Windows 上 MCP 报 `spawn npx ENOENT`？** 把配置改成 `"command": "cmd", "args": ["/c", "npx", "-y", "tabbeam-browser", "mcp"]`。
+
+**升级后怎么生效？** 重新运行 `npx -y tabbeam-browser@latest`（会刷新扩展目录），然后在 `chrome://extensions` 点一下 Tabbeam Browser 的刷新图标。
+
 ## 工具与配置
 
 <details>
