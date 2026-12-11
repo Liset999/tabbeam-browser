@@ -31,8 +31,12 @@ Controlled local benchmark on macOS arm64: every tool loads the exact same HTML 
 | **Tabbeam 1.4.0 (`batch`)** | 6-step incl. snapshot (1 call) | — | — | **512.3 ms** | 4,567 B (~1,142 tok) | **49.0 MB** (1 proc) |
 | **Tabbeam 1.4.0 (`batch`)** | 5-step replay (1 call) | — | — | **509.1 ms** | **602 B (~151 tok)** | **49.0 MB** (1 proc) |
 | **Tabbeam 1.4.0 (seq)** | 6-step incl. snapshot (6 calls) | **7.8 ms** | **14.8 ms** | 607.7 ms | 4,417 B (~1,104 tok) | **49.0 MB** (1 proc) |
+| **Google Chrome DevTools MCP** | 6-step incl. snapshot (isolated) | 16.3 ms | 501.9 ms | 897.7 ms | 6,519 B (~1,630 tok) | 701.3 MB (8 procs) |
+| **Vercel `agent-browser` CLI** | 5-step reused tab (no open/close) | 16.2 ms | 36.0 ms | 101.9 ms* | 7,379 B (~1,845 tok) | 1,344.1 MB (13 procs) |
 | **ego lite 2.3.1** | 6-step incl. snapshot (1 script) | 61.4 ms | 727.7 ms | 1,934.0 ms | ~4,000 B (~1,000 tok) | 1,142.8 MB (19 procs) |
-| **Kimi WebBridge 2.0.41** | 6-step incl. snapshot (6 calls) | 46.7 ms | 16.6 ms | 586.7 ms | 12,894 B (~3,224 tok) | — |
+| **Kimi WebBridge 2.0.41** | 6-step incl. snapshot (6 calls) | 46.7 ms | 16.6 ms | 586.7 ms | 12,894 B (~3,224 tok) | — (reuses Chrome) |
+
+> \* `agent-browser` CLI reuses an already-open tab without tab creation/cleanup; the other 4 tools include full tab/Space creation and cleanup.
 
 ### 256 KB static GitHub repo page snapshot
 
@@ -40,7 +44,8 @@ Controlled local benchmark on macOS arm64: every tool loads the exact same HTML 
 |---|---:|---:|---:|
 | **Tabbeam 1.4.0** | **18.1 ms** | **7,802 B (~1,951 tok)** | **1.0x** |
 | **ego lite 2.3.1** | 44.2 ms | 11,512 B (~2,878 tok) | 1.48x |
-| **Chrome DevTools MCP** | — | 16,777 B (~4,194 tok) | 2.15x |
+| **Google Chrome DevTools MCP** | 53.3 ms | 19,112 B (~4,778 tok) | 2.45x |
+| **Vercel `agent-browser` CLI** | 43.9 ms | 23,902 B (~5,976 tok) | 3.06x |
 | **Kimi WebBridge 2.0.41** | 87.3 ms | 32,920 B (~8,230 tok) | 4.22x |
 
 ```bash
