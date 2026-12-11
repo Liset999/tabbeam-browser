@@ -561,71 +561,191 @@ async function pageWaitCondition(args) {
 
 // Runs in the isolated world. Start the clock on the actual trusted click,
 // so preparing the debugger and capturing the baseline do not skew the curve.
-function armMotionProbe(id, triggerSelector, targetSelector, duration, settle) {
-  const resolve = selector => selector.startsWith('@e')
-    ? window.__tabbeamRefs?.get(selector) : document.querySelector(selector);
-  const trigger = resolve(triggerSelector);
-  if (!trigger) throw new Error('Trigger not found');
-  resolve(targetSelector); // Check selector syntax before clicking.
+function armMotionProbe(id, triggerSelector, targetSelector, duration, settle, actionType = 'click', includeSubtree = true) {
+  const resolve = selector => {
+    if (!selector) return null;
+    return selector.startsWith('@e')
+      ? window.__tabbeamRefs?.get(selector) : document.querySelector(selector);
+  };
+  const trigger = triggerSelector ? resolve(triggerSelector) : null;
+  if (actionType !== 'scroll' && !trigger) throw new Error('Trigger not found');
+  resolve(targetSelector); // Check selector syntax before acting.
   if (window.__tabbeamMotion) throw new Error('Another motion test is running on this page');
   if (document.hidden) throw new Error('Motion test needs a visible tab for animation frames');
-  trigger.scrollIntoView({ block: 'center', inline: 'center' });
+  if (trigger) trigger.scrollIntoView({ block: 'center', inline: 'center' });
+
+  function describeEl(el) {
+    if (!el || el.nodeType !== 1) return '';
+    const tag = el.tagName.toLowerCase();
+    const idPart = el.id ? `#${el.id}` : '';
+    const cls = typeof el.className === 'string'
+      ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(c => `.${c}`).join('')
+      : '';
+    return `${tag}${idPart}${cls}`;
+  }
 
   function measure() {
     const el = resolve(targetSelector);
     if (!el?.isConnected) return null;
     const rect = el.getBoundingClientRect();
     const style = getComputedStyle(el);
-    return [rect.x, rect.y, rect.width, rect.height, Number(style.opacity), style.transform, style.visibility, style.display];
+    return [
+      Number(rect.x.toFixed(2)),
+      Number(rect.y.toFixed(2)),
+      Number(rect.width.toFixed(2)),
+      Number(rect.height.toFixed(2)),
+      Number(Number(style.opacity).toFixed(4)),
+      style.transform,
+      style.visibility,
+      style.display,
+    ];
   }
 
-  let notifyStart, notifyDone, timer, frame, clickedAt, previous, lastFrame;
+  const seenAnimations = new Map();
+  function captureAnimations() {
+    const root = resolve(targetSelector);
+    if (!root?.isConnected) return;
+    let list = [];
+    try {
+      list = typeof root.getAnimations === 'function'
+        ? root.getAnimations({ subtree: Boolean(includeSubtree) })
+        : [];
+    } catch {}
+    for (const anim of list) {
+      const eff = anim.effect;
+      const timing = eff && typeof eff.getTiming === 'function' ? eff.getTiming() : {};
+      const targetEl = eff?.target;
+      const kind = anim.animationName ? 'css-animation' : (anim.transitionProperty ? 'css-transition' : 'waapi');
+      const name = anim.animationName || anim.transitionProperty || anim.id || 'anonymous';
+      const key = `${kind}:${name}:${describeEl(targetEl)}:${timing.duration}:${timing.easing}`;
+      if (seenAnimations.has(key) || seenAnimations.size >= 24) continue;
+      let keyframes = [];
+      try {
+        if (eff && typeof eff.getKeyframes === 'function') {
+          keyframes = eff.getKeyframes().slice(0, 6).map(kf => {
+            const clean = {};
+            for (const [k, v] of Object.entries(kf)) {
+              if (k === 'composite' || k === 'computedOffset' || v === undefined || v === null) continue;
+              clean[k] = v;
+            }
+            return clean;
+          });
+        }
+      } catch {}
+      seenAnimations.set(key, {
+        kind,
+        name,
+        target: describeEl(targetEl),
+        duration_ms: typeof timing.duration === 'number' ? timing.duration : String(timing.duration ?? ''),
+        delay_ms: Number(timing.delay || 0),
+        easing: timing.easing || 'linear',
+        iterations: timing.iterations === Infinity ? 'infinite' : (timing.iterations ?? 1),
+        fill: timing.fill || 'none',
+        keyframes,
+      });
+    }
+  }
+
+  function summarizeCurve(rows) {
+    const valid = rows.filter(r => r[1] !== null);
+    if (valid.length < 2) return null;
+    const first = valid[0];
+    const last = valid[valid.length - 1];
+    const dx = Number((last[1] - first[1]).toFixed(2));
+    const dy = Number((last[2] - first[2]).toFixed(2));
+    const dw = Number((last[3] - first[3]).toFixed(2));
+    const dh = Number((last[4] - first[4]).toFixed(2));
+    const dOpacity = Number((last[5] - first[5]).toFixed(4));
+    const xs = valid.map(r => r[1]);
+    const ys = valid.map(r => r[2]);
+    const xOvershoot = Math.max(...xs) > Math.max(first[1], last[1]) + 0.5 || Math.min(...xs) < Math.min(first[1], last[1]) - 0.5;
+    const yOvershoot = Math.max(...ys) > Math.max(first[2], last[2]) + 0.5 || Math.min(...ys) < Math.min(first[2], last[2]) - 0.5;
+    return { dx, dy, dw, dh, dOpacity, overshoot: xOvershoot || yOvershoot };
+  }
+
+  let notifyStart, notifyDone, timer, frame, startedAt, previous, lastFrame;
   let seenTarget = false;
   let started = false, lastChange = null, longest = 0, hidden = false;
   const curve = [];
   const probe = {
     id,
-    dispatched() { if (clickedAt === undefined) finish(); },
+    startNow() {
+      if (startedAt === undefined) beginSampling();
+    },
+    dispatched() {
+      if (startedAt === undefined) {
+        if (actionType === 'click') finish();
+        else beginSampling();
+      }
+    },
     changed: new Promise(resolve => { notifyStart = resolve; }),
     done: new Promise(resolve => { notifyDone = resolve; }),
     cancel: cleanup,
   };
   window.__tabbeamMotion = probe;
+
   function cleanup() {
     cancelAnimationFrame(frame);
     clearTimeout(timer);
-    window.removeEventListener('click', click, true);
+    window.removeEventListener('click', onClick, true);
+    window.removeEventListener('pointermove', onHover, true);
+    window.removeEventListener('scroll', onScroll, true);
     document.removeEventListener('visibilitychange', visibility);
     if (window.__tabbeamMotion === probe) delete window.__tabbeamMotion;
   }
   function visibility() { if (document.hidden) hidden = true; }
   function finish() {
-    window.removeEventListener('click', click, true);
+    window.removeEventListener('click', onClick, true);
+    window.removeEventListener('pointermove', onHover, true);
+    window.removeEventListener('scroll', onScroll, true);
     clearTimeout(timer);
     timer = setTimeout(cleanup, 60000);
     cancelAnimationFrame(frame);
+    captureAnimations();
     const sampled = curve.length >= 3;
     const el = resolve(targetSelector);
-    const active = el?.getAnimations().some(a => a.playState === 'running' || a.pending);
+    const active = el?.getAnimations?.({ subtree: Boolean(includeSubtree) }).some(a => a.playState === 'running' || a.pending);
     const settled = started && lastFrame - lastChange >= settle && !active;
-    const status = clickedAt === undefined ? 'click_not_observed' :
+    const status = startedAt === undefined ? 'trigger_not_observed' :
       hidden || !sampled ? 'insufficient_frames' : !seenTarget ? 'target_not_observed' :
       !started ? 'no_change' :
       settled ? 'settled' : 'still_changing_or_unsettled';
+    let cssTransition = null;
+    if (el?.isConnected) {
+      const cs = getComputedStyle(el);
+      cssTransition = {
+        property: cs.transitionProperty,
+        duration: cs.transitionDuration,
+        timingFunction: cs.transitionTimingFunction,
+        delay: cs.transitionDelay,
+      };
+    }
     notifyStart(false);
-    notifyDone({ status, click_observed: clickedAt !== undefined, started,
-      settled: status === 'settled', frame_count: Math.max(0, curve.length - 1),
-      longest_frame_gap_ms: curve.length > 2 ? longest : null,
-      columns: ['ms','x','y','width','height','opacity','transform','visibility','display'],
-      curve });
+    notifyDone({
+      status,
+      action: actionType,
+      trigger_observed: startedAt !== undefined,
+      started,
+      settled: status === 'settled',
+      frame_count: Math.max(0, curve.length - 1),
+      active_duration_ms: lastChange !== null ? Number(lastChange.toFixed(1)) : 0,
+      longest_frame_gap_ms: curve.length > 2 ? Number(longest.toFixed(2)) : null,
+      summary: summarizeCurve(curve),
+      css_transition: cssTransition,
+      animations: Array.from(seenAnimations.values()),
+      columns: ['ms', 'x', 'y', 'width', 'height', 'opacity', 'transform', 'visibility', 'display'],
+      curve,
+    });
   }
   function sample() {
-    const t = performance.now() - clickedAt;
+    const t = Number((performance.now() - startedAt).toFixed(2));
     const values = measure();
+    captureAnimations();
     if (values) seenTarget = true;
     if (lastFrame !== undefined) longest = Math.max(longest, t - lastFrame);
-    if (JSON.stringify(values) !== previous) {
-      previous = JSON.stringify(values);
+    const serialized = JSON.stringify(values);
+    if (serialized !== previous) {
+      previous = serialized;
       lastChange = t;
       started = true;
       notifyStart(true);
@@ -634,18 +754,32 @@ function armMotionProbe(id, triggerSelector, targetSelector, duration, settle) {
     lastFrame = t;
     frame = requestAnimationFrame(sample);
   }
-  function click(event) {
-    if (!event.isTrusted || !event.composedPath().includes(trigger) || clickedAt !== undefined) return;
-    clickedAt = performance.now();
+  function beginSampling() {
+    startedAt = performance.now();
     const baseline = measure();
     seenTarget = Boolean(baseline);
     previous = JSON.stringify(baseline);
     curve.push([0, ...(baseline || Array(8).fill(null))]);
+    captureAnimations();
     frame = requestAnimationFrame(sample);
     clearTimeout(timer);
     timer = setTimeout(finish, duration);
   }
-  window.addEventListener('click', click, true);
+  function onClick(event) {
+    if (!event.isTrusted || !trigger || !event.composedPath().includes(trigger) || startedAt !== undefined) return;
+    beginSampling();
+  }
+  function onHover(event) {
+    if (!event.isTrusted || !trigger || !event.composedPath().includes(trigger) || startedAt !== undefined) return;
+    beginSampling();
+  }
+  function onScroll() {
+    if (startedAt !== undefined) return;
+    beginSampling();
+  }
+  if (actionType === 'click') window.addEventListener('click', onClick, true);
+  else if (actionType === 'hover') window.addEventListener('pointermove', onHover, true);
+  else if (actionType === 'scroll') window.addEventListener('scroll', onScroll, true);
   document.addEventListener('visibilitychange', visibility);
   timer = setTimeout(cleanup, 60000);
 }
@@ -653,6 +787,7 @@ function armMotionProbe(id, triggerSelector, targetSelector, duration, settle) {
 function motionProbeResult(id, field) {
   if (window.__tabbeamMotion?.id !== id) throw new Error('Motion probe lost its document');
   if (field === 'dispatch_complete') return window.__tabbeamMotion.dispatched();
+  if (field === 'start_now') return window.__tabbeamMotion.startNow();
   if (field === 'cancel') return window.__tabbeamMotion.cancel();
   return window.__tabbeamMotion[field];
 }
@@ -987,10 +1122,13 @@ async function executeCommand(action, args, sessionName) {
 
     case 'motion_test': {
       const tabId = getTargetTabId(sessionName, args);
-      if (!args.trigger || !args.target) throw new Error('Specify trigger and target selectors');
+      const actionType = ['click', 'hover', 'scroll'].includes(args.action) ? args.action : 'click';
+      if (!args.target) throw new Error('Specify target selector');
+      if (actionType !== 'scroll' && !args.trigger) throw new Error('Specify trigger selector for click/hover motion_test');
       const duration = Math.min(5000, Math.max(300, Number(args.duration_ms) || 1800));
       const settle = Math.min(duration, Math.max(50, Number(args.settle_ms) || 200));
       const capture = args.screenshots !== false;
+      const includeSubtree = args.include_subtree !== false;
       const screenshots = [];
       const errors = [];
       async function capturePhase(phase) {
@@ -1001,12 +1139,22 @@ async function executeCommand(action, args, sessionName) {
         } catch (error) { errors.push({ phase, message: error.message }); }
       }
       const id = crypto.randomUUID();
-      await runInPage(tabId, armMotionProbe, [id, args.trigger, args.target, duration, settle], 'ISOLATED');
-      let clicked = false;
+      await runInPage(tabId, armMotionProbe, [id, args.trigger || '', args.target, duration, settle, actionType, includeSubtree], 'ISOLATED');
+      let acted = false;
       try {
-        await capturePhase('before_click');
-        await executeCommand('mouse_click', { tabId, selector: args.trigger }, sessionName);
-        clicked = true;
+        await capturePhase('before_action');
+        if (actionType === 'click') {
+          await executeCommand('mouse_click', { tabId, selector: args.trigger }, sessionName);
+        } else if (actionType === 'hover') {
+          const rect = await runInPage(tabId, pageLocateRect, [args.trigger], 'ISOLATED');
+          if (!rect?.found) throw new Error(`Element not found: ${args.trigger}`);
+          await cdpSend(tabId, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
+        } else if (actionType === 'scroll') {
+          const deltaY = Number(args.scroll_y) || 400;
+          await runInPage(tabId, motionProbeResult, [id, 'start_now'], 'ISOLATED');
+          await cdpSend(tabId, 'Input.dispatchMouseEvent', { type: 'mouseWheel', x: 200, y: 200, deltaX: 0, deltaY });
+        }
+        acted = true;
         await runInPage(tabId, motionProbeResult, [id, 'dispatch_complete'], 'ISOLATED');
         if (capture && await runInPage(tabId, motionProbeResult, [id, 'changed'], 'ISOLATED')) {
           await capturePhase('after_first_change');
@@ -1015,8 +1163,8 @@ async function executeCommand(action, args, sessionName) {
         await capturePhase('after_observation');
         return { ...result, duration_ms: duration, settle_ms: settle, screenshots, capture_errors: errors };
       } catch (error) {
-        if (!clicked) throw error;
-        return { status: 'observation_lost', click_dispatched: true, error: error.message, screenshots, capture_errors: errors };
+        if (!acted) throw error;
+        return { status: 'observation_lost', action_dispatched: true, error: error.message, screenshots, capture_errors: errors };
       } finally {
         await runInPage(tabId, motionProbeResult, [id, 'cancel'], 'ISOLATED').catch(() => {});
       }
