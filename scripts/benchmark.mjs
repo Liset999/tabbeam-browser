@@ -2,7 +2,9 @@
 import http from 'node:http';
 import { performance } from 'node:perf_hooks';
 
-const DAEMON_URL = process.env.TABBEAM_BROWSER_URL || `http://${process.env.TABBEAM_BROWSER_HOST || '127.0.0.1'}:${process.env.TABBEAM_BROWSER_PORT || 10088}`;
+const DAEMON_HOST = process.env.TABBEAM_BROWSER_HOST || process.env.LANBO_BRIDGE_HOST || '127.0.0.1';
+const DAEMON_PORT = process.env.TABBEAM_BROWSER_PORT || process.env.LANBO_BRIDGE_PORT || 10088;
+const DAEMON_URL = process.env.TABBEAM_BROWSER_URL || `http://${DAEMON_HOST}:${DAEMON_PORT}`;
 const API_TOKEN = process.env.TABBEAM_BROWSER_API_TOKEN || process.env.LANBO_BRIDGE_API_TOKEN || '';
 
 const FIXTURE_HTML = `<!doctype html>

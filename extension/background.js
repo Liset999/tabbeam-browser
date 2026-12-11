@@ -1,6 +1,6 @@
 import { redactBody, redactHeaders, redactUrl } from './redaction.js';
 
-const DEFAULT_WS_URL = 'ws://127.0.0.1:10088/ws';
+let wsUrl = '';
 const EXT_VERSION = chrome.runtime.getManifest().version;
 let paired = false;
 let pairingRequired = false;
@@ -10,6 +10,7 @@ let ws = null;
 let reconnectTimer = null;
 let heartbeatTimer = null;
 let reconnectDelayMs = 1000;
+let connecting = false;
 
 // Session state: sessionName -> { currentTabId, tabs: Map<tabId, { borrowed, groupId, mark, workId }>, groupId, workId }
 const sessions = new Map();
@@ -1758,8 +1759,11 @@ async function fetchTokenFromLocalFile() {
     const resp = await fetch(chrome.runtime.getURL('pairing.local.json'), { cache: 'no-store' });
     if (!resp.ok) return null;
     const data = await resp.json();
+    if (typeof data?.wsUrl === 'string' && /^wss?:\/\/[^\s/]+(?::\d+)?\/ws$/.test(data.wsUrl)) {
+      wsUrl = data.wsUrl;
+    }
     if (typeof data?.token === 'string' && /^[a-f0-9]{64}$/.test(data.token)) {
-      await chrome.storage.local.set({ pairingToken: data.token });
+      await chrome.storage.local.set({ pairingToken: data.token, ...(wsUrl ? { wsUrl } : {}) });
       return data.token;
     }
   } catch {
@@ -1769,36 +1773,32 @@ async function fetchTokenFromLocalFile() {
 }
 
 async function resolvePairingToken({ forceReload = false } = {}) {
-  if (!forceReload) {
-    const { pairingToken } = await chrome.storage.local.get('pairingToken');
-    if (typeof pairingToken === 'string' && /^[a-f0-9]{64}$/.test(pairingToken)) {
-      return pairingToken;
-    }
-  }
   const localToken = await fetchTokenFromLocalFile();
   if (localToken) return localToken;
-  const { pairingToken } = await chrome.storage.local.get('pairingToken');
+  const stored = await chrome.storage.local.get(['pairingToken', 'wsUrl']);
+  if (typeof stored.wsUrl === 'string' && stored.wsUrl) wsUrl = stored.wsUrl;
+  const { pairingToken } = stored;
   return typeof pairingToken === 'string' ? pairingToken : '';
 }
 
-function connect() {
-  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+async function connect() {
+  if (connecting || (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING))) return;
+  connecting = true;
+  const shouldReload = refreshLocalToken;
+  refreshLocalToken = false;
   try {
-    ws = new WebSocket(DEFAULT_WS_URL);
-  } catch {
-    scheduleReconnect();
-    return;
-  }
-
-  const socket = ws;
-  socket.addEventListener('open', async () => {
-    if (ws !== socket) return;
-    paired = false;
-    try {
-      const shouldReload = refreshLocalToken;
-      refreshLocalToken = false;
-      const pairingToken = await resolvePairingToken({ forceReload: shouldReload });
+    const pairingToken = await resolvePairingToken({ forceReload: shouldReload });
+    if (!wsUrl) {
+      pairingRequired = true;
+      scheduleReconnect();
+      return;
+    }
+    if (ws) return;
+    ws = new WebSocket(wsUrl);
+    const socket = ws;
+    socket.addEventListener('open', () => {
       if (ws !== socket || socket.readyState !== WebSocket.OPEN) return;
+      paired = false;
       socket.send(
         JSON.stringify({
           type: 'hello', token: pairingToken,
@@ -1806,67 +1806,71 @@ function connect() {
           profileHint: 'designated-profile',
         }),
       );
-    } catch {}
-  });
+    });
 
-  socket.addEventListener('message', async (event) => {
-    if (ws !== socket) return;
-    let msg;
-    try {
-      msg = JSON.parse(String(event.data));
-    } catch {
-      return;
-    }
-    if (msg.type === 'paired') {
-      paired = true;
-      pairingRequired = false;
-      reconnectDelayMs = 1000;
-      startHeartbeat();
-      return;
-    }
-    if (!paired || msg.type === 'pong') return;
-    if (msg.type !== 'command' || !msg.requestId) return;
+    socket.addEventListener('message', async (event) => {
+      if (ws !== socket) return;
+      let msg;
+      try {
+        msg = JSON.parse(String(event.data));
+      } catch {
+        return;
+      }
+      if (msg.type === 'paired') {
+        paired = true;
+        pairingRequired = false;
+        reconnectDelayMs = 1000;
+        startHeartbeat();
+        return;
+      }
+      if (!paired || msg.type === 'pong') return;
+      if (msg.type !== 'command' || !msg.requestId) return;
 
-    let reply;
-    try {
-      const data = await handleCommand(msg.action, msg.args || {}, msg.session || 'default');
-      reply = { ok: true, data };
-    } catch (err) {
-      reply = {
-        ok: false,
-        error: {
-          code: 'command_error',
-          message: err?.message || String(err),
-        },
-      };
-    }
+      let reply;
+      try {
+        const data = await handleCommand(msg.action, msg.args || {}, msg.session || 'default');
+        reply = { ok: true, data };
+      } catch (err) {
+        reply = {
+          ok: false,
+          error: {
+            code: 'command_error',
+            message: err?.message || String(err),
+          },
+        };
+      }
 
-    if (ws === socket && socket.readyState === WebSocket.OPEN) {
-      socket.send(
-        JSON.stringify({
-          type: 'response',
-          requestId: msg.requestId,
-          reply,
-        }),
-      );
-    }
-  });
+      if (ws === socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(
+          JSON.stringify({
+            type: 'response',
+            requestId: msg.requestId,
+            reply,
+          }),
+        );
+      }
+    });
 
-  socket.addEventListener('close', (event) => {
-    if (ws !== socket) return;
-    paired = false;
-    if (event.code === 1008) {
-      pairingRequired = true;
-      refreshLocalToken = true;
-    }
-    stopHeartbeat();
-    ws = null;
+    socket.addEventListener('close', (event) => {
+      if (ws !== socket) return;
+      paired = false;
+      if (event.code === 1008) {
+        pairingRequired = true;
+        refreshLocalToken = true;
+      }
+      stopHeartbeat();
+      ws = null;
+      scheduleReconnect();
+    });
+
+    socket.addEventListener('error', () => {
+      try { socket.close(); } catch {}
+    });
+  } catch {
     scheduleReconnect();
-  });
-
-  socket.addEventListener('error', () => {
-    try { socket.close(); } catch {}
-  });
+  } finally {
+    connecting = false;
+  }
 }
 
 chrome.alarms.create('tabbeam-browser-keepalive', { periodInMinutes: 0.4 });
@@ -1879,7 +1883,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     sendResponse({
       connected: Boolean(paired && ws && ws.readyState === WebSocket.OPEN),
       pairingRequired,
-      wsUrl: DEFAULT_WS_URL,
+      wsUrl,
     });
     return true;
   }

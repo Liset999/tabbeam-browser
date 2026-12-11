@@ -35,7 +35,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "start": "node daemon/server.mjs",
+    "start": "node bin/cli.mjs start",
     "mcp": "node daemon/mcp.mjs",
     "bench": "node scripts/benchmark.mjs",
     "test": "node --test test/*.mjs"

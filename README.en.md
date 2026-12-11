@@ -22,6 +22,8 @@ Controlled local benchmark on macOS arm64: every tool loads the exact same HTML 
 
 ![Tabbeam Browser 1.4.0 Controlled Multi-Dimensional Benchmark Overview](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/benchmark-overview.png)
 
+The chart and numbers below are fixed benchmark records from Tabbeam 1.4.0. The current package release is 1.4.2, and these results describe protocol-level differences on the fixture rather than speed on every real website.
+
 <details>
 <summary>View raw numbers and reproduction commands</summary>
 
@@ -51,6 +53,7 @@ Controlled local benchmark on macOS arm64: every tool loads the exact same HTML 
 
 ```bash
 npm run bench
+# Run this from a source checkout. The chart script is not included in the npm package.
 uv run --with matplotlib --with numpy python3 scripts/generate_charts.py
 ```
 
@@ -77,7 +80,7 @@ Requires Node.js 18+ and Google Chrome.
   git clone https://github.com/Liset999/tabbeam-browser.git && cd tabbeam-browser && npm install && npm start
   ```
 
-> Listens on `127.0.0.1:10088` and writes `pairing.local.json` automatically. Keep the daemon running in the background via `launchd`, `systemd`, or `pm2`.
+> Listens on `127.0.0.1:10088` and writes `pairing.local.json` automatically. The pairing file also records the `wsUrl` used by the extension, so a custom host or port is shared by the daemon and the extension directory. Keep the daemon running in the background via `launchd`, `systemd`, or `pm2`.
 
 ### Step 2: Load the Chrome extension (required)
 
@@ -170,8 +173,10 @@ Decouple 60/120fps `requestAnimationFrame` sampling and CSS/WAAPI recipe extract
 |---|---|---|
 | `TABBEAM_BROWSER_HOST` | `127.0.0.1` | Loopback bind host |
 | `TABBEAM_BROWSER_PORT` | `10088` | HTTP / WebSocket port |
-| `TABBEAM_BROWSER_SESSION` | `mcp-default` | Default session name |
+| `TABBEAM_BROWSER_SESSION` | Random per MCP process | Default session name, or set explicitly to share tabs |
 | `TABBEAM_BROWSER_API_TOKEN` | *(empty)* | Optional Bearer token for `/status` & `/command` |
+
+The legacy names `LANBO_BRIDGE_HOST`, `LANBO_BRIDGE_PORT`, `LANBO_BRIDGE_SESSION`, and `LANBO_BRIDGE_API_TOKEN` remain supported. A matching `TABBEAM_BROWSER_*` variable takes precedence. `npm start`, `tabbeam-browser start`, and the MCP process read the same host and port configuration. Ports must be integers from 1 to 65535. If a port is already in use, the daemon prints the address and the variable to change.
 
 The daemon blocks cross-origin browser `Origin` headers and non-`application/json` `POST /command` calls, uses a `0600` pairing token between daemon and extension, and redacts common auth/secret fields in `network` capture.
 

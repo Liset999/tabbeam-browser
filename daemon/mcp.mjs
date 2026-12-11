@@ -3,6 +3,7 @@ import http from 'node:http';
 import readline from 'node:readline';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { resolveConfig } from './config.mjs';
 
 const PKG_VERSION = (() => {
   try {
@@ -12,11 +13,18 @@ const PKG_VERSION = (() => {
   }
 })();
 
-const DAEMON_HOST = process.env.TABBEAM_BROWSER_HOST || process.env.LANBO_BRIDGE_HOST || '127.0.0.1';
-const DAEMON_PORT = Number(process.env.TABBEAM_BROWSER_PORT || process.env.LANBO_BRIDGE_PORT || 10088);
+let daemonConfig;
+try {
+  daemonConfig = resolveConfig();
+} catch (error) {
+  console.error(`[tabbeam-browser] ${error.message}`);
+  process.exit(1);
+}
+const DAEMON_HOST = daemonConfig.host;
+const DAEMON_PORT = daemonConfig.port;
 // Each MCP stdio process gets its own session by default so concurrent agents never share tab state.
 const DEFAULT_SESSION = process.env.TABBEAM_BROWSER_SESSION || process.env.LANBO_BRIDGE_SESSION || `mcp-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
-const API_TOKEN = process.env.TABBEAM_BROWSER_API_TOKEN || process.env.LANBO_BRIDGE_API_TOKEN || '';
+const API_TOKEN = daemonConfig.apiToken;
 
 function httpJson(method, urlPath, body = null, timeoutMs = 50000) {
   return new Promise((resolve, reject) => {

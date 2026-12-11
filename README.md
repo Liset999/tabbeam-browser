@@ -9,21 +9,39 @@
 [![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
 [![License MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
-Tabbeam Browser 是一个把 MCP 接到日常 Chrome 里的浏览器桥，由一个轻量 MV3 扩展和本地 Node 守护进程组成。
+Tabbeam Browser 给 MCP Agent 接上一份正在使用的 Chrome Profile。它由一个 MV3 扩展和一个本地 Node 守护进程组成，页面仍在你的 Chrome 里打开，登录态、Cookie 和已有扩展继续由 Chrome 管理。
 
-写它的原因很直接：现有的浏览器自动化工具，要么需要另装一个常驻 1 GB 内存的独立 Chromium 并迁移账号数据，要么跑起来抢窗口焦点、在标签栏里攒一堆关不完的标签组，或者每次操作都把庞大的无障碍树和无关标签页 URL 塞进上下文里烧 Token。
+它适合这样的工作流：Agent 找到已经登录的课程、作业、后台或管理页面，读取页面内容，填写表单，点击操作，检查结果，再清理自己打开的临时页。固定的多步流程可以交给一次 `batch` 调用，减少模型在每一步之间等待和重复传输页面内容。需要还原网页交互时，可以用 `motion_observe` 记录滚动、悬停和点击触发的 CSS Transition、Web Animations API 与逐帧变化。
 
-Tabbeam 直接连你指定的 Chrome Profile，保留现有登录态和扩展。新页面默认后台打开，不建标签组，不抢前台；操作超过 150ms 时标签页图标会临时换成蓝底白色鼠标指针，跑完自动恢复并关掉临时页。日常 DOM 读写走 `chrome.scripting` 不弹调试黄条，键鼠模拟、文件上传、PDF、抓包和原始 CDP 按需挂载 `chrome.debugger`。
+页面读取优先返回结构化文本，截图只在需要视觉信息时使用。新页面默认后台打开，不建立标签组，也不抢前台。普通 DOM 读写使用 `chrome.scripting`，键鼠模拟、文件上传、PDF、抓包和原始 CDP 在需要时才挂载 `chrome.debugger`。每个 MCP 进程默认使用独立 session，多个 Agent 可以共享同一个 Chrome Profile，同时保留各自的临时页边界。
+
+### 什么时候值得用
+
+| 场景 | Tabbeam Browser 提供的路径 |
+|---|---|
+| 刷课、做作业、处理已经登录的业务后台 | 复用当前 Chrome Profile，读取页面、填写、点击并核对结果 |
+| 多步重复操作 | 用 `batch` 在一次调用中串起导航、交互、读取和清场 |
+| 多个 Agent 并行处理网页任务 | 每个 MCP 进程独立 session，减少标签页互相干扰 |
+| 分析网页交互和动效 | 用 `motion_observe` 采样触发条件、时间曲线和关键帧 |
+| 只想看页面结构和文本 | 用 `snapshot`、`find`、`read_page`，按需再调用截图 |
+
+它的取舍也很明确。使用前需要启动本地守护进程，并在目标 Chrome Profile 加载扩展。喜欢开箱即用的内置浏览器、无需配置本地进程时，继续使用现有的 Browser Use 工具更省步骤。Tabbeam 的选择理由集中在登录态复用、后台运行、批量调用和动效采样。
 
 **简体中文** · [English](README.en.md)
+
+开发和复线记录见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
 ---
 
 ## 实测对比
 
+这组基准回答的是固定条件下的传输量、调用耗时和额外内存。测试页面是本机托管的静态 HTML，流程包含开页、快照、填表、点击、读取结果和清场。它可以帮助复现协议层的差异，不能单独代表登录网站、复杂前端、网络波动或完整作业流程中的体感速度。真实使用时，页面结构、登录态、网络和模型往返次数都会影响结果。
+
 同一台 macOS arm64 机器，所有工具访问本机 `127.0.0.1` 托管的同一份静态 HTML（无公网抖动和登录态差异），连续 3 轮取中位数。`ego lite` 运行在自带独立 Chromium App 中，其余工具运行在 Chrome 中。
 
 ![Tabbeam Browser 1.4.0 多维度控制变量基准对比](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/benchmark-overview.png)
+
+图表和下方数字来自 Tabbeam 1.4.0 的固定基准记录，当前发布包为 1.4.2。它们用于复线协议层差异，不代表当前版本在所有真实网站上的体感速度。
 
 <details>
 <summary>展开完整原始数据与复现命令</summary>
@@ -58,7 +76,7 @@ Tabbeam 直接连你指定的 Chrome Profile，保留现有登录态和扩展。
 npm run bench
 ```
 
-重新生成上方对比图：
+重新生成上方对比图。`scripts/generate_charts.py` 只在源码仓库中提供，npm 发布包不包含该文件：
 
 ```bash
 uv run --with matplotlib --with numpy python3 scripts/generate_charts.py
@@ -87,7 +105,7 @@ uv run --with matplotlib --with numpy python3 scripts/generate_charts.py
   git clone https://github.com/Liset999/tabbeam-browser.git && cd tabbeam-browser && npm install && npm start
   ```
 
-> 守护进程默认监听 `127.0.0.1:10088`，首次启动会自动生成本地配对文件 `pairing.local.json`。日常使用建议用 `launchd`、`systemd` 或 `pm2` 后台常驻。
+> 守护进程默认监听 `127.0.0.1:10088`，首次启动会自动生成本地配对文件 `pairing.local.json`。配对文件同时记录扩展应连接的 `wsUrl`，所以自定义端口或地址时只需让 daemon 和扩展目录使用同一份文件。日常使用建议用 `launchd`、`systemd` 或 `pm2` 后台常驻。
 
 ### 第 2 步：在 Chrome 中导入扩展（必须）
 
@@ -168,9 +186,11 @@ Windows 路径在 JSON 中需双反斜杠转义（如 `"C:\\path\\to\\tabbeam-br
 
 ## 常见问题
 
-**截图会不会很费 Token？** 日常读页面不需要截图：`snapshot` 直接返回结构化文本，大页也只有 7.8 KB 左右。`screenshot` 不回传 base64，只把图片存到本地（默认 `<系统临时目录>/tabbeam-browser/`）并返回路径，只有模型真的去读这张图时才会产生图片 Token。
+**截图会不会很费 Token？** 日常读页面优先用 `snapshot`，它直接返回结构化文本，大页也只有 7.8 KB 左右。`screenshot` 把图片存到本地（默认 `<系统临时目录>/tabbeam-browser/`）并返回路径。只有模型进一步读取这张图片时，才会产生图片 Token。视觉布局、画布内容和截图验收可以使用它，页面结构读取不需要调用它。
 
 **页面开了严格 CSP，JS 会被拦吗？** `snapshot`、`find`、`click`、`fill`、`read_page` 不依赖字符串求值，在 GitHub、Gmail、Notion 这类严格 CSP 页面上照常工作。`evaluate` 需要执行字符串，遇到禁止 `unsafe-eval` 的页面时会自动改走调试器的 `Runtime.evaluate`（不受页面 CSP 限制），执行完立即解除调试器，回包里带 `via: "cdp"`。
+
+**它和通用 Browser Use 工具怎么选？** 需要复用日常 Chrome 的登录态、在后台运行、把固定步骤合并成一次调用，或观察网页动效时，Tabbeam 的路径更直接。需要内置浏览器、免扩展安装和免本地守护进程时，通用 Browser Use 工具的接入步骤更少。两者都能完成常见的导航、读取、填写和点击，差异主要在浏览器承载方式、上下文载荷、任务编排和动效调试能力。
 
 **多个 Agent 同时用会不会串？** 每个 MCP 进程默认使用独立的 session，互不干扰，`finish_browser_work` 只清理自己开的临时页（借用页和 `mark_tab` 标记的页面保留）。需要多个任务共用同一批标签页时，设置同一个 `TABBEAM_BROWSER_SESSION`。
 
@@ -195,8 +215,10 @@ Windows 路径在 JSON 中需双反斜杠转义（如 `"C:\\path\\to\\tabbeam-br
 |---|---|---|
 | `TABBEAM_BROWSER_HOST` | `127.0.0.1` | 监听地址（默认仅回环） |
 | `TABBEAM_BROWSER_PORT` | `10088` | HTTP / WebSocket 端口 |
-| `TABBEAM_BROWSER_SESSION` | `mcp-default` | 默认会话名 |
+| `TABBEAM_BROWSER_SESSION` | 每个 MCP 进程随机生成 | 默认会话名，也可显式设置为固定值以共享标签页 |
 | `TABBEAM_BROWSER_API_TOKEN` | *(空)* | 可选本地调用 Bearer Token |
+
+`TABBEAM_BROWSER_HOST` 和 `TABBEAM_BROWSER_PORT` 也可以使用旧名称 `LANBO_BRIDGE_HOST` 和 `LANBO_BRIDGE_PORT`。同名的新变量优先。`npm start`、`tabbeam-browser start` 和 MCP 会读取同一组配置。端口必须是 1 到 65535 的整数，端口已被占用时 daemon 会直接提示占用地址和可改用的变量。
 
 守护进程默认拒绝跨站浏览器 `Origin` 请求及非 `application/json` 的 `POST /command`，扩展与守护进程之间使用 `0600` 本地配对 token，`network` 抓包自动脱敏常见鉴权头与敏感字段。
 

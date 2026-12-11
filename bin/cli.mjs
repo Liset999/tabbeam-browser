@@ -43,7 +43,7 @@ if (cmd === '-h' || cmd === '--help' || cmd === 'help') {
   console.log(`tabbeam-browser v${PKG_JSON.version}
 
 Usage:
-  tabbeam-browser [start]          Start the local daemon on 127.0.0.1:10088
+  tabbeam-browser [start]          Start the local daemon using TABBEAM_BROWSER_HOST/PORT
   tabbeam-browser mcp              Start the MCP stdio server
   tabbeam-browser extension-path   Sync extension to a stable path and print it
   tabbeam-browser bench            Run the local latency & payload benchmark

@@ -10,7 +10,7 @@ async function refresh() {
       badge.textContent = resp?.pairingRequired ? '需要配对' : '未连接';
       badge.className = 'badge err';
     }
-    meta.textContent = `地址: ${resp?.wsUrl || 'ws://127.0.0.1:10088/ws'}\n版本: v${chrome.runtime.getManifest().version} (仅限当前 Chrome 账号)`;
+    meta.textContent = `地址: ${resp?.wsUrl || '读取中'}\n版本: v${chrome.runtime.getManifest().version} (仅限当前 Chrome 账号)`;
   } catch (err) {
     badge.textContent = '异常';
     badge.className = 'badge err';
@@ -45,10 +45,17 @@ document.getElementById('pair-file').addEventListener('change', async (event) =>
   if (!file) return;
   const result = document.getElementById('pair-result');
   try {
-    if (file.size > 128) throw new Error('请选择 pairing-token 文件');
-    const token = (await file.text()).trim();
+    if (file.size > 2048) throw new Error('请选择 pairing-token 或 pairing.local.json 文件');
+    const text = (await file.text()).trim();
+    let token = text;
+    let wsUrl = '';
+    if (text.startsWith('{')) {
+      const config = JSON.parse(text);
+      token = config.token;
+      wsUrl = config.wsUrl || '';
+    }
     if (!/^[a-f0-9]{64}$/.test(token)) throw new Error('配对文件格式不正确');
-    await chrome.storage.local.set({ pairingToken: token });
+    await chrome.storage.local.set({ pairingToken: token, ...(wsUrl ? { wsUrl } : {}) });
     await chrome.runtime.sendMessage({ type: 'reconnect' });
     result.textContent = '已读取，正在验证';
   } catch (error) {
