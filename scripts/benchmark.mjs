@@ -127,7 +127,21 @@ async function main() {
     const clean = await callDaemon('finish_browser_work', {}, 'bench-local');
     s1.push({ name: 'cleanup', ms: clean.ms, bytes: clean.bytes, ok: clean.json.ok });
 
-    printTable('Scenario 1: Local 30-Card Interactive Fixture', s1);
+    printTable('Scenario 1a: Local Fixture (6 Sequential Tool Calls)', s1);
+
+    const batchRes = await callDaemon('batch', {
+      steps: [
+        { action: 'navigate', args: { url, newTab: true, background: true } },
+        { action: 'fill', args: { selector: '#query', value: 'tabbeam' } },
+        { action: 'click', args: { selector: '#run-search' } },
+        { action: 'evaluate', args: { code: "document.getElementById('result').textContent" }, capture: true },
+        { action: 'finish_browser_work' },
+      ],
+    }, 'bench-local-batch');
+    const capturedVal = batchRes.json?.data?.captured?.[0]?.data?.value || '';
+    printTable('Scenario 1b: Local Fixture (1 Single-Round Batch Call)', [
+      { name: 'batch(5 steps)', ms: batchRes.ms, bytes: batchRes.bytes, ok: batchRes.json.ok, note: String(capturedVal) },
+    ]);
 
     if (!skipRemote) {
       const s2 = [];

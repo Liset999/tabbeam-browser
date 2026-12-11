@@ -244,3 +244,77 @@ test('optional API token protects status and command routes', async () => {
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('batch executes multi-step flows, propagates tabId, supports capture, and stops on error', async () => {
+  const server = createBridgeServer({ pairingToken: 'fixture-only' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  const mockWs = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  await new Promise((resolve) => mockWs.once('open', resolve));
+  mockWs.send(JSON.stringify({ type: 'hello', token: 'fixture-only', version: '1.4.0', profileHint: 'test-profile' }));
+
+  const received = [];
+  mockWs.on('message', (raw) => {
+    const msg = JSON.parse(raw.toString('utf8'));
+    if (msg.type !== 'command') return;
+    received.push({ action: msg.action, args: msg.args });
+    if (msg.action === 'navigate') {
+      mockWs.send(JSON.stringify({ type: 'response', requestId: msg.requestId, reply: { ok: true, data: { tabId: 777, url: msg.args.url } } }));
+    } else if (msg.action === 'evaluate') {
+      mockWs.send(JSON.stringify({ type: 'response', requestId: msg.requestId, reply: { ok: true, data: { value: 'DONE' } } }));
+    } else if (msg.action === 'fail_step') {
+      mockWs.send(JSON.stringify({ type: 'response', requestId: msg.requestId, reply: { ok: false, error: { code: 'command_error', message: 'boom' } } }));
+    } else {
+      mockWs.send(JSON.stringify({ type: 'response', requestId: msg.requestId, reply: { ok: true, data: { ok: true } } }));
+    }
+  });
+
+  try {
+    await new Promise((r) => setTimeout(r, 50));
+    const res = await httpRequest(port, 'POST', '/command', {
+      action: 'batch',
+      session: 'batch-s1',
+      args: {
+        steps: [
+          { action: 'navigate', args: { url: 'http://127.0.0.1/test', newTab: true, background: true } },
+          { action: 'fill', args: { selector: '#q', value: 'hi' } },
+          { action: 'evaluate', args: { code: '1+1' }, capture: true },
+          { action: 'finish_browser_work' },
+        ],
+      },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.ok, true);
+    assert.equal(res.json.data.completed, 4);
+    assert.equal(res.json.data.tabId, 777);
+    assert.equal(received[1].args.tabId, 777);
+    assert.equal(received[2].args.tabId, 777);
+    assert.equal(res.json.data.captured.length, 1);
+    assert.equal(res.json.data.captured[0].data.value, 'DONE');
+
+    const nested = await httpRequest(port, 'POST', '/command', {
+      action: 'batch',
+      args: { steps: [{ action: 'batch', args: { steps: [] } }] },
+    });
+    assert.equal(nested.json.ok, false);
+    assert.equal(nested.json.error.code, 'bad_request');
+
+    const failed = await httpRequest(port, 'POST', '/command', {
+      action: 'batch',
+      args: {
+        steps: [
+          { action: 'fill', args: { selector: '#q', value: 'a' } },
+          { action: 'fail_step' },
+          { action: 'click', args: { selector: '#b' } },
+        ],
+      },
+    });
+    assert.equal(failed.json.ok, false);
+    assert.equal(failed.json.data.completed, 1);
+    assert.equal(failed.json.data.steps.length, 2);
+  } finally {
+    mockWs.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

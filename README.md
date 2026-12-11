@@ -6,6 +6,7 @@ Tabbeam Browser connects a local MCP server to a Chrome extension. It is designe
 
 - background navigation and tab lifecycle management
 - semantic and ARIA snapshots with reusable element references
+- single-round `batch` execution to chain multiple actions in one tool call
 - click, fill, keyboard, screenshot, PDF and file upload operations
 - optional Chrome DevTools Protocol and network inspection tools
 - pairing between the extension and a local daemon
@@ -87,6 +88,8 @@ Single-machine reference measurement (macOS arm64, same Chrome profile, same fix
 | **Kimi WebBridge 2.0.41** | 78.8 ms | 21,200 B (~5,300 tok) | 21,525 B (~5,381 tok) | 3.29x |
 
 Trade-offs observed in this run: Tabbeam produces ~3x smaller snapshots on complex pages and keeps interactions fast without requiring a separate browser app; `ego lite` has faster engine-level snapshot extraction on large pages and supports single-round JS scripting.
+
+With Tabbeam's `batch` tool (`navigate → fill → click → evaluate(capture) → finish_browser_work` in a single round-trip), the same local fixture flow completes in **1 tool call** returning **605 B (~151 tokens)**.
 
 ## Tests
 

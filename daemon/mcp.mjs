@@ -398,6 +398,36 @@ const TOOLS = [
     },
     action: 'detach_debugger',
   },
+  {
+    name: 'batch',
+    description: 'Run multiple browser actions sequentially in a single round-trip to cut latency and LLM token cost. Automatically propagates tabId from navigate/find_tab/attach_tab to later steps. Defaults to return_mode="last" (compact); set capture:true on any intermediate step to keep its output.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        steps: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 30,
+          items: {
+            type: 'object',
+            properties: {
+              action: { type: 'string', description: 'Action name (e.g. navigate, fill, click, wait, snapshot, evaluate, finish_browser_work)' },
+              args: { type: 'object', description: 'Arguments for this action' },
+              capture: { type: 'boolean', description: 'Include this step data in captured[] when return_mode is "last"' },
+            },
+            required: ['action'],
+          },
+        },
+        tabId: { type: 'number' },
+        stop_on_error: { type: 'boolean', description: 'Stop on first failed step (default true)' },
+        return_mode: { type: 'string', enum: ['last', 'all'], description: 'Default "last" for minimal token payload' },
+        timeout_ms: { type: 'number' },
+        session: { type: 'string' },
+      },
+      required: ['steps'],
+    },
+    action: 'batch',
+  },
 ];
 
 const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));

@@ -228,6 +228,85 @@ function loadPairingTokens() {
   return tokens;
 }
 
+async function executeBatch(activeExtensionWs, pendingRequests, args, session, defaultTimeoutMs) {
+  const steps = args?.steps;
+  if (!Array.isArray(steps) || steps.length === 0) {
+    return { ok: false, error: { code: 'bad_request', message: 'batch requires a non-empty steps array' } };
+  }
+  if (steps.length > 30) {
+    return { ok: false, error: { code: 'bad_request', message: 'batch supports at most 30 steps' } };
+  }
+
+  const stopOnError = args.stop_on_error !== false;
+  const returnMode = args.return_mode === 'all' ? 'all' : 'last';
+  let currentTabId = Number.isInteger(args.tabId) ? args.tabId : null;
+  const stepSummaries = [];
+  const captured = [];
+  let lastData = null;
+  let lastError = null;
+  const batchStart = Date.now();
+
+  for (let i = 0; i < steps.length; i += 1) {
+    const step = steps[i];
+    const stepAction = step?.action;
+    if (!stepAction || typeof stepAction !== 'string' || stepAction === 'batch') {
+      return {
+        ok: false,
+        error: { code: 'bad_request', message: `Invalid step[${i}].action: ${String(stepAction)}` },
+      };
+    }
+    const stepArgs = step.args && typeof step.args === 'object' ? { ...step.args } : {};
+    if (currentTabId !== null && stepArgs.tabId === undefined && stepAction !== 'navigate' && stepAction !== 'list_browser_tabs') {
+      stepArgs.tabId = currentTabId;
+    }
+
+    const stepTimeout = Number(stepArgs.timeout_ms) > 0
+      ? Math.min(Number(stepArgs.timeout_ms) + 10000, 90000)
+      : defaultTimeoutMs;
+    const t0 = Date.now();
+    const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, stepAction, stepArgs, session, stepTimeout);
+    const finalReply = postProcessResult(stepAction, stepArgs, rawReply);
+    const ms = Date.now() - t0;
+
+    if (finalReply.ok && Number.isInteger(finalReply.data?.tabId)) {
+      currentTabId = finalReply.data.tabId;
+    }
+
+    const entry = { index: i, action: stepAction, ok: Boolean(finalReply.ok), ms };
+    if (returnMode === 'all') {
+      if (finalReply.ok) entry.data = finalReply.data;
+      else entry.error = finalReply.error;
+    } else if (finalReply.ok && step.capture) {
+      captured.push({ index: i, action: stepAction, data: finalReply.data });
+    }
+    stepSummaries.push(entry);
+
+    if (finalReply.ok) {
+      lastData = finalReply.data;
+    } else {
+      lastError = { index: i, action: stepAction, error: finalReply.error };
+      if (stopOnError) break;
+    }
+  }
+
+  const completed = stepSummaries.filter((s) => s.ok).length;
+  const data = {
+    completed,
+    total: steps.length,
+    total_ms: Date.now() - batchStart,
+    tabId: currentTabId,
+    steps: stepSummaries,
+  };
+  if (returnMode === 'last') {
+    data.last = lastData;
+    if (captured.length) data.captured = captured;
+  }
+  if (lastError) {
+    return { ok: false, error: lastError.error, data: { ...data, failedStep: lastError } };
+  }
+  return { ok: true, data };
+}
+
 export function createBridgeServer({ pairingToken, pairingTokens = pairingToken ? [pairingToken] : loadPairingTokens(), apiToken = API_TOKEN } = {}) {
   /** @type {import('ws').WebSocket | null} */
   let activeExtensionWs = null;
@@ -274,6 +353,11 @@ export function createBridgeServer({ pairingToken, pairingTokens = pairingToken 
       const args = body.args && typeof body.args === 'object' ? body.args : {};
       const session = typeof body.session === 'string' && body.session.trim() ? body.session.trim() : 'default';
       const timeoutMs = Number(args.timeout_ms) > 0 ? Math.min(Number(args.timeout_ms) + 10000, 90000) : 45000;
+
+      if (action === 'batch') {
+        const batchReply = await executeBatch(activeExtensionWs, pendingRequests, args, session, timeoutMs);
+        return sendJson(res, 200, batchReply);
+      }
 
       const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, action, args, session, timeoutMs);
       const finalReply = postProcessResult(action, args, rawReply);
