@@ -58,19 +58,38 @@ uv run --with matplotlib --with numpy python3 scripts/generate_charts.py
 
 ---
 
-## Setup
+## Setup (3 Steps)
 
 Requires Node.js 18+ and Google Chrome.
 
-### Option 1: npm / npx (Recommended)
+### Step 1: Start the local daemon (pick one)
 
-Start the local daemon (automatically syncs the extension to `~/.config/tabbeam-browser/extension` and prints its path):
+- **Option 1: npm / npx (Recommended)** — automatically syncs the extension to `~/.config/tabbeam-browser/extension` and prints its path:
+  ```bash
+  npx -y tabbeam-browser
+  ```
+- **Option 2: Download from Releases** — grab `tabbeam-browser-v*.zip` from [Releases](https://github.com/Liset999/tabbeam-browser/releases), extract, and run:
+  ```bash
+  cd tabbeam-browser && npm install --omit=dev && npm start
+  ```
+- **Option 3: Clone with Git**:
+  ```bash
+  git clone https://github.com/Liset999/tabbeam-browser.git && cd tabbeam-browser && npm install && npm start
+  ```
 
-```bash
-npx -y tabbeam-browser
-```
+> Listens on `127.0.0.1:10088` and writes `pairing.local.json` automatically. Keep the daemon running in the background via `launchd`, `systemd`, or `pm2`.
 
-Add to your MCP client (no local path needed):
+### Step 2: Load the Chrome extension (required)
+
+1. Open `chrome://extensions` in your single target Chrome profile.
+2. Enable **Developer mode** (top-right).
+3. Click **Load unpacked** and select the extension directory:
+   - Using `npx`: `~/.config/tabbeam-browser/extension` (run `npx -y tabbeam-browser extension-path` to print it);
+   - Using Release / Git: the repo's `extension/` folder.
+
+The extension reads the local pairing file and connects automatically—no manual token copy-paste needed.
+
+### Step 3: Add to your MCP client
 
 ```json
 {
@@ -83,31 +102,7 @@ Add to your MCP client (no local path needed):
 }
 ```
 
-### Option 2: Download from Releases
-
-1. Download the latest `tabbeam-browser-v*.zip` from [Releases](https://github.com/Liset999/tabbeam-browser/releases) and extract it (or `tabbeam-extension-v*.zip` for extension-only updates).
-2. Install runtime dependencies and start the daemon:
-
-```bash
-cd tabbeam-browser
-npm install --omit=dev
-npm start
-```
-
-### Option 3: Clone with Git
-
-```bash
-git clone https://github.com/Liset999/tabbeam-browser.git
-cd tabbeam-browser
-npm install
-npm start
-```
-
-> Listens on `127.0.0.1:10088` and writes `pairing.local.json` automatically. Keep the daemon running in the background via `launchd`, `systemd`, or `pm2`.
-
-### Load Chrome Extension
-
-Open `chrome://extensions` in your single target Chrome profile, enable **Developer mode**, click **Load unpacked**, and select `~/.config/tabbeam-browser/extension` (when using `npx`) or the repo's `extension/` folder. It pairs automatically on load.
+If using Release / Git instead of `npx`, point `command` to `node` and `args` to `["/absolute/path/to/tabbeam-browser/daemon/mcp.mjs"]`.
 
 ---
 

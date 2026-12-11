@@ -68,25 +68,40 @@ uv run --with matplotlib --with numpy python3 scripts/generate_charts.py
 
 ---
 
-## 安装与接入
+## 安装与接入（3 步）
 
-需要 Node.js 18+ 和 Google Chrome。提供三种安装方式：
+需要 Node.js 18+ 和 Google Chrome。
 
-### 方式一：npm / npx 一行启动（推荐）
+### 第 1 步：启动本地守护进程（三选一）
 
-启动本地守护进程（会自动把扩展同步到固定目录 `~/.config/tabbeam-browser/extension` 并打印路径）：
+- **方式一：npm / npx（推荐）**，启动时会自动把扩展同步到 `~/.config/tabbeam-browser/extension` 并打印路径：
+  ```bash
+  npx -y tabbeam-browser
+  ```
+- **方式二：下载 Release 压缩包**：前往 [Releases](https://github.com/Liset999/tabbeam-browser/releases) 下载 `tabbeam-browser-v*.zip` 解压后运行：
+  ```bash
+  cd tabbeam-browser && npm install --omit=dev && npm start
+  ```
+- **方式三：Git 克隆源码**：
+  ```bash
+  git clone https://github.com/Liset999/tabbeam-browser.git && cd tabbeam-browser && npm install && npm start
+  ```
 
-```bash
-npx -y tabbeam-browser
-```
+> 守护进程默认监听 `127.0.0.1:10088`，首次启动会自动生成本地配对文件 `pairing.local.json`。日常使用建议用 `launchd`、`systemd` 或 `pm2` 后台常驻。
 
-查看扩展目录路径：
+### 第 2 步：在 Chrome 中导入扩展（必须）
 
-```bash
-npx -y tabbeam-browser extension-path
-```
+1. 在目标 Chrome Profile 打开 `chrome://extensions`；
+2. 打开右上角 **开发者模式**；
+3. 点击 **加载已解压的扩展程序**，选择扩展目录：
+   - 用 `npx` 安装的：选 `~/.config/tabbeam-browser/extension`（不确定路径可跑 `npx -y tabbeam-browser extension-path` 查看）；
+   - 用 Release / Git 安装的：选项目目录下的 `extension/`。
 
-MCP 客户端配置（零本地路径）：
+导入后扩展会自动读取本地配对文件并完成连接，不需要手动填 token（仅在单个目标 Profile 加载，避免多 Profile 争抢同一端口）。
+
+### 第 3 步：接入 MCP 客户端
+
+在 Claude Code、Codex、Cursor、OpenCode 等客户端的 MCP 配置中加入：
 
 ```json
 {
@@ -99,33 +114,7 @@ MCP 客户端配置（零本地路径）：
 }
 ```
 
-### 方式二：下载 Release 压缩包
-
-1. 前往 [Releases 页面](https://github.com/Liset999/tabbeam-browser/releases) 下载最新 `tabbeam-browser-v*.zip` 并解压（只需升级扩展可单独下载 `tabbeam-extension-v*.zip`）。
-2. 在解压后的目录安装依赖并启动守护进程：
-
-```bash
-cd tabbeam-browser
-npm install --omit=dev
-npm start
-```
-
-### 方式三：Git 克隆源码
-
-```bash
-git clone https://github.com/Liset999/tabbeam-browser.git
-cd tabbeam-browser
-npm install
-npm start
-```
-
-> 守护进程默认监听 `127.0.0.1:10088`，首次启动会自动生成本地配对文件 `pairing.local.json`。日常使用建议通过 `launchd`、`systemd` 或 `pm2` 让守护进程保持后台运行。
-
-### 加载 Chrome 扩展
-
-在目标 Chrome Profile 打开 `chrome://extensions`，开启右上角「开发者模式」，点击「加载已解压的扩展程序」，选择终端打印的扩展目录（`npx` 模式为 `~/.config/tabbeam-browser/extension`，源码/Release 模式为项目内的 `extension/`）。扩展会自动读取本地配对文件完成连接，不需要手动填 token（仅在单个目标 Profile 加载，避免多 Profile 争抢同一端口）。
-
-使用源码或 Release 模式接入 MCP 时，可将 `args` 指向本地脚本：
+如果使用源码或 Release 模式，也可以直接用 `node` 指向本地脚本：
 
 ```json
 {
