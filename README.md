@@ -5,7 +5,7 @@
 
 [![Chrome MV3](https://img.shields.io/badge/Chrome-MV3%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](extension/manifest.json)
 [![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
-[![MCP](https://img.shields.io/badge/Protocol-MCP-111827?style=flat-square)](daemon/mcp.mjs)
+[![Release](https://img.shields.io/github/v/release/Liset999/tabbeam-browser?style=flat-square)](https://github.com/Liset999/tabbeam-browser/releases)
 [![License MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
 Tabbeam Browser 是一个把 MCP 接到日常 Chrome 里的浏览器桥，由一个轻量 MV3 扩展和本地 Node 守护进程组成。
@@ -66,9 +66,20 @@ python3 scripts/generate_charts.py
 
 ## 安装与接入
 
-需要 Node.js 18+ 和 Google Chrome。
+需要 Node.js 18+ 和 Google Chrome。提供两种安装方式：
 
-**1. 安装并启动守护进程**
+### 方式一：下载 Release 压缩包（推荐）
+
+1. 前往 [Releases 页面](https://github.com/Liset999/tabbeam-browser/releases) 下载最新 `tabbeam-browser-v*.zip` 并解压到固定目录（如果只需升级 Chrome 扩展，也可单独下载 `tabbeam-extension-v*.zip`）。
+2. 在解压后的目录安装依赖并启动守护进程：
+
+```bash
+cd tabbeam-browser
+npm install --omit=dev
+npm start
+```
+
+### 方式二：Git 克隆源码
 
 ```bash
 git clone https://github.com/Liset999/tabbeam-browser.git
@@ -77,15 +88,12 @@ npm install
 npm start
 ```
 
-守护进程默认监听 `127.0.0.1:10088`，首次启动会自动生成本地配对文件 `extension/pairing.local.json`。日常使用建议通过 `launchd`、`systemd` 或 `pm2` 让 `npm start` 保持后台运行。
+> 守护进程默认监听 `127.0.0.1:10088`，首次启动会自动生成本地配对文件 `extension/pairing.local.json`。日常使用建议通过 `launchd`、`systemd` 或 `pm2` 让 `npm start` 保持后台运行。
 
-**2. 在单个 Chrome Profile 加载扩展**
+### 加载 Chrome 扩展并接入 MCP
 
-打开 `chrome://extensions`，启用右上角「开发者模式」，点击「加载已解压的扩展程序」并选择 `extension/` 目录。扩展会自动读取本地配对文件完成连接，不需要手动填 token（仅在目标 Chrome Profile 加载，避免多 Profile 争抢同一端口）。
-
-**3. 接入 MCP 客户端**
-
-在 Claude Code、Codex、Cursor、OpenCode 等客户端的 MCP 配置中加入：
+1. 在目标 Chrome Profile 打开 `chrome://extensions`，开启右上角「开发者模式」，点击「加载已解压的扩展程序」并选择解压/克隆目录里的 `extension/` 文件夹。扩展会自动读取本地配对文件完成连接，不需要手动填 token（仅在单个目标 Profile 加载，避免多 Profile 争抢同一端口）。
+2. 在 Claude Code、Codex、Cursor、OpenCode 等客户端的 MCP 配置中加入：
 
 ```json
 {
