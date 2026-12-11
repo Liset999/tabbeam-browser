@@ -32,8 +32,8 @@ function runScript(relPath, extraArgs = []) {
     env: process.env,
   });
   child.on('exit', (code, signal) => {
-    if (signal) process.kill(process.pid, signal);
-    process.exit(code ?? 0);
+    if (signal && process.platform !== 'win32') process.kill(process.pid, signal);
+    process.exit(code ?? (signal ? 1 : 0));
   });
 }
 

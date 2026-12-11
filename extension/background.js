@@ -1475,12 +1475,14 @@ async function executeCommand(action, args, sessionName) {
       const raw = String(args.keys || '');
       const parts = raw.split('+').map((s) => s.trim()).filter(Boolean);
       const mainKey = parts[parts.length - 1] || raw;
+      const isMac = /mac/i.test(navigator.userAgent || '');
       let modifiers = 0;
       for (const p of parts.slice(0, -1)) {
         const lower = p.toLowerCase();
         if (lower === 'alt' || lower === 'option') modifiers |= 1;
         else if (lower === 'ctrl' || lower === 'control') modifiers |= 2;
-        else if (lower === 'meta' || lower === 'cmd' || lower === 'command' || lower === 'mod') modifiers |= 4;
+        else if (lower === 'meta' || lower === 'cmd' || lower === 'command') modifiers |= 4;
+        else if (lower === 'mod') modifiers |= isMac ? 4 : 2;
         else if (lower === 'shift') modifiers |= 8;
       }
       const keyMap = {
@@ -1510,7 +1512,7 @@ async function executeCommand(action, args, sessionName) {
           ...spec,
         });
       }
-      return { success: true, dispatched: raw, repeat, os: 'mac' };
+      return { success: true, dispatched: raw, repeat, os: isMac ? 'mac' : (/win/i.test(navigator.userAgent || '') ? 'win' : 'linux') };
     }
 
     case 'screenshot': {

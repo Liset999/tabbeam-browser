@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -497,7 +497,7 @@ export function createBridgeServer({ pairingToken, pairingTokens = pairingToken 
   return server;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const server = createBridgeServer();
   server.listen(PORT, HOST, () => {
     console.log(`[tabbeam-browser] listening on http://${HOST}:${PORT} (ws://${HOST}:${PORT}/ws)`);

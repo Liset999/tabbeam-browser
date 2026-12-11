@@ -23,7 +23,7 @@ Tabbeam 直接连你指定的 Chrome Profile，保留现有登录态和扩展。
 
 同一台 macOS arm64 机器，所有工具访问本机 `127.0.0.1` 托管的同一份静态 HTML（无公网抖动和登录态差异），连续 3 轮取中位数。`ego lite` 运行在自带独立 Chromium App 中，其余工具运行在 Chrome 中。
 
-![Tabbeam Browser 1.4.0 多维度控制变量基准对比](docs/assets/benchmark-overview.png)
+![Tabbeam Browser 1.4.0 多维度控制变量基准对比](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/benchmark-overview.png)
 
 <details>
 <summary>展开完整原始数据与复现命令</summary>
