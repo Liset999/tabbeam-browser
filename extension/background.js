@@ -273,14 +273,17 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   if (busy?.timer) clearTimeout(busy.timer);
   busyTabs.delete(tabId);
   for (const [name, st] of sessions) {
-    if (st.tabs.delete(tabId)) changed = true;
+    let touched = st.tabs.delete(tabId);
     if (st.currentTabId === tabId) {
-      changed = true;
+      touched = true;
       st.currentTabId = null;
     }
-    if (st.tabs.size === 0 && st.currentTabId === null) {
-      sessions.delete(name);
+    // Only drop a session that this removal emptied. A session that is empty because
+    // its navigate is still awaiting chrome.tabs.create must survive another
+    // session's tab closing, or its new tab is registered on an orphaned state.
+    if (touched) {
       changed = true;
+      if (st.tabs.size === 0 && st.currentTabId === null) sessions.delete(name);
     }
   }
   if (changed) await saveSessions();
@@ -1118,6 +1121,9 @@ async function executeCommand(action, args, sessionName) {
         const active = args.background === false;
         tab = await chrome.tabs.create({ url, active });
         st.tabs.set(tab.id, { borrowed: false, mark: null, workId: st.workId });
+        // The state may have been dropped from the map while tabs.create was pending;
+        // re-attach it so the tab we just opened is owned (and later cleaned up) by this session.
+        if (sessions.get(sessionName) !== st) sessions.set(sessionName, st);
         await saveSessions();
         tab = await waitForTabComplete(tab.id, 15000, { targetUrl: url });
         // Only create Chrome tab group if explicitly requested
