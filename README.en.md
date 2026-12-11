@@ -47,7 +47,7 @@ Controlled local benchmark on macOS arm64: every tool loads the exact same HTML 
 
 ```bash
 npm run bench
-python3 scripts/generate_charts.py
+uv run --with matplotlib --with numpy python3 scripts/generate_charts.py
 ```
 
 </details>

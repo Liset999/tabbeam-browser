@@ -57,7 +57,7 @@ npm run bench
 重新生成上方对比图：
 
 ```bash
-python3 scripts/generate_charts.py
+uv run --with matplotlib --with numpy python3 scripts/generate_charts.py
 ```
 
 </details>
