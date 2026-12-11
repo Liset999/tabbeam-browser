@@ -4,6 +4,7 @@ const DEFAULT_WS_URL = 'ws://127.0.0.1:10088/ws';
 const EXT_VERSION = chrome.runtime.getManifest().version;
 let paired = false;
 let pairingRequired = false;
+let refreshLocalToken = false;
 
 let ws = null;
 let reconnectTimer = null;
@@ -1297,6 +1298,34 @@ function stopHeartbeat() {
   }
 }
 
+async function fetchTokenFromLocalFile() {
+  try {
+    const resp = await fetch(chrome.runtime.getURL('pairing.local.json'), { cache: 'no-store' });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    if (typeof data?.token === 'string' && /^[a-f0-9]{64}$/.test(data.token)) {
+      await chrome.storage.local.set({ pairingToken: data.token });
+      return data.token;
+    }
+  } catch {
+    // No local pairing file bundled; fall back to stored/manual pairing.
+  }
+  return null;
+}
+
+async function resolvePairingToken({ forceReload = false } = {}) {
+  if (!forceReload) {
+    const { pairingToken } = await chrome.storage.local.get('pairingToken');
+    if (typeof pairingToken === 'string' && /^[a-f0-9]{64}$/.test(pairingToken)) {
+      return pairingToken;
+    }
+  }
+  const localToken = await fetchTokenFromLocalFile();
+  if (localToken) return localToken;
+  const { pairingToken } = await chrome.storage.local.get('pairingToken');
+  return typeof pairingToken === 'string' ? pairingToken : '';
+}
+
 function connect() {
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
   try {
@@ -1311,7 +1340,9 @@ function connect() {
     if (ws !== socket) return;
     paired = false;
     try {
-      const { pairingToken } = await chrome.storage.local.get('pairingToken');
+      const shouldReload = refreshLocalToken;
+      refreshLocalToken = false;
+      const pairingToken = await resolvePairingToken({ forceReload: shouldReload });
       if (ws !== socket || socket.readyState !== WebSocket.OPEN) return;
       socket.send(
         JSON.stringify({
@@ -1369,7 +1400,10 @@ function connect() {
   socket.addEventListener('close', (event) => {
     if (ws !== socket) return;
     paired = false;
-    if (event.code === 1008) pairingRequired = true;
+    if (event.code === 1008) {
+      pairingRequired = true;
+      refreshLocalToken = true;
+    }
     stopHeartbeat();
     ws = null;
     scheduleReconnect();

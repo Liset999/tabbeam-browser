@@ -11,6 +11,7 @@
   "scripts": {
     "start": "node daemon/server.mjs",
     "mcp": "node daemon/mcp.mjs",
+    "bench": "node scripts/benchmark.mjs",
     "test": "node --test test/*.mjs"
   },
   "dependencies": {

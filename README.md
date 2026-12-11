@@ -32,9 +32,9 @@ Start the daemon:
 npm start
 ```
 
-The default listener is `127.0.0.1:10088`. The daemon creates a pairing token at `~/.config/tabbeam-browser/pairing-token` with mode `0600`. During migration it also accepts an existing `~/.config/lanbo-browser-bridge/pairing-token` file.
+The default listener is `127.0.0.1:10088`. On startup, the daemon creates a pairing token at `~/.config/tabbeam-browser/pairing-token` (mode `0600`) and mirrors it to `extension/pairing.local.json` (gitignored, mode `0600`). During migration it also accepts an existing `~/.config/lanbo-browser-bridge/pairing-token` file.
 
-Load `extension/` as an unpacked extension at `chrome://extensions`, then open the extension popup and select the pairing-token file if pairing is required.
+Load `extension/` as an unpacked extension at `chrome://extensions`. The extension automatically reads `pairing.local.json` and connects without manual pairing. Manual pairing via the extension popup remains available as a fallback.
 
 ## MCP configuration
 
@@ -58,6 +58,36 @@ Callers send either `Authorization: Bearer <token>` or `X-Tabbeam-Browser-Token:
 
 The WebSocket extension pairing still uses the pairing token. Keep both tokens private.
 
+## Benchmarks
+
+Run the reproducible local + remote benchmark against your own Chrome profile:
+
+```sh
+npm run bench
+```
+
+Single-machine reference measurement (macOS arm64, same Chrome profile, same fixture & public GitHub repo page, 2026-12-11):
+
+### Local 30-card interactive fixture (6 steps: open → snapshot → fill → click → read → cleanup)
+
+| Tool | `snapshot` time | `snapshot` size | `fill` + `click` | Total payload (est. tokens) | Footprint |
+|---|---:|---:|---:|---:|---|
+| **Tabbeam 1.4.0** | 27.4 ms | **3,895 B (~974 tok)** | **44.4 ms** | **4,417 B (~1,104 tok)** | Unpacked MV3 extension in your existing Chrome |
+| **ego lite 2.3.1** | **14.6 ms** | **3,766 B (~941 tok)** | 829.5 ms | ~4,000 B (~1,000 tok) | Separate 155 MB Chromium app |
+| **Kimi WebBridge 2.0.41** | 42.4 ms | 12,204 B (~3,051 tok) | 102.7 ms | 12,864 B (~3,216 tok) | Extension (defaults to foreground / tab groups) |
+| **Chrome DevTools MCP** | — | 6,279 B (~1,570 tok) | — | ~10,080 B (~2,520 tok) | Echoes all open Chrome tab URLs on page open/close |
+
+### Real page: `https://github.com/Liset999/tabbeam-browser` (open → snapshot → cleanup)
+
+| Tool | `snapshot` time | `snapshot` size | Total payload (est. tokens) | Relative size |
+|---|---:|---:|---:|---:|
+| **Tabbeam 1.4.0** | 146.8 ms | **6,237 B (~1,559 tok)** | **6,541 B (~1,635 tok)** | **1.0x** |
+| **ego lite 2.3.1** | **33.3 ms** | 20,332 B (~5,083 tok) | ~20,400 B (~5,100 tok) | 3.12x |
+| **Chrome DevTools MCP** | — | 16,777 B (~4,194 tok) | ~20,577 B (~5,144 tok) | 3.15x |
+| **Kimi WebBridge 2.0.41** | 78.8 ms | 21,200 B (~5,300 tok) | 21,525 B (~5,381 tok) | 3.29x |
+
+Trade-offs observed in this run: Tabbeam produces ~3x smaller snapshots on complex pages and keeps interactions fast without requiring a separate browser app; `ego lite` has faster engine-level snapshot extraction on large pages and supports single-round JS scripting.
+
 ## Tests
 
 ```sh
@@ -77,4 +107,5 @@ Network inspection may encounter credentials or personal data. The normal `netwo
 - `extension/` Chrome Manifest V3 extension
 - `daemon/server.mjs` local HTTP and WebSocket daemon
 - `daemon/mcp.mjs` MCP stdio adapter
+- `scripts/benchmark.mjs` reproducible latency and payload benchmark
 - `test/` protocol and integration tests
