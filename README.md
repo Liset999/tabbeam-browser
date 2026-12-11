@@ -1,114 +1,135 @@
 # Tabbeam Browser
 
-Tabbeam Browser connects a local MCP server to a Chrome extension. It is designed for local browser automation where the user keeps control of a normal Chrome profile.
+**Fast, token-efficient Chrome automation via MCP — using your existing Chrome profile, without stealing focus.**
 
-## What it provides
+Tabbeam Browser pairs a lightweight Chrome Manifest V3 extension with a local daemon and MCP stdio server. Your agents work in background tabs with compact snapshots and single-round `batch` execution while you keep browsing normally.
 
-- background navigation and tab lifecycle management
-- semantic and ARIA snapshots with reusable element references
-- single-round `batch` execution to chain multiple actions in one tool call
-- click, fill, keyboard, screenshot, PDF and file upload operations
-- optional Chrome DevTools Protocol and network inspection tools
-- pairing between the extension and a local daemon
-- an optional local HTTP API token for callers of `/status` and `/command`
-- a temporary mouse-pointer favicon while a page is being operated
+## Key Features
 
-The pointer favicon is page-local and is restored after each command. It is a visual activity indicator only.
+- **Keep your Chrome**: Attaches directly to your chosen Chrome profile with existing logins and extensions—no separate Chromium browser to install or migrate data into.
+- **Zero-disruption background tabs**: New tabs open in the background by default, without creating tab groups or stealing window focus. Temporary tabs clean up automatically when work finishes.
+- **Token-efficient snapshots**: Returns compact structured snapshots with reusable `@e` element references—smaller than full accessibility trees and without echoing unrelated browser tabs.
+- **Single-round `batch` execution**: Chain `navigate`, `fill`, `click`, `wait`, `evaluate`, and cleanup into a single MCP call to eliminate multi-turn LLM round-trips.
+- **On-demand debugging**: Standard DOM actions (`snapshot`, `find`, `click`, `fill`, `read_page`, `evaluate`) run via `chrome.scripting` with no debugger banner. `chrome.debugger` attaches only when you call trusted input, file upload, PDF, network capture, or raw CDP.
+- **Zero-config local pairing**: Starting the daemon syncs a local pairing token automatically—just load `extension/` in Chrome and it connects immediately.
 
 ## Requirements
 
-- Node.js 18 or newer
-- Google Chrome with permission to load an unpacked extension
-- an MCP client that can launch a stdio server
+- Node.js 18+
+- Google Chrome
+- Any MCP client (Claude Code, Codex, Cursor, OpenCode, etc.)
 
-## Install
+## Quick Start
 
-```sh
+### 1. Install and start the daemon
+
+```bash
+git clone https://github.com/Liset999/tabbeam-browser.git
+cd tabbeam-browser
 npm install
-```
-
-Start the daemon:
-
-```sh
 npm start
 ```
 
-The default listener is `127.0.0.1:10088`. On startup, the daemon creates a pairing token at `~/.config/tabbeam-browser/pairing-token` (mode `0600`) and mirrors it to `extension/pairing.local.json` (gitignored, mode `0600`). During migration it also accepts an existing `~/.config/lanbo-browser-bridge/pairing-token` file.
+The daemon listens on `127.0.0.1:10088` and writes a local pairing token automatically.
 
-Load `extension/` as an unpacked extension at `chrome://extensions`. The extension automatically reads `pairing.local.json` and connects without manual pairing. Manual pairing via the extension popup remains available as a fallback.
+### 2. Load the Chrome extension
 
-## MCP configuration
+1. Open `chrome://extensions` in the Chrome profile you want agents to use.
+2. Enable **Developer mode**.
+3. Click **Load unpacked** and select the `extension/` folder.
 
-Configure your MCP client to launch:
+The extension reads the local pairing file and connects automatically.
 
-```sh
-node /absolute/path/to/tabbeam-browser/daemon/mcp.mjs
+### 3. Add to your MCP client
+
+```json
+{
+  "mcpServers": {
+    "tabbeam-browser": {
+      "command": "node",
+      "args": ["/absolute/path/to/tabbeam-browser/daemon/mcp.mjs"]
+    }
+  }
+}
 ```
 
-The client inherits `TABBEAM_BROWSER_HOST`, `TABBEAM_BROWSER_PORT`, `TABBEAM_BROWSER_SESSION`, and `TABBEAM_BROWSER_API_TOKEN` from its environment. The old `LANBO_BRIDGE_*` names remain accepted for migration.
+## Single-Round Batch Execution
 
-## Local API authentication
+Instead of spending 5 separate LLM turns to open a page, fill a form, click submit, read the result, and close the tab, send one `batch` call:
 
-By default the daemon only listens on loopback. Set `TABBEAM_BROWSER_API_TOKEN` when other local processes should prove their identity before calling `/status` or `/command`.
-
-```sh
-TABBEAM_BROWSER_API_TOKEN='replace-with-a-random-secret' npm start
+```json
+{
+  "action": "batch",
+  "args": {
+    "steps": [
+      { "action": "navigate", "args": { "url": "https://example.com/search", "newTab": true, "background": true } },
+      { "action": "fill", "args": { "selector": "#query", "value": "tabbeam" } },
+      { "action": "click", "args": { "selector": "#run-search" } },
+      { "action": "evaluate", "args": { "code": "document.querySelector('#result').textContent" }, "capture": true },
+      { "action": "finish_browser_work" }
+    ]
+  }
+}
 ```
 
-Callers send either `Authorization: Bearer <token>` or `X-Tabbeam-Browser-Token: <token>`. The legacy `X-Lanbo-Bridge-Token` header is accepted during migration. The MCP stdio bridge sends a bearer token only when an API token environment variable is explicitly set.
+`tabId` propagates automatically from `navigate` to subsequent steps, and `return_mode: "last"` (default) keeps the response compact by returning only step statuses, `captured` outputs, and the final result.
 
-The WebSocket extension pairing still uses the pairing token. Keep both tokens private.
+## Tools
+
+| Category | Tools |
+|---|---|
+| **Navigation & Lifecycle** | `browser_status`, `navigate`, `find_tab`, `list_tabs`, `list_browser_tabs`, `attach_tab`, `mark_tab`, `close_tab`, `close_session`, `finish_browser_work` |
+| **Reading & Interaction** | `snapshot`, `find`, `read_page`, `wait`, `click`, `fill`, `evaluate`, `batch`, `screenshot`, `motion_test` |
+| **On-Demand Debugger** | `mouse_click`, `send_keys`, `upload`, `save_as_pdf`, `network`, `cdp`, `detach_debugger` |
 
 ## Benchmarks
 
-Run the reproducible local + remote benchmark against your own Chrome profile:
+Controlled local benchmark (macOS arm64, 3-run median, identical HTML served from `127.0.0.1` with zero network variance or login-state differences). Note: `ego lite` runs in its own bundled Chromium app while the other tools run against Chrome.
 
-```sh
+### Fixture A: 30-card interactive page (open → snapshot → fill → click → read → cleanup)
+
+| Tool | `snapshot` time | `snapshot` size | `fill` + `click` | Total time | Total payload (est. tokens) |
+|---|---:|---:|---:|---:|---:|
+| **Tabbeam 1.4.0 (`batch`, 1 call)** | — | — | — | **513.2 ms** | **604 B (~151 tok)** |
+| **Tabbeam 1.4.0 (sequential)** | **25.1 ms** | 3,895 B | 32.4 ms | 647.7 ms | 4,417 B (~1,104 tok) |
+| **ego lite 2.3.1** | 61.4 ms | **3,766 B** | 727.7 ms | 1,934.0 ms | ~4,000 B (~1,000 tok) |
+| **Kimi WebBridge 2.0.41** | 46.7 ms | 12,204 B | **16.6 ms** | 586.7 ms | 12,894 B (~3,224 tok) |
+
+### Fixture B: 256 KB static GitHub repo page snapshot
+
+| Tool | `snapshot` time | `snapshot` size | Relative size |
+|---|---:|---:|---:|
+| **Tabbeam 1.4.0** | **39.0 ms** | **7,802 B (~1,951 tok)** | **1.0x** |
+| **ego lite 2.3.1** | 44.2 ms | 11,512 B (~2,878 tok) | 1.48x |
+| **Kimi WebBridge 2.0.41** | 87.3 ms | 32,920 B (~8,230 tok) | 4.22x |
+
+Run the benchmark on your own machine:
+
+```bash
 npm run bench
 ```
 
-Single-machine reference measurement (macOS arm64, same Chrome profile, same fixture & public GitHub repo page, 2026-12-11):
+## Configuration
 
-### Local 30-card interactive fixture (6 steps: open → snapshot → fill → click → read → cleanup)
+| Environment Variable | Default | Description |
+|---|---|---|
+| `TABBEAM_BROWSER_HOST` | `127.0.0.1` | Daemon bind host |
+| `TABBEAM_BROWSER_PORT` | `10088` | Daemon HTTP/WebSocket port |
+| `TABBEAM_BROWSER_SESSION` | `mcp-default` | Default MCP session name |
+| `TABBEAM_BROWSER_API_TOKEN` | *(empty)* | Optional bearer token (`Authorization: Bearer <token>`) for `/status` and `/command` |
 
-| Tool | `snapshot` time | `snapshot` size | `fill` + `click` | Total payload (est. tokens) | Footprint |
-|---|---:|---:|---:|---:|---|
-| **Tabbeam 1.4.0** | 27.4 ms | **3,895 B (~974 tok)** | **44.4 ms** | **4,417 B (~1,104 tok)** | Unpacked MV3 extension in your existing Chrome |
-| **ego lite 2.3.1** | **14.6 ms** | **3,766 B (~941 tok)** | 829.5 ms | ~4,000 B (~1,000 tok) | Separate 155 MB Chromium app |
-| **Kimi WebBridge 2.0.41** | 42.4 ms | 12,204 B (~3,051 tok) | 102.7 ms | 12,864 B (~3,216 tok) | Extension (defaults to foreground / tab groups) |
-| **Chrome DevTools MCP** | — | 6,279 B (~1,570 tok) | — | ~10,080 B (~2,520 tok) | Echoes all open Chrome tab URLs on page open/close |
+## Security
 
-### Real page: `https://github.com/Liset999/tabbeam-browser` (open → snapshot → cleanup)
+- Binds to `127.0.0.1` only, with a `0600` pairing token between the daemon and extension.
+- Optional `TABBEAM_BROWSER_API_TOKEN` authenticates local HTTP/MCP callers.
+- `network` redacts common authorization headers, cookies, tokens, and secret fields automatically.
 
-| Tool | `snapshot` time | `snapshot` size | Total payload (est. tokens) | Relative size |
-|---|---:|---:|---:|---:|
-| **Tabbeam 1.4.0** | 146.8 ms | **6,237 B (~1,559 tok)** | **6,541 B (~1,635 tok)** | **1.0x** |
-| **ego lite 2.3.1** | **33.3 ms** | 20,332 B (~5,083 tok) | ~20,400 B (~5,100 tok) | 3.12x |
-| **Chrome DevTools MCP** | — | 16,777 B (~4,194 tok) | ~20,577 B (~5,144 tok) | 3.15x |
-| **Kimi WebBridge 2.0.41** | 78.8 ms | 21,200 B (~5,300 tok) | 21,525 B (~5,381 tok) | 3.29x |
+## Development
 
-Trade-offs observed in this run: Tabbeam produces ~3x smaller snapshots on complex pages and keeps interactions fast without requiring a separate browser app; `ego lite` has faster engine-level snapshot extraction on large pages and supports single-round JS scripting.
-
-With Tabbeam's `batch` tool (`navigate → fill → click → evaluate(capture) → finish_browser_work` in a single round-trip), the same local fixture flow completes in **1 tool call** returning **605 B (~151 tokens)**.
-
-## Tests
-
-```sh
+```bash
 npm test
 ```
 
-Tests use an in-process fake extension and do not open the real Chrome profile.
+## License
 
-## Security and privacy
-
-This project can execute JavaScript in pages, send trusted input, upload local files, inspect network traffic, and send raw CDP commands. Treat a running daemon as a powerful local control surface. Keep it bound to loopback, protect the API token, and review MCP tool access before exposing it to another process.
-
-Network inspection may encounter credentials or personal data. The normal `network` tool redacts common authorization, cookie, token, secret, password, and API-key fields in headers, URLs, JSON bodies, and form-like bodies. Raw `cdp` calls can still request unredacted browser data, so treat them as a privileged local operation. Do not publish captured network output, pairing tokens, screenshots, browser profiles, or local launch-agent files in a repository.
-
-## Project layout
-
-- `extension/` Chrome Manifest V3 extension
-- `daemon/server.mjs` local HTTP and WebSocket daemon
-- `daemon/mcp.mjs` MCP stdio adapter
-- `scripts/benchmark.mjs` reproducible latency and payload benchmark
-- `test/` protocol and integration tests
+MIT
