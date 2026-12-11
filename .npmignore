@@ -1,0 +1,7 @@
+extension/pairing.local.json
+history/
+docs/
+test/
+scripts/generate_charts.py
+*.log
+.DS_Store

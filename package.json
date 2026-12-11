@@ -19,6 +19,21 @@
     "url": "https://github.com/Liset999/tabbeam-browser.git"
   },
   "type": "module",
+  "bin": {
+    "tabbeam-browser": "./bin/cli.mjs",
+    "tabbeam-browser-mcp": "./daemon/mcp.mjs"
+  },
+  "files": [
+    "bin/",
+    "daemon/",
+    "extension/",
+    "!extension/pairing.local.json",
+    "scripts/benchmark.mjs",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "scripts": {
     "start": "node daemon/server.mjs",
     "mcp": "node daemon/mcp.mjs",

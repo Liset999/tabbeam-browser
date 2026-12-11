@@ -10,6 +10,7 @@ import { WebSocketServer } from 'ws';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const LOCAL_PAIRING_FILE = path.resolve(__dirname, '..', 'extension', 'pairing.local.json');
+const STABLE_PAIRING_FILE = path.join(os.homedir(), '.config', 'tabbeam-browser', 'extension', 'pairing.local.json');
 
 const legacyEnv = (name, fallback = '') => process.env[name] ?? fallback;
 const HOST = legacyEnv('TABBEAM_BROWSER_HOST', process.env.LANBO_BRIDGE_HOST || '127.0.0.1');
@@ -223,12 +224,14 @@ function loadPairingTokens() {
   }
   const tokens = files.filter((file) => fs.existsSync(file)).map((file) => fs.readFileSync(file, 'utf8').trim());
   if (!tokens.length || tokens.some((token) => !/^[a-f0-9]{64}$/.test(token))) throw new Error('Invalid pairing file');
-  try {
-    if (fs.existsSync(path.dirname(LOCAL_PAIRING_FILE))) {
-      fs.writeFileSync(LOCAL_PAIRING_FILE, JSON.stringify({ token: tokens[0] }) + '\n', { mode: 0o600 });
+  for (const targetFile of [LOCAL_PAIRING_FILE, STABLE_PAIRING_FILE]) {
+    try {
+      if (fs.existsSync(path.dirname(targetFile))) {
+        fs.writeFileSync(targetFile, JSON.stringify({ token: tokens[0] }) + '\n', { mode: 0o600 });
+      }
+    } catch {
+      // Ignore when extension directory is read-only or unavailable
     }
-  } catch {
-    // Ignore when extension directory is read-only or unavailable
   }
   return tokens;
 }
