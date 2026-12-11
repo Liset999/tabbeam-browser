@@ -7,6 +7,9 @@
 - Each MCP process now gets its own session by default, so parallel agents do not share or close each other's tabs.
 - The MCP adapter's socket timeout now stays above the daemon's batch budget, and its reported version follows `package.json`.
 - Windows: fixed the daemon entry check and made `send_keys` map `mod` to Ctrl outside macOS.
+- Daemon, CLI, MCP, and the extension now share validated host and port configuration, including the legacy `LANBO_BRIDGE_*` names. Pairing files record the active WebSocket address.
+- Commands targeting one tab are serialized, session ownership is checked, and batch responses retain completed steps and failure indexes.
+- Screenshot, PDF, motion capture, upload cleanup, request-body aborts, and process shutdown paths now handle concurrent or interrupted work safely.
 
 ## 1.4.0 - 2026-12-11
 
