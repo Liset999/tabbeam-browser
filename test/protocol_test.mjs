@@ -139,7 +139,11 @@ test('daemon /status, /command, screenshot file write, and MCP stdio bridge work
 
     assert.equal(replies.length, 3);
     assert.equal(replies[0].result.serverInfo.name, 'tabbeam-browser');
-    assert.ok(replies[1].result.tools.length >= 24);
+    const toolNames = new Set(replies[1].result.tools.map((t) => t.name));
+    assert.ok(replies[1].result.tools.length >= 27);
+    assert.ok(toolNames.has('hover'));
+    assert.ok(toolNames.has('scroll'));
+    assert.ok(toolNames.has('motion_observe'));
     const callPayload = JSON.parse(replies[2].result.content[0].text);
     assert.equal(callPayload.data.value, 42);
   } finally {
@@ -315,6 +319,167 @@ test('batch executes multi-step flows, propagates tabId, supports capture, and s
     assert.equal(failed.json.data.steps.length, 2);
   } finally {
     mockWs.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('batch composes motion_observe(start) -> hover -> scroll -> motion_observe(stop) cleanly', async () => {
+  const server = createBridgeServer({ pairingToken: 'fixture-only' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  const mockWs = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  await new Promise((resolve) => mockWs.once('open', resolve));
+  mockWs.send(JSON.stringify({ type: 'hello', token: 'fixture-only', version: '1.4.0', profileHint: 'test-profile' }));
+
+  const received = [];
+  mockWs.on('message', (raw) => {
+    const msg = JSON.parse(raw.toString('utf8'));
+    if (msg.type !== 'command') return;
+    received.push({ action: msg.action, args: msg.args });
+    if (msg.action === 'motion_observe' && msg.args.cmd === 'start') {
+      mockWs.send(JSON.stringify({
+        type: 'response',
+        requestId: msg.requestId,
+        reply: {
+          ok: true,
+          data: {
+            success: true,
+            cmd: 'start',
+            target: msg.args.target || 'body',
+            include_subtree: msg.args.include_subtree !== false,
+            max_duration_ms: msg.args.max_duration_ms || 15000,
+            tabId: 888,
+          },
+        },
+      }));
+    } else if (msg.action === 'hover') {
+      mockWs.send(JSON.stringify({
+        type: 'response',
+        requestId: msg.requestId,
+        reply: { ok: true, data: { success: true, selector: msg.args.selector, x: 120, y: 240 } },
+      }));
+    } else if (msg.action === 'scroll') {
+      mockWs.send(JSON.stringify({
+        type: 'response',
+        requestId: msg.requestId,
+        reply: { ok: true, data: { success: true, scrollY: 600, maxScrollY: 2400, scrollPercent: 25 } },
+      }));
+    } else if (msg.action === 'motion_observe' && msg.args.cmd === 'stop') {
+      mockWs.send(JSON.stringify({
+        type: 'response',
+        requestId: msg.requestId,
+        reply: {
+          ok: true,
+          data: {
+            status: 'settled',
+            frame_count: 18,
+            active_duration_ms: 310.4,
+            longest_frame_gap_ms: 16.9,
+            summary: { dx: 0, dy: -24, dw: 0, dh: 0, dOpacity: 1, overshoot: false, dScrollY: 600 },
+            css_transition: { property: 'opacity, transform', duration: '0.3s', timingFunction: 'ease', delay: '0s' },
+            animations: [
+              {
+                kind: 'css-transition',
+                name: 'opacity',
+                target: 'section.hero',
+                duration_ms: 300,
+                delay_ms: 0,
+                easing: 'ease',
+                iterations: 1,
+                fill: 'none',
+                trigger_ms: 48.2,
+                scroll_y: 400,
+                scroll_percent: 16.67,
+                keyframes: [],
+              },
+            ],
+            columns: ['ms', 'scrollY', 'x', 'y', 'width', 'height', 'opacity', 'transform', 'visibility', 'display'],
+            curve: [[0, 0, 0, 100, 800, 400, 0, 'none', 'visible', 'block']],
+          },
+        },
+      }));
+    }
+  });
+
+  try {
+    await new Promise((r) => setTimeout(r, 50));
+    const res = await httpRequest(port, 'POST', '/command', {
+      action: 'batch',
+      session: 'motion-s1',
+      args: {
+        steps: [
+          { action: 'motion_observe', args: { cmd: 'start', target: '.hero' } },
+          { action: 'hover', args: { selector: '.cta-btn' }, capture: true },
+          { action: 'scroll', args: { delta_y: 600, steps: 6, interval_ms: 25 }, capture: true },
+          { action: 'motion_observe', args: { cmd: 'stop' } },
+        ],
+      },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.ok, true);
+    assert.equal(res.json.data.completed, 4);
+    assert.equal(res.json.data.tabId, 888);
+    assert.deepEqual(received.map((r) => r.action), ['motion_observe', 'hover', 'scroll', 'motion_observe']);
+    assert.equal(received[1].args.tabId, 888);
+    assert.equal(received[2].args.tabId, 888);
+    assert.equal(received[3].args.tabId, 888);
+    assert.equal(res.json.data.captured.length, 2);
+    assert.equal(res.json.data.captured[0].data.selector, '.cta-btn');
+    assert.equal(res.json.data.captured[1].data.scrollPercent, 25);
+    assert.equal(res.json.data.last.status, 'settled');
+    assert.equal(res.json.data.last.animations[0].trigger_ms, 48.2);
+    assert.equal(res.json.data.last.animations[0].scroll_y, 400);
+    assert.equal(res.json.data.last.columns[1], 'scrollY');
+  } finally {
+    mockWs.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+
+test('server blocks cross-origin browser requests and non-JSON POST /command (CSRF protection)', async () => {
+  const server = createBridgeServer({ pairingToken: 'fixture-only' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    const csrfOrigin = await new Promise((resolve, reject) => {
+      const req = http.request({
+        host: '127.0.0.1',
+        port,
+        path: '/status',
+        method: 'GET',
+        headers: { Origin: 'https://evil.example' },
+      }, (res) => {
+        const chunks = [];
+        res.on('data', c => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(Buffer.concat(chunks).toString('utf8')) }));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(csrfOrigin.status, 403);
+    assert.equal(csrfOrigin.json.error.code, 'forbidden_origin');
+
+    const textPlain = await new Promise((resolve, reject) => {
+      const payload = JSON.stringify({ action: 'evaluate', args: { code: '1+1' } });
+      const req = http.request({
+        host: '127.0.0.1',
+        port,
+        path: '/command',
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain', 'Content-Length': Buffer.byteLength(payload) },
+      }, (res) => {
+        const chunks = [];
+        res.on('data', c => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(Buffer.concat(chunks).toString('utf8')) }));
+      });
+      req.on('error', reject);
+      req.end(payload);
+    });
+    assert.equal(textPlain.status, 415);
+    assert.equal(textPlain.json.error.code, 'unsupported_media_type');
+  } finally {
     await new Promise((resolve) => server.close(resolve));
   }
 });

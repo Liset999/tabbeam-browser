@@ -57,10 +57,15 @@ function hasApiAccess(req, apiToken) {
   const presented = String(header).startsWith('Bearer ')
     ? String(header).slice('Bearer '.length).trim()
     : String(header).trim();
-  return presented.length === apiToken.length && crypto.timingSafeEqual(
-    Buffer.from(presented),
-    Buffer.from(apiToken),
-  );
+  const a = Buffer.from(presented, 'utf8');
+  const b = Buffer.from(apiToken, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function isCrossOriginBrowserRequest(req) {
+  const origin = req.headers.origin;
+  if (!origin) return false;
+  return !String(origin).startsWith('chrome-extension://');
 }
 
 function sendUnauthorized(res) {
@@ -228,7 +233,7 @@ function loadPairingTokens() {
   return tokens;
 }
 
-async function executeBatch(activeExtensionWs, pendingRequests, args, session, defaultTimeoutMs) {
+async function executeBatch(getActiveWs, pendingRequests, args, session, defaultTimeoutMs, isAborted = () => false) {
   const steps = args?.steps;
   if (!Array.isArray(steps) || steps.length === 0) {
     return { ok: false, error: { code: 'bad_request', message: 'batch requires a non-empty steps array' } };
@@ -245,8 +250,19 @@ async function executeBatch(activeExtensionWs, pendingRequests, args, session, d
   let lastData = null;
   let lastError = null;
   const batchStart = Date.now();
+  const totalBudgetMs = Math.min(Number(args.timeout_ms) > 0 ? Number(args.timeout_ms) : 90000, 120000);
+  const batchDeadline = batchStart + totalBudgetMs;
 
   for (let i = 0; i < steps.length; i += 1) {
+    if (isAborted()) {
+      lastError = { index: i, action: steps[i]?.action || 'unknown', error: { code: 'client_aborted', message: 'Caller disconnected mid-batch' } };
+      break;
+    }
+    const remainingMs = batchDeadline - Date.now();
+    if (remainingMs <= 0) {
+      lastError = { index: i, action: steps[i]?.action || 'unknown', error: { code: 'timeout', message: `Batch timed out after ${totalBudgetMs}ms` } };
+      break;
+    }
     const step = steps[i];
     const stepAction = step?.action;
     if (!stepAction || typeof stepAction !== 'string' || stepAction === 'batch') {
@@ -260,11 +276,12 @@ async function executeBatch(activeExtensionWs, pendingRequests, args, session, d
       stepArgs.tabId = currentTabId;
     }
 
-    const stepTimeout = Number(stepArgs.timeout_ms) > 0
+    const wantedTimeout = Number(stepArgs.timeout_ms) > 0
       ? Math.min(Number(stepArgs.timeout_ms) + 10000, 90000)
       : defaultTimeoutMs;
+    const stepTimeout = Math.max(1000, Math.min(wantedTimeout, remainingMs));
     const t0 = Date.now();
-    const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, stepAction, stepArgs, session, stepTimeout);
+    const rawReply = await dispatchToExtension(getActiveWs(), pendingRequests, stepAction, stepArgs, session, stepTimeout);
     const finalReply = postProcessResult(stepAction, stepArgs, rawReply);
     const ms = Date.now() - t0;
 
@@ -313,61 +330,80 @@ export function createBridgeServer({ pairingToken, pairingTokens = pairingToken 
   let extensionMeta = { version: null, profileHint: null, connectedAt: null };
   const pendingRequests = new Map();
   const server = http.createServer(async (req, res) => {
-    const urlPath = (req.url || '/').split('?')[0];
+    try {
+      const urlPath = (req.url || '/').split('?')[0];
+      if (isCrossOriginBrowserRequest(req)) {
+        return sendJson(res, 403, { ok: false, error: { code: 'forbidden_origin', message: 'Cross-origin browser requests are not allowed' } });
+      }
 
-    if (req.method === 'GET' && urlPath === '/status') {
-      if (!hasApiAccess(req, apiToken)) return sendUnauthorized(res);
-      return sendJson(res, 200, {
-        ok: true,
-        running: true,
-        port: server.address()?.port || PORT,
-        uptime_seconds: Math.floor((Date.now() - STARTED_AT) / 1000),
-        extension_connected: Boolean(activeExtensionWs && activeExtensionWs.readyState === 1),
-        extension_version: extensionMeta.version,
-        profile_hint: extensionMeta.profileHint,
-        capabilities: { tab_lifecycle: 1 },
-        tab_id_arg: true,
+      if (req.method === 'GET' && urlPath === '/status') {
+        if (!hasApiAccess(req, apiToken)) return sendUnauthorized(res);
+        return sendJson(res, 200, {
+          ok: true,
+          running: true,
+          port: server.address()?.port || PORT,
+          uptime_seconds: Math.floor((Date.now() - STARTED_AT) / 1000),
+          extension_connected: Boolean(activeExtensionWs && activeExtensionWs.readyState === 1),
+          extension_version: extensionMeta.version,
+          profile_hint: extensionMeta.profileHint,
+          capabilities: { tab_lifecycle: 1 },
+          tab_id_arg: true,
+        });
+      }
+
+      if (req.method === 'POST' && urlPath === '/command') {
+        if (!hasApiAccess(req, apiToken)) return sendUnauthorized(res);
+        const contentType = String(req.headers['content-type'] || '').toLowerCase();
+        if (!contentType.includes('application/json')) {
+          return sendJson(res, 415, {
+            ok: false,
+            error: { code: 'unsupported_media_type', message: 'POST /command requires Content-Type: application/json' },
+          });
+        }
+        let body;
+        try {
+          body = await readJsonBody(req);
+        } catch (err) {
+          return sendJson(res, 400, {
+            ok: false,
+            error: { code: 'bad_request', message: err.message },
+          });
+        }
+
+        const action = body?.action;
+        if (!action || typeof action !== 'string') {
+          return sendJson(res, 400, {
+            ok: false,
+            error: { code: 'bad_request', message: 'Missing required string field: action' },
+          });
+        }
+
+        const args = body.args && typeof body.args === 'object' ? body.args : {};
+        const session = typeof body.session === 'string' && body.session.trim() ? body.session.trim() : 'default';
+        const timeoutMs = Number(args.timeout_ms) > 0 ? Math.min(Number(args.timeout_ms) + 10000, 90000) : 45000;
+
+        if (action === 'batch') {
+          let aborted = false;
+          res.on('close', () => { if (!res.writableEnded) aborted = true; });
+          const batchReply = await executeBatch(() => activeExtensionWs, pendingRequests, args, session, timeoutMs, () => aborted);
+          if (!res.writableEnded) return sendJson(res, 200, batchReply);
+          return;
+        }
+
+        const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, action, args, session, timeoutMs);
+        const finalReply = postProcessResult(action, args, rawReply);
+        return sendJson(res, 200, finalReply);
+      }
+
+      sendJson(res, 404, {
+        ok: false,
+        error: { code: 'not_found', message: `Unknown route: ${req.method} ${urlPath}` },
       });
+    } catch (err) {
+      if (!res.headersSent) {
+        sendJson(res, 500, { ok: false, error: { code: 'internal_error', message: err?.message || String(err) } });
+      }
     }
-
-    if (req.method === 'POST' && urlPath === '/command') {
-      if (!hasApiAccess(req, apiToken)) return sendUnauthorized(res);
-      let body;
-      try {
-        body = await readJsonBody(req);
-      } catch (err) {
-        return sendJson(res, 400, {
-          ok: false,
-          error: { code: 'bad_request', message: err.message },
-        });
-      }
-
-      const action = body?.action;
-      if (!action || typeof action !== 'string') {
-        return sendJson(res, 400, {
-          ok: false,
-          error: { code: 'bad_request', message: 'Missing required string field: action' },
-        });
-      }
-
-      const args = body.args && typeof body.args === 'object' ? body.args : {};
-      const session = typeof body.session === 'string' && body.session.trim() ? body.session.trim() : 'default';
-      const timeoutMs = Number(args.timeout_ms) > 0 ? Math.min(Number(args.timeout_ms) + 10000, 90000) : 45000;
-
-      if (action === 'batch') {
-        const batchReply = await executeBatch(activeExtensionWs, pendingRequests, args, session, timeoutMs);
-        return sendJson(res, 200, batchReply);
-      }
-
-      const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, action, args, session, timeoutMs);
-      const finalReply = postProcessResult(action, args, rawReply);
-      return sendJson(res, 200, finalReply);
-    }
-
-    sendJson(res, 404, {
-      ok: false,
-      error: { code: 'not_found', message: `Unknown route: ${req.method} ${urlPath}` },
-    });
   });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 * 1024 });

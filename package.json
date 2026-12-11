@@ -1,8 +1,19 @@
 {
   "name": "tabbeam-browser",
   "version": "1.4.0",
-  "description": "Lightweight local Chrome bridge & MCP server locked to a designated Chrome profile",
+  "description": "Fast, token-efficient Chrome MCP bridge using your existing Chrome profile",
   "license": "MIT",
+  "homepage": "https://github.com/Liset999/tabbeam-browser#readme",
+  "bugs": {
+    "url": "https://github.com/Liset999/tabbeam-browser/issues"
+  },
+  "keywords": [
+    "mcp",
+    "chrome-extension",
+    "browser-automation",
+    "ai-agent",
+    "devtools"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/Liset999/tabbeam-browser.git"

@@ -234,6 +234,53 @@ const TOOLS = [
     action: 'click',
   },
   {
+    name: 'hover',
+    description: 'Move the real trusted pointer over an element (@e ref or CSS selector) via chrome.debugger to trigger hover states, menus, and CSS transitions.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        selector: { type: 'string', description: 'CSS selector or @e ref to hover' },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+      required: ['selector'],
+    },
+    action: 'hover',
+  },
+  {
+    name: 'scroll',
+    description: 'Scroll smoothly to a target ("top", "bottom", or CSS/@e selector) or by delta_y pixels using stepped mouseWheel events. Returns { scrollY, maxScrollY, scrollPercent }.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        to: { type: 'string', description: 'Optional scroll target: "top", "bottom", or CSS/@e selector (scrolls smoothly into view)' },
+        delta_y: { type: 'number', default: 400, description: 'Scroll delta in px when "to" is omitted (negative scrolls up)' },
+        steps: { type: 'integer', minimum: 1, maximum: 100, default: 1, description: 'Split delta_y into N smooth mouseWheel increments' },
+        interval_ms: { type: 'integer', minimum: 0, maximum: 200, default: 35, description: 'Delay in ms between mouseWheel steps' },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+    },
+    action: 'scroll',
+  },
+  {
+    name: 'motion_observe',
+    description: 'Decoupled animation observer (cmd: start | stop) that records requestAnimationFrame curves (with scrollY), CSS transitions, and Web Animations API recipes (with trigger_ms, scroll_y, scroll_percent) while you compose any interaction sequence (hover, scroll, click, fill, send_keys, batch).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        cmd: { type: 'string', enum: ['start', 'stop'], description: 'Start or stop the motion observer' },
+        target: { type: 'string', default: 'body', description: 'Observed element or container CSS selector / @e ref (default "body")' },
+        include_subtree: { type: 'boolean', default: true, description: 'Capture animations on descendant elements (stagger/choreography)' },
+        max_duration_ms: { type: 'integer', minimum: 300, maximum: 30000, default: 15000, description: 'Safety auto-stop timeout in ms (default 15000, max 30000)' },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+      required: ['cmd'],
+    },
+    action: 'motion_observe',
+  },
+  {
     name: 'motion_test',
     description: 'Inspect continuous frontend animations at native requestAnimationFrame rate (60/120fps) via click, hover, or scroll. Returns frame-by-frame motion curves, overshoot summary, CSS transition rules, and Web Animations API recipes (duration, delay, easing, keyframes) across the target subtree.',
     inputSchema: {
@@ -510,6 +557,7 @@ async function handleRequest(msg) {
         },
       });
     } catch (err) {
+      const isTimeout = String(err?.message || '').toLowerCase().includes('timeout');
       return writeRpc({
         jsonrpc: '2.0',
         id,
@@ -521,8 +569,10 @@ async function handleRequest(msg) {
               text: JSON.stringify({
                 ok: false,
                 error: {
-                  code: 'daemon_unreachable',
-                  message: `Tabbeam Browser daemon is unreachable on ${DAEMON_HOST}:${DAEMON_PORT}: ${err.message}`,
+                  code: isTimeout ? 'timeout' : 'daemon_unreachable',
+                  message: isTimeout
+                    ? `Tabbeam Browser command timed out: ${err.message}`
+                    : `Tabbeam Browser daemon is unreachable on ${DAEMON_HOST}:${DAEMON_PORT}: ${err.message}`,
                 },
               }),
             },

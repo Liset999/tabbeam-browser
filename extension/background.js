@@ -16,7 +16,7 @@ const sessions = new Map();
 const attachedDebuggers = new Set();
 const networkCaptures = new Map(); // tabId -> { active, requests: Map<reqId, obj>, order: [] }
 const snapshotCursors = new Map(); // cursorId -> { url, title, text, createdAt }
-const busyTabs = new Map(); // tabId -> nested operation depth
+const busyTabs = new Map(); // tabId -> { depth, timer, shown }
 
 const BUSY_FAVICON = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2563eb"/><path d="M8 5l4 19 5-6 6 7 3-3-6-7 8-1L8 5z" fill="white" stroke="white" stroke-linejoin="round"/></svg>',
@@ -125,10 +125,6 @@ async function ensureDebugger(tabId) {
     await chrome.debugger.attach({ tabId }, '1.3');
     attachedDebuggers.add(tabId);
   } catch (err) {
-    if (String(err?.message || '').includes('Another debugger is already attached')) {
-      attachedDebuggers.add(tabId);
-      return;
-    }
     throw err;
   }
 }
@@ -207,6 +203,9 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   }
   attachedDebuggers.delete(tabId);
   networkCaptures.delete(tabId);
+  const busy = busyTabs.get(tabId);
+  if (busy?.timer) clearTimeout(busy.timer);
+  busyTabs.delete(tabId);
   for (const st of sessions.values()) {
     if (st.tabs.delete(tabId)) changed = true;
     if (st.currentTabId === tabId) {
@@ -262,21 +261,35 @@ function clearBusyFavicon() {
 
 async function beginBusyTab(tabId) {
   if (!Number.isInteger(tabId)) return;
-  const depth = busyTabs.get(tabId) || 0;
-  busyTabs.set(tabId, depth + 1);
-  if (depth === 0) {
-    try { await runInPage(tabId, setBusyFavicon, [BUSY_FAVICON], 'MAIN'); } catch {}
+  let state = busyTabs.get(tabId);
+  if (!state) {
+    state = { depth: 0, timer: null, shown: false };
+    busyTabs.set(tabId, state);
+  }
+  state.depth += 1;
+  if (state.depth === 1 && !state.timer && !state.shown) {
+    state.timer = setTimeout(() => {
+      state.timer = null;
+      if (state.depth > 0) {
+        state.shown = true;
+        runInPage(tabId, setBusyFavicon, [BUSY_FAVICON], 'MAIN').catch(() => {});
+      }
+    }, 150);
   }
 }
 
 async function endBusyTab(tabId) {
   if (!Number.isInteger(tabId)) return;
-  const depth = busyTabs.get(tabId) || 0;
-  if (depth <= 1) {
+  const state = busyTabs.get(tabId);
+  if (!state) return;
+  state.depth -= 1;
+  if (state.depth <= 0) {
+    if (state.timer) clearTimeout(state.timer);
+    const wasShown = state.shown;
     busyTabs.delete(tabId);
-    try { await runInPage(tabId, clearBusyFavicon, [], 'MAIN'); } catch {}
-  } else {
-    busyTabs.set(tabId, depth - 1);
+    if (wasShown) {
+      try { await runInPage(tabId, clearBusyFavicon, [], 'MAIN'); } catch {}
+    }
   }
 }
 
@@ -290,6 +303,9 @@ function operationTabId(sessionName, args) {
 
 function pageSnapshot(targetRef, ariaMode, scopeSelector) {
   if (!window.__tabbeamRefs) window.__tabbeamRefs = new Map();
+  for (const [id, el] of window.__tabbeamRefs) {
+    if (!el?.isConnected) window.__tabbeamRefs.delete(id);
+  }
   if (!window.__tabbeamRefIds) {
     window.__tabbeamRefIds = new WeakMap();
     for (const [id, el] of window.__tabbeamRefs) window.__tabbeamRefIds.set(el, id);
@@ -298,10 +314,10 @@ function pageSnapshot(targetRef, ariaMode, scopeSelector) {
 
   const isVisible = (el) => {
     if (!el || el.nodeType !== 1) return false;
+    if (el.tagName !== 'BODY' && el.getClientRects().length === 0) return false;
     const style = window.getComputedStyle(el);
     if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
-    const rect = el.getBoundingClientRect();
-    return rect.width > 0 || rect.height > 0 || el.tagName === 'BODY';
+    return true;
   };
 
   const getRef = (el) => {
@@ -330,15 +346,15 @@ function pageSnapshot(targetRef, ariaMode, scopeSelector) {
   const getLabel = (el) => {
     const aria = el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder');
     if (aria) return aria.trim().slice(0, 100);
-    const txt = (el.innerText || (el.type === 'password' ? '' : el.value) || '').replace(/\s+/g, ' ').trim();
-    return txt.slice(0, 120);
+    const raw = (el.textContent || (el.type === 'password' ? '' : el.value) || '').replace(/\s+/g, ' ').trim();
+    return raw.slice(0, 120);
   };
 
   const root = scopeSelector ? document.querySelector(scopeSelector) : targetRef && window.__tabbeamRefs.get(targetRef) ? window.__tabbeamRefs.get(targetRef) : document.body;
   if (!root) return { url: location.href, title: document.title, tree: [], frames: [] };
 
   const interactiveSelector =
-    'a[href],button,input,textarea,select,[role="button"],[role="link"],[role="textbox"],[role="menuitem"],[role="option"],[role="tab"],[contenteditable="true"],h1,h2,h3';
+    'a[href],button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],[role="menuitem"],[role="option"],[role="tab"],[role="checkbox"],[role="radio"],[role="switch"],[role="combobox"],[role="listbox"],[contenteditable="true"],h1,h2,h3';
 
   const nodes = [];
   const seen = new Set();
@@ -461,12 +477,13 @@ function pageResolveClick(selector) {
     ? window.__tabbeamRefs?.get(selector)
     : document.querySelector(selector);
   if (!el) return { success: false, error: `Element not found: ${selector}` };
+  if (!el.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
   el.scrollIntoView({ block: 'center', inline: 'center' });
   el.click();
   return {
     success: true,
     tag: el.tagName.toLowerCase(),
-    text: (el.innerText || (el.type === 'password' ? '' : el.value) || '').trim().slice(0, 100),
+    text: (el.textContent || (el.type === 'password' ? '' : el.value) || '').replace(/\s+/g, ' ').trim().slice(0, 100),
   };
 }
 
@@ -475,6 +492,7 @@ function pageResolveFill(selector, value) {
     ? window.__tabbeamRefs?.get(selector)
     : document.querySelector(selector);
   if (!el) return { success: false, error: `Element not found: ${selector}` };
+  if (!el.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
   el.focus();
   if (el.isContentEditable) {
     el.innerText = value;
@@ -495,7 +513,7 @@ function pageLocateRect(selector) {
   const el = selector.startsWith('@e')
     ? window.__tabbeamRefs?.get(selector)
     : document.querySelector(selector);
-  if (!el) return { found: false };
+  if (!el || !el.isConnected) return { found: false };
   el.scrollIntoView({ block: 'center', inline: 'center' });
   const r = el.getBoundingClientRect();
   return {
@@ -559,19 +577,98 @@ async function pageWaitCondition(args) {
   return { timedOut: true };
 }
 
-// Runs in the isolated world. Start the clock on the actual trusted click,
-// so preparing the debugger and capturing the baseline do not skew the curve.
-function armMotionProbe(id, triggerSelector, targetSelector, duration, settle, actionType = 'click', includeSubtree = true) {
+function pageScrollMetrics() {
+  return new Promise((resolve) => {
+    const read = () => {
+      const scrollY = Math.round(window.scrollY || document.documentElement.scrollTop || 0);
+      const maxScrollY = Math.max(0, Math.round((document.documentElement.scrollHeight || 0) - window.innerHeight));
+      const scrollPercent = maxScrollY > 0 ? Number(((scrollY / maxScrollY) * 100).toFixed(2)) : 0;
+      resolve({ scrollY, maxScrollY, scrollPercent });
+    };
+    if (document.hidden) setTimeout(read, 16);
+    else requestAnimationFrame(read);
+  });
+}
+
+function pageScrollToTarget(to) {
+  const maxScrollY = Math.max(0, Math.round((document.documentElement.scrollHeight || 0) - window.innerHeight));
+  let targetY;
+  if (to === 'top') {
+    targetY = 0;
+  } else if (to === 'bottom') {
+    targetY = maxScrollY;
+  } else {
+    const el = to.startsWith('@e') ? window.__tabbeamRefs?.get(to) : document.querySelector(to);
+    if (!el) return { found: false };
+    const r = el.getBoundingClientRect();
+    targetY = Math.max(0, Math.min(maxScrollY, Math.round(r.top + (window.scrollY || 0) - Math.max(0, (window.innerHeight - r.height) / 2))));
+  }
+  window.scrollTo({ top: targetY, behavior: 'smooth' });
+  return new Promise((resolve) => {
+    let lastY = window.scrollY;
+    let stableFrames = 0;
+    const deadline = performance.now() + 1200;
+    const finish = () => {
+      const scrollY = Math.round(window.scrollY || document.documentElement.scrollTop || 0);
+      const maxY = Math.max(0, Math.round((document.documentElement.scrollHeight || 0) - window.innerHeight));
+      const scrollPercent = maxY > 0 ? Number(((scrollY / maxY) * 100).toFixed(2)) : 0;
+      resolve({ found: true, scrollY, maxScrollY: maxY, scrollPercent });
+    };
+    if (document.hidden) {
+      setTimeout(finish, 150);
+      return;
+    }
+    const tick = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - targetY) <= 1) {
+        finish();
+        return;
+      }
+      if (Math.abs(y - lastY) < 0.5) stableFrames += 1;
+      else stableFrames = 0;
+      lastY = y;
+      if (stableFrames >= 4 || performance.now() >= deadline) {
+        finish();
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+// Runs in the isolated world. Supports both decoupled `observe` mode (motion_observe)
+// and trigger-coupled `test` mode (motion_test).
+function armMotionProbe(opts) {
+  const {
+    id,
+    mode = 'test',
+    triggerSelector = '',
+    targetSelector = 'body',
+    duration = 1800,
+    settle = 200,
+    actionType = 'click',
+    includeSubtree = true,
+    maxFrames = 600,
+  } = opts || {};
+  const isObserve = mode === 'observe';
+
   const resolve = selector => {
     if (!selector) return null;
     return selector.startsWith('@e')
       ? window.__tabbeamRefs?.get(selector) : document.querySelector(selector);
   };
-  const trigger = triggerSelector ? resolve(triggerSelector) : null;
-  if (actionType !== 'scroll' && !trigger) throw new Error('Trigger not found');
+  const trigger = !isObserve && triggerSelector ? resolve(triggerSelector) : null;
+  if (!isObserve && actionType !== 'scroll' && !trigger) throw new Error('Trigger not found');
   resolve(targetSelector); // Check selector syntax before acting.
-  if (window.__tabbeamMotion) throw new Error('Another motion test is running on this page');
-  if (document.hidden) throw new Error('Motion test needs a visible tab for animation frames');
+  if (window.__tabbeamMotion) {
+    if (isObserve && window.__tabbeamMotion.mode === 'observe') {
+      window.__tabbeamMotion.cancel();
+    } else {
+      throw new Error('Another motion test is running on this page');
+    }
+  }
+  if (document.hidden) throw new Error('Motion observation needs a visible tab for animation frames');
   if (trigger) trigger.scrollIntoView({ block: 'center', inline: 'center' });
 
   function describeEl(el) {
@@ -582,6 +679,13 @@ function armMotionProbe(id, triggerSelector, targetSelector, duration, settle, a
       ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(c => `.${c}`).join('')
       : '';
     return `${tag}${idPart}${cls}`;
+  }
+
+  function getScrollInfo() {
+    const scrollY = Math.round(window.scrollY || document.documentElement.scrollTop || 0);
+    const maxScrollY = Math.max(0, Math.round((document.documentElement.scrollHeight || 0) - window.innerHeight));
+    const scrollPercent = maxScrollY > 0 ? Number(((scrollY / maxScrollY) * 100).toFixed(2)) : 0;
+    return { scrollY, maxScrollY, scrollPercent };
   }
 
   function measure() {
@@ -602,7 +706,7 @@ function armMotionProbe(id, triggerSelector, targetSelector, duration, settle, a
   }
 
   const seenAnimations = new Map();
-  function captureAnimations() {
+  function captureAnimations(t = 0) {
     const root = resolve(targetSelector);
     if (!root?.isConnected) return;
     let list = [];
@@ -611,6 +715,7 @@ function armMotionProbe(id, triggerSelector, targetSelector, duration, settle, a
         ? root.getAnimations({ subtree: Boolean(includeSubtree) })
         : [];
     } catch {}
+    const { scrollY, scrollPercent } = getScrollInfo();
     for (const anim of list) {
       const eff = anim.effect;
       const timing = eff && typeof eff.getTiming === 'function' ? eff.getTiming() : {};
@@ -641,34 +746,41 @@ function armMotionProbe(id, triggerSelector, targetSelector, duration, settle, a
         easing: timing.easing || 'linear',
         iterations: timing.iterations === Infinity ? 'infinite' : (timing.iterations ?? 1),
         fill: timing.fill || 'none',
+        trigger_ms: t,
+        scroll_y: scrollY,
+        scroll_percent: scrollPercent,
         keyframes,
       });
     }
   }
 
-  function summarizeCurve(rows) {
-    const valid = rows.filter(r => r[1] !== null);
+  function summarizeCurve(rows, withScrollY) {
+    const off = withScrollY ? 2 : 1;
+    const valid = rows.filter(r => r[off] !== null);
     if (valid.length < 2) return null;
     const first = valid[0];
     const last = valid[valid.length - 1];
-    const dx = Number((last[1] - first[1]).toFixed(2));
-    const dy = Number((last[2] - first[2]).toFixed(2));
-    const dw = Number((last[3] - first[3]).toFixed(2));
-    const dh = Number((last[4] - first[4]).toFixed(2));
-    const dOpacity = Number((last[5] - first[5]).toFixed(4));
-    const xs = valid.map(r => r[1]);
-    const ys = valid.map(r => r[2]);
-    const xOvershoot = Math.max(...xs) > Math.max(first[1], last[1]) + 0.5 || Math.min(...xs) < Math.min(first[1], last[1]) - 0.5;
-    const yOvershoot = Math.max(...ys) > Math.max(first[2], last[2]) + 0.5 || Math.min(...ys) < Math.min(first[2], last[2]) - 0.5;
-    return { dx, dy, dw, dh, dOpacity, overshoot: xOvershoot || yOvershoot };
+    const dx = Number((last[off] - first[off]).toFixed(2));
+    const dy = Number((last[off + 1] - first[off + 1]).toFixed(2));
+    const dw = Number((last[off + 2] - first[off + 2]).toFixed(2));
+    const dh = Number((last[off + 3] - first[off + 3]).toFixed(2));
+    const dOpacity = Number((last[off + 4] - first[off + 4]).toFixed(4));
+    const xs = valid.map(r => r[off]);
+    const ys = valid.map(r => r[off + 1]);
+    const xOvershoot = Math.max(...xs) > Math.max(first[off], last[off]) + 0.5 || Math.min(...xs) < Math.min(first[off], last[off]) - 0.5;
+    const yOvershoot = Math.max(...ys) > Math.max(first[off + 1], last[off + 1]) + 0.5 || Math.min(...ys) < Math.min(first[off + 1], last[off + 1]) - 0.5;
+    const out = { dx, dy, dw, dh, dOpacity, overshoot: xOvershoot || yOvershoot };
+    if (withScrollY) out.dScrollY = Number((last[1] - first[1]).toFixed(2));
+    return out;
   }
 
-  let notifyStart, notifyDone, timer, frame, startedAt, previous, lastFrame;
+  let notifyStart, notifyDone, timer, frame, startedAt, previous, lastFrame, finalResult;
   let seenTarget = false;
-  let started = false, lastChange = null, longest = 0, hidden = false;
+  let started = false, lastChange = null, longest = 0, hidden = false, finished = false, totalFrames = 0;
   const curve = [];
   const probe = {
     id,
+    mode,
     startNow() {
       if (startedAt === undefined) beginSampling();
     },
@@ -677,6 +789,11 @@ function armMotionProbe(id, triggerSelector, targetSelector, duration, settle, a
         if (actionType === 'click') finish();
         else beginSampling();
       }
+    },
+    stop() {
+      const res = finish();
+      cleanup();
+      return res;
     },
     changed: new Promise(resolve => { notifyStart = resolve; }),
     done: new Promise(resolve => { notifyDone = resolve; }),
@@ -695,21 +812,17 @@ function armMotionProbe(id, triggerSelector, targetSelector, duration, settle, a
   }
   function visibility() { if (document.hidden) hidden = true; }
   function finish() {
+    if (finished) return finalResult;
+    finished = true;
     window.removeEventListener('click', onClick, true);
     window.removeEventListener('pointermove', onHover, true);
     window.removeEventListener('scroll', onScroll, true);
     clearTimeout(timer);
     timer = setTimeout(cleanup, 60000);
     cancelAnimationFrame(frame);
-    captureAnimations();
-    const sampled = curve.length >= 3;
+    captureAnimations(lastFrame ?? 0);
     const el = resolve(targetSelector);
     const active = el?.getAnimations?.({ subtree: Boolean(includeSubtree) }).some(a => a.playState === 'running' || a.pending);
-    const settled = started && lastFrame - lastChange >= settle && !active;
-    const status = startedAt === undefined ? 'trigger_not_observed' :
-      hidden || !sampled ? 'insufficient_frames' : !seenTarget ? 'target_not_observed' :
-      !started ? 'no_change' :
-      settled ? 'settled' : 'still_changing_or_unsettled';
     let cssTransition = null;
     if (el?.isConnected) {
       const cs = getComputedStyle(el);
@@ -720,47 +833,85 @@ function armMotionProbe(id, triggerSelector, targetSelector, duration, settle, a
         delay: cs.transitionDelay,
       };
     }
+    if (isObserve) {
+      const sampled = totalFrames >= 2;
+      const status = hidden || !sampled ? 'insufficient_frames' :
+        !seenTarget ? 'target_not_observed' :
+        !started ? 'no_change' :
+        active ? 'still_changing_or_unsettled' : 'settled';
+      finalResult = {
+        status,
+        frame_count: Math.max(0, totalFrames - 1),
+        active_duration_ms: lastChange !== null ? Number(lastChange.toFixed(1)) : 0,
+        longest_frame_gap_ms: totalFrames > 2 ? Number(longest.toFixed(2)) : null,
+        summary: summarizeCurve(curve, true),
+        css_transition: cssTransition,
+        animations: Array.from(seenAnimations.values()),
+        columns: ['ms', 'scrollY', 'x', 'y', 'width', 'height', 'opacity', 'transform', 'visibility', 'display'],
+        curve,
+      };
+    } else {
+      const sampled = totalFrames >= 3;
+      const settled = started && lastFrame - lastChange >= settle && !active;
+      const status = startedAt === undefined ? 'trigger_not_observed' :
+        hidden || !sampled ? 'insufficient_frames' : !seenTarget ? 'target_not_observed' :
+        !started ? 'no_change' :
+        settled ? 'settled' : 'still_changing_or_unsettled';
+      finalResult = {
+        status,
+        action: actionType,
+        trigger_observed: startedAt !== undefined,
+        started,
+        settled: status === 'settled',
+        frame_count: Math.max(0, totalFrames - 1),
+        active_duration_ms: lastChange !== null ? Number(lastChange.toFixed(1)) : 0,
+        longest_frame_gap_ms: totalFrames > 2 ? Number(longest.toFixed(2)) : null,
+        summary: summarizeCurve(curve, false),
+        css_transition: cssTransition,
+        animations: Array.from(seenAnimations.values()),
+        columns: ['ms', 'x', 'y', 'width', 'height', 'opacity', 'transform', 'visibility', 'display'],
+        curve,
+      };
+    }
     notifyStart(false);
-    notifyDone({
-      status,
-      action: actionType,
-      trigger_observed: startedAt !== undefined,
-      started,
-      settled: status === 'settled',
-      frame_count: Math.max(0, curve.length - 1),
-      active_duration_ms: lastChange !== null ? Number(lastChange.toFixed(1)) : 0,
-      longest_frame_gap_ms: curve.length > 2 ? Number(longest.toFixed(2)) : null,
-      summary: summarizeCurve(curve),
-      css_transition: cssTransition,
-      animations: Array.from(seenAnimations.values()),
-      columns: ['ms', 'x', 'y', 'width', 'height', 'opacity', 'transform', 'visibility', 'display'],
-      curve,
-    });
+    notifyDone(finalResult);
+    return finalResult;
   }
   function sample() {
     const t = Number((performance.now() - startedAt).toFixed(2));
     const values = measure();
-    captureAnimations();
+    const { scrollY } = getScrollInfo();
+    const prevAnimCount = seenAnimations.size;
+    captureAnimations(t);
     if (values) seenTarget = true;
     if (lastFrame !== undefined) longest = Math.max(longest, t - lastFrame);
-    const serialized = JSON.stringify(values);
-    if (serialized !== previous) {
+    const serialized = JSON.stringify(isObserve ? [scrollY, values] : values);
+    if (serialized !== previous || (isObserve && seenAnimations.size > prevAnimCount)) {
       previous = serialized;
       lastChange = t;
       started = true;
       notifyStart(true);
     }
-    curve.push([t, ...(values || Array(8).fill(null))]);
+    totalFrames += 1;
+    if (!maxFrames || curve.length < maxFrames) {
+      curve.push(isObserve
+        ? [t, scrollY, ...(values || Array(8).fill(null))]
+        : [t, ...(values || Array(8).fill(null))]);
+    }
     lastFrame = t;
     frame = requestAnimationFrame(sample);
   }
   function beginSampling() {
     startedAt = performance.now();
     const baseline = measure();
+    const { scrollY } = getScrollInfo();
     seenTarget = Boolean(baseline);
-    previous = JSON.stringify(baseline);
-    curve.push([0, ...(baseline || Array(8).fill(null))]);
-    captureAnimations();
+    previous = JSON.stringify(isObserve ? [scrollY, baseline] : baseline);
+    totalFrames = 1;
+    curve.push(isObserve
+      ? [0, scrollY, ...(baseline || Array(8).fill(null))]
+      : [0, ...(baseline || Array(8).fill(null))]);
+    captureAnimations(0);
     frame = requestAnimationFrame(sample);
     clearTimeout(timer);
     timer = setTimeout(finish, duration);
@@ -777,14 +928,22 @@ function armMotionProbe(id, triggerSelector, targetSelector, duration, settle, a
     if (startedAt !== undefined) return;
     beginSampling();
   }
-  if (actionType === 'click') window.addEventListener('click', onClick, true);
-  else if (actionType === 'hover') window.addEventListener('pointermove', onHover, true);
-  else if (actionType === 'scroll') window.addEventListener('scroll', onScroll, true);
   document.addEventListener('visibilitychange', visibility);
-  timer = setTimeout(cleanup, 60000);
+  if (isObserve) {
+    beginSampling();
+  } else {
+    if (actionType === 'click') window.addEventListener('click', onClick, true);
+    else if (actionType === 'hover') window.addEventListener('pointermove', onHover, true);
+    else if (actionType === 'scroll') window.addEventListener('scroll', onScroll, true);
+    timer = setTimeout(cleanup, 60000);
+  }
 }
 
 function motionProbeResult(id, field) {
+  if (field === 'stop_observe') {
+    if (window.__tabbeamMotion?.mode !== 'observe') throw new Error('No active motion observer on this page');
+    return window.__tabbeamMotion.stop();
+  }
   if (window.__tabbeamMotion?.id !== id) throw new Error('Motion probe lost its document');
   if (field === 'dispatch_complete') return window.__tabbeamMotion.dispatched();
   if (field === 'start_now') return window.__tabbeamMotion.startNow();
@@ -1120,6 +1279,100 @@ async function executeCommand(action, args, sessionName) {
       return { type: typeof res.value, value: res.value };
     }
 
+    case 'hover': {
+      const tabId = getTargetTabId(sessionName, args);
+      await ensureTabExists(tabId);
+      if (!args.selector) throw new Error('Specify selector for hover');
+      const rect = await runInPage(tabId, pageLocateRect, [args.selector], 'ISOLATED');
+      if (!rect?.found) throw new Error(`Element not found: ${args.selector}`);
+      await cdpSend(tabId, 'Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: rect.x,
+        y: rect.y,
+      });
+      return { success: true, selector: args.selector, x: rect.x, y: rect.y };
+    }
+
+    case 'scroll': {
+      const tabId = getTargetTabId(sessionName, args);
+      await ensureTabExists(tabId);
+      if (args.to !== undefined && args.to !== null && String(args.to).trim() !== '') {
+        const to = String(args.to).trim();
+        const res = await runInPage(tabId, pageScrollToTarget, [to], 'ISOLATED');
+        if (!res?.found) throw new Error(`Element not found: ${to}`);
+        return {
+          success: true,
+          scrollY: res.scrollY,
+          maxScrollY: res.maxScrollY,
+          scrollPercent: res.scrollPercent,
+        };
+      }
+      const rawDelta = args.delta_y !== undefined && args.delta_y !== null ? Number(args.delta_y) : 400;
+      const deltaY = Number.isFinite(rawDelta) ? rawDelta : 400;
+      const steps = Math.min(100, Math.max(1, Math.round(Number(args.steps) || 1)));
+      const rawInterval = args.interval_ms !== undefined && args.interval_ms !== null ? Number(args.interval_ms) : 35;
+      const intervalMs = Math.min(200, Math.max(0, Number.isFinite(rawInterval) ? rawInterval : 35));
+      let dispatched = 0;
+      for (let i = 0; i < steps; i += 1) {
+        const stepDelta = i === steps - 1 ? deltaY - dispatched : deltaY / steps;
+        dispatched += stepDelta;
+        await cdpSend(tabId, 'Input.dispatchMouseEvent', {
+          type: 'mouseWheel',
+          x: 200,
+          y: 200,
+          deltaX: 0,
+          deltaY: stepDelta,
+        });
+        if (i < steps - 1 && intervalMs > 0) {
+          await new Promise((r) => setTimeout(r, intervalMs));
+        }
+      }
+      const metrics = await runInPage(tabId, pageScrollMetrics, [], 'ISOLATED');
+      return {
+        success: true,
+        scrollY: metrics.scrollY,
+        maxScrollY: metrics.maxScrollY,
+        scrollPercent: metrics.scrollPercent,
+      };
+    }
+
+    case 'motion_observe': {
+      const tabId = getTargetTabId(sessionName, args);
+      await ensureTabExists(tabId);
+      const cmd = args.cmd;
+      if (cmd === 'start') {
+        const target = args.target && String(args.target).trim() ? String(args.target).trim() : 'body';
+        const includeSubtree = args.include_subtree !== false;
+        const maxDuration = Math.min(30000, Math.max(300, Number(args.max_duration_ms) || 15000));
+        const id = crypto.randomUUID();
+        await runInPage(
+          tabId,
+          armMotionProbe,
+          [{
+            id,
+            mode: 'observe',
+            targetSelector: target,
+            duration: maxDuration,
+            includeSubtree,
+            maxFrames: 600,
+          }],
+          'ISOLATED',
+        );
+        return {
+          success: true,
+          cmd: 'start',
+          target,
+          include_subtree: includeSubtree,
+          max_duration_ms: maxDuration,
+          tabId,
+        };
+      }
+      if (cmd === 'stop') {
+        return await runInPage(tabId, motionProbeResult, [null, 'stop_observe'], 'ISOLATED');
+      }
+      throw new Error(`Unknown motion_observe cmd: ${cmd}`);
+    }
+
     case 'motion_test': {
       const tabId = getTargetTabId(sessionName, args);
       const actionType = ['click', 'hover', 'scroll'].includes(args.action) ? args.action : 'click';
@@ -1139,20 +1392,33 @@ async function executeCommand(action, args, sessionName) {
         } catch (error) { errors.push({ phase, message: error.message }); }
       }
       const id = crypto.randomUUID();
-      await runInPage(tabId, armMotionProbe, [id, args.trigger || '', args.target, duration, settle, actionType, includeSubtree], 'ISOLATED');
+      await runInPage(
+        tabId,
+        armMotionProbe,
+        [{
+          id,
+          mode: 'test',
+          triggerSelector: args.trigger || '',
+          targetSelector: args.target,
+          duration,
+          settle,
+          actionType,
+          includeSubtree,
+          maxFrames: 0,
+        }],
+        'ISOLATED',
+      );
       let acted = false;
       try {
         await capturePhase('before_action');
         if (actionType === 'click') {
           await executeCommand('mouse_click', { tabId, selector: args.trigger }, sessionName);
         } else if (actionType === 'hover') {
-          const rect = await runInPage(tabId, pageLocateRect, [args.trigger], 'ISOLATED');
-          if (!rect?.found) throw new Error(`Element not found: ${args.trigger}`);
-          await cdpSend(tabId, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
+          await executeCommand('hover', { tabId, selector: args.trigger }, sessionName);
         } else if (actionType === 'scroll') {
           const deltaY = Number(args.scroll_y) || 400;
           await runInPage(tabId, motionProbeResult, [id, 'start_now'], 'ISOLATED');
-          await cdpSend(tabId, 'Input.dispatchMouseEvent', { type: 'mouseWheel', x: 200, y: 200, deltaX: 0, deltaY });
+          await executeCommand('scroll', { tabId, delta_y: deltaY }, sessionName);
         }
         acted = true;
         await runInPage(tabId, motionProbeResult, [id, 'dispatch_complete'], 'ISOLATED');
