@@ -6,16 +6,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { DEFAULT_HOST, DEFAULT_PORT, makeWsUrl, readApiToken, resolveConfig } from './config.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const LOCAL_PAIRING_FILE = path.resolve(__dirname, '..', 'extension', 'pairing.local.json');
 const STABLE_PAIRING_FILE = path.join(os.homedir(), '.config', 'tabbeam-browser', 'extension', 'pairing.local.json');
 
-const legacyEnv = (name, fallback = '') => process.env[name] ?? fallback;
-const HOST = legacyEnv('TABBEAM_BROWSER_HOST', process.env.LANBO_BRIDGE_HOST || '127.0.0.1');
-const PORT = Number(legacyEnv('TABBEAM_BROWSER_PORT', process.env.LANBO_BRIDGE_PORT || 10088));
-const API_TOKEN = legacyEnv('TABBEAM_BROWSER_API_TOKEN', process.env.LANBO_BRIDGE_API_TOKEN || '');
 const OUTPUT_DIR = path.join(os.tmpdir(), 'tabbeam-browser');
 const STARTED_AT = Date.now();
 const BODY_TIMEOUT_MS = 30000;
@@ -292,7 +289,7 @@ export function postProcessResult(action, args, reply) {
   return reply;
 }
 
-function loadPairingTokens() {
+export function loadPairingTokens({ wsUrl = makeWsUrl(DEFAULT_HOST, DEFAULT_PORT) } = {}) {
   const configRoot = path.join(os.homedir(), '.config');
   const files = [
     path.join(configRoot, 'tabbeam-browser', 'pairing-token'),
@@ -312,7 +309,7 @@ function loadPairingTokens() {
   for (const targetFile of [LOCAL_PAIRING_FILE, STABLE_PAIRING_FILE]) {
     try {
       if (fs.existsSync(path.dirname(targetFile))) {
-        fs.writeFileSync(targetFile, JSON.stringify({ token: tokens[0] }) + '\n', { mode: 0o600 });
+        fs.writeFileSync(targetFile, JSON.stringify({ token: tokens[0], wsUrl }) + '\n', { mode: 0o600 });
       }
     } catch {
       // Ignore when extension directory is read-only or unavailable
@@ -412,7 +409,15 @@ async function executeBatch(getActiveWs, pendingRequests, args, session, default
   return { ok: true, data };
 }
 
-export function createBridgeServer({ pairingToken, pairingTokens = pairingToken ? [pairingToken] : loadPairingTokens(), apiToken = API_TOKEN } = {}) {
+export function createBridgeServer(options = {}) {
+  const {
+    pairingToken,
+    pairingTokens: configuredPairingTokens,
+    apiToken = readApiToken(),
+    port = DEFAULT_PORT,
+    wsUrl = makeWsUrl(DEFAULT_HOST, port),
+  } = options;
+  const pairingTokens = configuredPairingTokens || (pairingToken ? [pairingToken] : loadPairingTokens({ wsUrl }));
   /** @type {import('ws').WebSocket | null} */
   let activeExtensionWs = null;
   let extensionMeta = { version: null, profileHint: null, connectedAt: null };
@@ -429,7 +434,7 @@ export function createBridgeServer({ pairingToken, pairingTokens = pairingToken 
         return sendJson(res, 200, {
           ok: true,
           running: true,
-          port: server.address()?.port || PORT,
+          port: server.address()?.port || port,
           uptime_seconds: Math.floor((Date.now() - STARTED_AT) / 1000),
           extension_connected: Boolean(activeExtensionWs && activeExtensionWs.readyState === 1),
           extension_version: extensionMeta.version,
@@ -594,16 +599,37 @@ export function createBridgeServer({ pairingToken, pairingTokens = pairingToken 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const server = createBridgeServer();
-  server.listen(PORT, HOST, () => {
-    console.log(`[tabbeam-browser] listening on http://${HOST}:${PORT} (ws://${HOST}:${PORT}/ws)`);
-  });
+  let config;
+  let server = null;
+  try {
+    config = resolveConfig();
+  } catch (error) {
+    console.error(`[tabbeam-browser] ${error.message}`);
+    process.exitCode = 1;
+  }
+
+  if (config) {
+    server = createBridgeServer({ port: config.port, wsUrl: config.wsUrl, apiToken: config.apiToken });
+    server.once('error', (error) => {
+      if (error.code === 'EADDRINUSE') {
+        console.error(`[tabbeam-browser] Cannot start on ${config.host}:${config.port}: the port is already in use. Set TABBEAM_BROWSER_PORT to another port.`);
+      } else if (error.code === 'EACCES') {
+        console.error(`[tabbeam-browser] Cannot listen on ${config.host}:${config.port}: permission was denied. Choose a permitted port.`);
+      } else {
+        console.error(`[tabbeam-browser] Cannot start on ${config.host}:${config.port}: ${error.message}`);
+      }
+      process.exitCode = 1;
+    });
+    server.listen(config.port, config.host, () => {
+      console.log(`[tabbeam-browser] listening on http://${config.host}:${config.port} (${config.wsUrl})`);
+    });
+  }
 
   let shuttingDown = false;
   const shutdown = () => {
     if (shuttingDown) return;
     shuttingDown = true;
-    try { server.closeBridge(); } catch {}
+    try { server?.closeBridge(); } catch {}
     process.exit(0);
   };
   process.once('SIGTERM', shutdown);
