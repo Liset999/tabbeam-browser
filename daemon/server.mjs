@@ -289,6 +289,18 @@ export function postProcessResult(action, args, reply) {
   return reply;
 }
 
+// The repo-local pairing file is what an unpacked dev extension reads. A daemon started
+// with a substitute HOME (tests, sandboxes) or with TABBEAM_BROWSER_SKIP_LOCAL_PAIRING=1
+// must not overwrite it, or the developer's live extension gets a wrong port/token.
+export function pairingTargets(env = process.env) {
+  const targets = [STABLE_PAIRING_FILE];
+  let realHome = null;
+  try { realHome = os.userInfo().homedir; } catch { /* no passwd entry */ }
+  const homeOverridden = realHome && path.resolve(os.homedir()) !== path.resolve(realHome);
+  if (env.TABBEAM_BROWSER_SKIP_LOCAL_PAIRING !== '1' && !homeOverridden) targets.unshift(LOCAL_PAIRING_FILE);
+  return targets;
+}
+
 export function loadPairingTokens({ wsUrl = makeWsUrl(DEFAULT_HOST, DEFAULT_PORT) } = {}) {
   const configRoot = path.join(os.homedir(), '.config');
   const files = [
@@ -306,7 +318,7 @@ export function loadPairingTokens({ wsUrl = makeWsUrl(DEFAULT_HOST, DEFAULT_PORT
   }
   const tokens = files.filter((file) => fs.existsSync(file)).map((file) => fs.readFileSync(file, 'utf8').trim());
   if (!tokens.length || tokens.some((token) => !/^[a-f0-9]{64}$/.test(token))) throw new Error('Invalid pairing file');
-  for (const targetFile of [LOCAL_PAIRING_FILE, STABLE_PAIRING_FILE]) {
+  for (const targetFile of pairingTargets()) {
     try {
       if (fs.existsSync(path.dirname(targetFile))) {
         fs.writeFileSync(targetFile, JSON.stringify({ token: tokens[0], wsUrl }) + '\n', { mode: 0o600 });
