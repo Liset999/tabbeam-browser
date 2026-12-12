@@ -723,6 +723,42 @@ test('Shadow DOM traversal works in snapshot, find, fill, click, and read_page',
   }
 });
 
+test('snapshot cache key separates aria variants', () => {
+  const key = __test.snapshotCacheKey('s', 7, 'https://example.test', { format: 'compact', aria: false });
+  const ariaKey = __test.snapshotCacheKey('s', 7, 'https://example.test', { format: 'compact', aria: true });
+  assert.notEqual(key, ariaKey);
+});
+
+test('pageFind reports exact limits without false truncation and stops before extra refs', () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  const makeMatch = () => ({
+    nodeType: 1, tagName: 'BUTTON', children: [], innerText: 'match', textContent: 'match',
+    isConnected: true, getAttribute: () => null, closest: () => null,
+    matches: () => true,
+  });
+  const elements = [makeMatch(), makeMatch()];
+  const win = { __tabbeamRefs: new Map(), __tabbeamRefSeq: 1 };
+  globalThis.window = win;
+  globalThis.document = {
+    body: { querySelectorAll: () => elements },
+    querySelectorAll: () => elements,
+  };
+  try {
+    const exact = __test.pageFind('match', 2);
+    assert.equal(exact.matches.length, 2);
+    assert.equal(exact.truncated, false);
+    assert.equal(win.__tabbeamRefSeq, 3);
+    elements.push(makeMatch());
+    const over = __test.pageFind('match', 2);
+    assert.equal(over.matches.length, 2);
+    assert.equal(over.truncated, true);
+    assert.equal(over.result_limit, 2);
+    assert.equal(win.__tabbeamRefSeq, 3);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
 test('multi-frame refs and cross-origin iframe targeting route to the matching frameId', async () => {
   registerTab(950);
   const st = { currentTabId: 950, groupId: null, workId: 'w-frame', tabs: new Map([[950, { borrowed: false, mark: null, workId: 'w-frame' }]]) };

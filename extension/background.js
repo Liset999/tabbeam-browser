@@ -919,15 +919,15 @@ function pageFind(query, maxResults = 40) {
       .trim();
     if (!txt || !txt.toLowerCase().includes(q)) continue;
     if (el.children.length > 4 && el.tagName === 'DIV') continue;
+    if (matches.length >= limit) {
+      truncated = true;
+      break;
+    }
     let ref = window.__tabbeamRefIds.get(el);
     if (!ref) {
       ref = `@e${window.__tabbeamRefSeq++}`;
       window.__tabbeamRefIds.set(el, ref);
       window.__tabbeamRefs.set(ref, el);
-    }
-    if (matches.length >= limit) {
-      truncated = true;
-      continue;
     }
     matches.push({ ref, tag: el.tagName.toLowerCase(), text: txt.slice(0, 120) });
   }
@@ -3185,6 +3185,20 @@ function computeSnapshotDelta(sessionName, tabId, optKey, snap, ariaMode) {
       };
 }
 
+function snapshotCacheKey(sessionName, tabId, targetUrl, args = {}) {
+  if (args.cursor || args.delta || args.ref) return null;
+  return `${sessionName}:${tabId}:${targetUrl || ''}:${JSON.stringify({
+    interactive: Boolean(args.interactive),
+    viewport_only: Boolean(args.viewport_only),
+    collapse_repeats: Boolean(args.collapse_repeats),
+    depth: args.depth ?? null,
+    selector: args.selector || null,
+    format: args.format || 'compact',
+    aria: Boolean(args.aria),
+    max_chars: args.max_chars || null,
+  })}`;
+}
+
 function commandTimeoutMs(action, args) {
   const req = Number(args?.timeout_ms);
   if (action === 'wait' || action === 'wait_for_download') return Math.min(70000, Math.max(5000, (req > 0 ? req : 15000) + 5000));
@@ -3497,9 +3511,7 @@ async function executeCommand(action, args, sessionName) {
     case 'snapshot': {
       const tabId = getTargetTabId(sessionName, args);
       const targetTab = await ensureTabExists(tabId);
-      const cacheKey = !args.cursor && !args.delta && !args.ref
-        ? `${sessionName}:${tabId}:${targetTab.url || ''}:${JSON.stringify({ interactive: Boolean(args.interactive), viewport_only: Boolean(args.viewport_only), collapse_repeats: Boolean(args.collapse_repeats), depth: args.depth ?? null, selector: args.selector || null, format: args.format || 'compact', max_chars: args.max_chars || null })}`
-        : null;
+      const cacheKey = snapshotCacheKey(sessionName, tabId, targetTab.url, args);
       const cachedSnapshot = cacheKey ? snapshotCache.get(cacheKey) : null;
       if (cachedSnapshot && cachedSnapshot.expires > Date.now()) return cachedSnapshot.value;
       if (cacheKey) snapshotCache.delete(cacheKey);
@@ -3661,14 +3673,20 @@ async function executeCommand(action, args, sessionName) {
       const frameResults = await runInFrames(tabId, pageFind, [args.query || '', maxResults], 'ISOLATED', { timeoutMs: 12000 });
       frameResults.sort((a, b) => a.frameId - b.frameId);
       const matches = [];
+      let truncated = frameResults.some((fr) => Boolean(fr.result?.truncated));
       for (const fr of frameResults) {
-        for (const item of fr.result?.matches || []) {
-          if (matches.length >= maxResults) break;
+        const frameMatches = fr.result?.matches || [];
+        for (const item of frameMatches) {
+          if (matches.length >= maxResults) {
+            truncated = true;
+            break;
+          }
           matches.push(fr.frameId ? { ...item, ref: rewriteRef(item.ref, fr.frameId), frameId: fr.frameId } : item);
         }
-        if (matches.length >= maxResults) break;
+        if (matches.length >= maxResults && (fr.result?.truncated || frameMatches.length > maxResults)) truncated = true;
+        if (matches.length >= maxResults && truncated) break;
       }
-      return { matches, totalMatches: matches.length, ...(matches.length >= maxResults ? { truncated: true, result_limit: maxResults } : { truncated: false }) };
+      return { matches, totalMatches: matches.length, ...(truncated ? { truncated: true, result_limit: maxResults } : { truncated: false }) };
     }
 
     case 'read_page': {
@@ -5003,6 +5021,7 @@ export const __test = {
   snapshotCursors,
   snapshotBaselines,
   snapshotCache,
+  snapshotCacheKey,
   recentDownloads,
   networkCaptures,
   attachedDebuggers,
