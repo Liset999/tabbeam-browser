@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.7 - 2026-12-12
+
+- Switched multi-session AI Cursor (`aiCursorEnabled`) to default-ON (sound remains default-OFF; background tabs still skip rendering; `cursor: false` disables per call) and automatically hide `[data-tabbeam-ui]` during `screenshot` unless `include_cursor: true` is passed.
+- Fixed `fill` and `fill_form` `<select>` handling when `type: true`, added `scrollDelta` / `contentHeight` / `contentHeightDelta` feedback to `scroll`, and hardened `withTabQueue` timeouts, `withTimeout` cancellation, debugger attach/detach deduplication, dialog cleanup, AI cursor fade-animation races, `/reload` & `--watch-ext` races, `TABBEAM_MCP_TOOLSET=slim` call-time enforcement, first-run `pairing.local.json` writes under `TABBEAM_BROWSER_DATA_DIR`, `send_keys` schema, and CLI `reload` stdout flushing (`bin/cli.mjs`, `daemon/mcp.mjs`, `daemon/server.mjs`, `extension/background.js`).
+- Added independent `v1.4.7` L1–L13 verification matrix (`docs/assets/challenge-v1.4.7-matrix.md`, `.json`), passing 52/52 unit tests, 17/17×3 scripted, 17/17 DeepSeek AI, and 4/4 targeted GPT-6.3 Astra re-runs with zero leaked tabs.
+
 ## 1.4.6 - 2026-12-12
 
 - Upgraded the default-OFF AI Cursor to a Figma-style vector pointer with smooth curved trajectory interpolation, target highlight box, click ripple, and an optional default-OFF Web Audio stereo Demo Sound toggle (`extension/popup.html`, `extension/popup.js`, `extension/background.js`); added `scripts/demo_multi_cursor.mjs` for 4-session concurrent same-page demo.
