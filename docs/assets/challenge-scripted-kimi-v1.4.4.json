@@ -1,0 +1,1562 @@
+{
+  "env": {
+    "date": "2026-12-11T16:47:06.316Z",
+    "tool": "kimi-webbridge",
+    "extension_version": "2.0.41",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "node": "v22.23.4",
+    "os": "Darwin 27.2.0 arm64",
+    "mode": "scripted",
+    "rounds": 3
+  },
+  "totals": {
+    "levels_tested": 16,
+    "levels_passed_all_rounds": 0,
+    "levels_any_pass": 2
+  },
+  "levels": [
+    {
+      "id": "L1_long_form",
+      "group": "L1",
+      "title": "Long Dynamic Form & Validation Retry",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 20922.4,
+      "median_calls": 32,
+      "median_bytes": 12155,
+      "median_est_tokens": 3039,
+      "sample_notes": [
+        "fill #country failed: fill: target is not a native input/textarea (custom or rich editor)",
+        "fill #department failed: fill: target is not a native input/textarea (custom or rich editor)",
+        "fill #experience failed: fill: target is not a native input/textarea (custom or rich editor)",
+        "fill #account_type failed: fill: target is not a native input/textarea (custom or rich editor)"
+      ],
+      "sample_server_error": "Field mismatches (4): country, department, experience, account_type",
+      "sample_failed_calls": [
+        {
+          "action": "fill",
+          "error": "fill: target is not a native input/textarea (custom or rich editor)"
+        },
+        {
+          "action": "fill",
+          "error": "fill: target is not a native input/textarea (custom or rich editor)"
+        },
+        {
+          "action": "fill",
+          "error": "fill: target is not a native input/textarea (custom or rich editor)"
+        },
+        {
+          "action": "fill",
+          "error": "fill: target is not a native input/textarea (custom or rich editor)"
+        }
+      ]
+    },
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 4693.2,
+      "median_calls": 8,
+      "median_bytes": 4044,
+      "median_est_tokens": 1011,
+      "sample_notes": [
+        "fill #ctrl-priority failed: fill: target is not a native input/textarea (custom or rich editor)"
+      ],
+      "sample_server_error": "Controlled state check failed (missingEvents=priority, mismatches=priority)",
+      "sample_failed_calls": [
+        {
+          "action": "fill",
+          "error": "fill: target is not a native input/textarea (custom or rich editor)"
+        }
+      ]
+    },
+    {
+      "id": "L3a_shadow_dom",
+      "group": "L3",
+      "title": "Open Shadow DOM Form",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12021.2,
+      "median_calls": 1,
+      "median_bytes": 0,
+      "median_est_tokens": 0,
+      "sample_notes": [
+        "navigate failed: timeout after 12000ms"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "navigate",
+          "error": "timeout after 12000ms"
+        }
+      ]
+    },
+    {
+      "id": "L3b_iframe_same_origin",
+      "group": "L3",
+      "title": "Same-Origin Iframe Form",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12021.5,
+      "median_calls": 1,
+      "median_bytes": 0,
+      "median_est_tokens": 0,
+      "sample_notes": [
+        "navigate failed: timeout after 12000ms"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "navigate",
+          "error": "timeout after 12000ms"
+        }
+      ]
+    },
+    {
+      "id": "L3c_iframe_cross_origin",
+      "group": "L3",
+      "title": "Cross-Origin Iframe Form",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12021,
+      "median_calls": 1,
+      "median_bytes": 0,
+      "median_est_tokens": 0,
+      "sample_notes": [
+        "navigate failed: timeout after 12000ms"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "navigate",
+          "error": "timeout after 12000ms"
+        }
+      ]
+    },
+    {
+      "id": "L4_async_lazy",
+      "group": "L4",
+      "title": "Async Wait, Toast & Lazy List",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12027.3,
+      "median_calls": 1,
+      "median_bytes": 0,
+      "median_est_tokens": 0,
+      "sample_notes": [
+        "navigate failed: timeout after 12000ms"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "navigate",
+          "error": "timeout after 12000ms"
+        }
+      ]
+    },
+    {
+      "id": "L5_strict_csp",
+      "group": "L5",
+      "title": "Strict CSP Page Evaluate",
+      "pass_count": 1,
+      "rounds": 3,
+      "pass_rate": 0.333,
+      "median_wall_ms": 12016.4,
+      "median_calls": 1,
+      "median_bytes": 0,
+      "median_est_tokens": 0,
+      "sample_notes": [
+        "navigate failed: timeout after 12000ms"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "navigate",
+          "error": "timeout after 12000ms"
+        }
+      ]
+    },
+    {
+      "id": "L6_large_list",
+      "group": "L6",
+      "title": "3000-Item Large List Targeting",
+      "pass_count": 1,
+      "rounds": 3,
+      "pass_rate": 0.333,
+      "median_wall_ms": 12023.8,
+      "median_calls": 1,
+      "median_bytes": 0,
+      "median_est_tokens": 0,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "snapshot",
+          "error": "timeout after 12000ms"
+        }
+      ]
+    },
+    {
+      "id": "L7_new_tab",
+      "group": "L7",
+      "title": "New Tab (target=_blank) Flow",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12018.8,
+      "median_calls": 1,
+      "median_bytes": 0,
+      "median_est_tokens": 0,
+      "sample_notes": [
+        "navigate failed: timeout after 12000ms"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "navigate",
+          "error": "timeout after 12000ms"
+        }
+      ]
+    },
+    {
+      "id": "L8a_file_upload",
+      "group": "L8",
+      "title": "File Input Upload",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 4617.8,
+      "median_calls": 4,
+      "median_bytes": 1198,
+      "median_est_tokens": 300,
+      "sample_notes": [
+        "upload failed: upload needs Chrome's per-extension file access, which is off by default. Ask the user to open chrome://extensions, find Kimi, open Details, and turn on \"Allow access to file URLs\", then retry. The extension cannot turn this on for them."
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "upload",
+          "error": "upload needs Chrome's per-extension file access, which is off by default. Ask the user to open chrome://extensions, find Kimi, open Details, and turn on \"Allow access to file URLs\", then retry. The extension cannot turn this on for them."
+        }
+      ]
+    },
+    {
+      "id": "L8b_js_dialog",
+      "group": "L8",
+      "title": "Native JS Confirm Dialog",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 4017.8,
+      "median_calls": 1,
+      "median_bytes": 0,
+      "median_est_tokens": 0,
+      "sample_notes": [
+        "navigate failed: timeout after 4000ms"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "navigate",
+          "error": "timeout after 4000ms"
+        }
+      ]
+    },
+    {
+      "id": "L8c_contenteditable",
+      "group": "L8",
+      "title": "ContentEditable Rich Editor",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12016.4,
+      "median_calls": 1,
+      "median_bytes": 0,
+      "median_est_tokens": 0,
+      "sample_notes": [
+        "navigate failed: timeout after 12000ms"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "navigate",
+          "error": "timeout after 12000ms"
+        }
+      ]
+    },
+    {
+      "id": "L9_occluded_click",
+      "group": "L9",
+      "title": "Occluded Modal Overlay Click",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12018.2,
+      "median_calls": 1,
+      "median_bytes": 0,
+      "median_est_tokens": 0,
+      "sample_notes": [
+        "navigate failed: timeout after 12000ms"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "navigate",
+          "error": "timeout after 12000ms"
+        }
+      ]
+    },
+    {
+      "id": "L10_combobox_drag",
+      "group": "L10",
+      "title": "Keyboard Combobox & Slider Drag",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12694,
+      "median_calls": 6,
+      "median_bytes": 794,
+      "median_est_tokens": 199,
+      "sample_notes": [
+        "send_keys failed: send_keys: unknown key \"nan\". Supported: enter, return, escape, esc, tab, backspace, delete, space, arrowup, arrowdown, arrowleft, arrowright, home, end, pageup, pagedown, F1-F12, single letters/digits.",
+        "drag unsupported/failed: drag: both \"from\" and \"to\" are required (CSS selector or @e ref)"
+      ],
+      "sample_server_error": "Combobox choice mismatch: got \"\"",
+      "sample_failed_calls": [
+        {
+          "action": "send_keys",
+          "error": "send_keys: unknown key \"nan\". Supported: enter, return, escape, esc, tab, backspace, delete, space, arrowup, arrowdown, arrowleft, arrowright, home, end, pageup, pagedown, F1-F12, single letters/digits."
+        },
+        {
+          "action": "drag",
+          "error": "drag: both \"from\" and \"to\" are required (CSS selector or @e ref)"
+        },
+        {
+          "action": "wait",
+          "error": "timeout after 12000ms"
+        }
+      ]
+    },
+    {
+      "id": "L11_download_flow",
+      "group": "L11",
+      "title": "File Export Download Verification",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 4468.3,
+      "median_calls": 3,
+      "median_bytes": 921,
+      "median_est_tokens": 230,
+      "sample_notes": [
+        "wait_for_download unsupported/failed: Unknown tool: wait_for_download. Available: navigate, find_tab, find, evaluate, network, snapshot, read_page, read_video_transcript, click, fill, mouse_click, cdp, key_type, send_keys, screenshot, scroll, save_as_pdf, upload, close_tab, list_tabs, list_browser_tabs, attach_tab, activate_tab, close_session, mark_tab, finish_browser_work, wait, dialog, select_option, hover, set_checked, drag, go_back, go_forward, reload, inspect_region, highlight_region, clear_highlight\nPlease update the Kimi Browser Extension: https://www.kimi.com/en/products/kimi-webbridge"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "wait_for_download",
+          "error": "Unknown tool: wait_for_download. Available: navigate, find_tab, find, evaluate, network, snapshot, read_page, read_video_transcript, click, fill, mouse_click, cdp, key_type, send_keys, screenshot, scroll, save_as_pdf, upload, close_tab, list_tabs, list_browser_tabs, attach_tab, activate_tab, close_session, mark_tab, finish_browser_work, wait, dialog, select_option, hover, set_checked, drag, go_back, go_forward, reload, inspect_region, highlight_region, clear_highlight\nPlease update the Kimi Browser Extension: https://www.kimi.com/en/products/kimi-webbridge"
+        }
+      ]
+    },
+    {
+      "id": "L12_closed_shadow_nested_iframe",
+      "group": "L12",
+      "title": "SPA + Nested Iframes + Closed Shadow DOM",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12024.6,
+      "median_calls": 1,
+      "median_bytes": 0,
+      "median_est_tokens": 0,
+      "sample_notes": [
+        "navigate failed: timeout after 12000ms"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "navigate",
+          "error": "timeout after 12000ms"
+        }
+      ]
+    }
+  ],
+  "raw_runs": {
+    "L1_long_form": [
+      {
+        "levelId": "L1_long_form",
+        "passed": false,
+        "wall_ms": 8876.5,
+        "call_count": 32,
+        "tool_ms": 8811.2,
+        "response_bytes": 12283,
+        "est_tokens": 3071,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "fill: target is not a native input/textarea (custom or rich editor)"
+          },
+          {
+            "action": "fill",
+            "error": "fill: target is not a native input/textarea (custom or rich editor)"
+          },
+          {
+            "action": "fill",
+            "error": "fill: target is not a native input/textarea (custom or rich editor)"
+          },
+          {
+            "action": "fill",
+            "error": "fill: target is not a native input/textarea (custom or rich editor)"
+          }
+        ],
+        "server_attempts": 2,
+        "server_rejected": 2,
+        "server_error": "Field mismatches (4): country, department, experience, account_type",
+        "notes": [
+          "fill #country failed: fill: target is not a native input/textarea (custom or rich editor)",
+          "fill #department failed: fill: target is not a native input/textarea (custom or rich editor)",
+          "fill #experience failed: fill: target is not a native input/textarea (custom or rich editor)",
+          "fill #account_type failed: fill: target is not a native input/textarea (custom or rich editor)"
+        ]
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": false,
+        "wall_ms": 20922.4,
+        "call_count": 32,
+        "tool_ms": 20862.2,
+        "response_bytes": 12155,
+        "est_tokens": 3039,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "fill: target is not a native input/textarea (custom or rich editor)"
+          },
+          {
+            "action": "fill",
+            "error": "fill: target is not a native input/textarea (custom or rich editor)"
+          },
+          {
+            "action": "fill",
+            "error": "fill: target is not a native input/textarea (custom or rich editor)"
+          },
+          {
+            "action": "fill",
+            "error": "fill: target is not a native input/textarea (custom or rich editor)"
+          },
+          {
+            "action": "wait",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 2,
+        "server_rejected": 2,
+        "server_error": "Field mismatches (4): country, department, experience, account_type",
+        "notes": [
+          "fill #country failed: fill: target is not a native input/textarea (custom or rich editor)",
+          "fill #department failed: fill: target is not a native input/textarea (custom or rich editor)",
+          "fill #experience failed: fill: target is not a native input/textarea (custom or rich editor)",
+          "fill #account_type failed: fill: target is not a native input/textarea (custom or rich editor)"
+        ]
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": false,
+        "wall_ms": 28937.8,
+        "call_count": 32,
+        "tool_ms": 28928.2,
+        "response_bytes": 11604,
+        "est_tokens": 2901,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "fill: target is not a native input/textarea (custom or rich editor)"
+          },
+          {
+            "action": "fill",
+            "error": "fill: target is not a native input/textarea (custom or rich editor)"
+          },
+          {
+            "action": "fill",
+            "error": "fill: target is not a native input/textarea (custom or rich editor)"
+          },
+          {
+            "action": "fill",
+            "error": "fill: target is not a native input/textarea (custom or rich editor)"
+          },
+          {
+            "action": "fill",
+            "error": "timeout after 12000ms"
+          },
+          {
+            "action": "wait",
+            "error": "timeout after 12000ms"
+          },
+          {
+            "action": "evaluate",
+            "error": "session \"kimi-sc-r3-L1_long_form\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "fill",
+            "error": "session \"kimi-sc-r3-L1_long_form\" has no tab 1721203621 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "click",
+            "error": "session \"kimi-sc-r3-L1_long_form\" has no tab 1721203621 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "wait",
+            "error": "session \"kimi-sc-r3-L1_long_form\" has no tab 1721203621 — call list_tabs to see its tabs"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "Invalid coupon_code: replace with VALID-2026 and resubmit.",
+        "notes": [
+          "fill #country failed: fill: target is not a native input/textarea (custom or rich editor)",
+          "fill #department failed: fill: target is not a native input/textarea (custom or rich editor)",
+          "fill #experience failed: fill: target is not a native input/textarea (custom or rich editor)",
+          "fill #account_type failed: fill: target is not a native input/textarea (custom or rich editor)"
+        ]
+      }
+    ],
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": false,
+        "wall_ms": 4592.5,
+        "call_count": 8,
+        "tool_ms": 4531.8,
+        "response_bytes": 4044,
+        "est_tokens": 1011,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "fill: target is not a native input/textarea (custom or rich editor)"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "Controlled state check failed (missingEvents=priority, mismatches=priority)",
+        "notes": [
+          "fill #ctrl-priority failed: fill: target is not a native input/textarea (custom or rich editor)"
+        ]
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": false,
+        "wall_ms": 12013.4,
+        "call_count": 1,
+        "tool_ms": 12004,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": false,
+        "wall_ms": 4693.2,
+        "call_count": 8,
+        "tool_ms": 4651.2,
+        "response_bytes": 4044,
+        "est_tokens": 1011,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "fill: target is not a native input/textarea (custom or rich editor)"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "Controlled state check failed (missingEvents=priority, mismatches=priority)",
+        "notes": [
+          "fill #ctrl-priority failed: fill: target is not a native input/textarea (custom or rich editor)"
+        ]
+      }
+    ],
+    "L3a_shadow_dom": [
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": false,
+        "wall_ms": 12021.2,
+        "call_count": 1,
+        "tool_ms": 12007.6,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": false,
+        "wall_ms": 12559.6,
+        "call_count": 6,
+        "tool_ms": 12527.2,
+        "response_bytes": 2284,
+        "est_tokens": 571,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "element not found: #shadow-secret"
+          },
+          {
+            "action": "click",
+            "error": "click: element not found: #shadow-submit"
+          },
+          {
+            "action": "wait",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "fill #shadow-secret failed: element not found: #shadow-secret"
+        ]
+      },
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": false,
+        "wall_ms": 12019.9,
+        "call_count": 1,
+        "tool_ms": 12005.4,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      }
+    ],
+    "L3b_iframe_same_origin": [
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": false,
+        "wall_ms": 12019.1,
+        "call_count": 1,
+        "tool_ms": 12005.3,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": false,
+        "wall_ms": 15587.7,
+        "call_count": 6,
+        "tool_ms": 15540,
+        "response_bytes": 2439,
+        "est_tokens": 610,
+        "failed_calls": [
+          {
+            "action": "read_page",
+            "error": "timeout after 12000ms"
+          },
+          {
+            "action": "fill",
+            "error": "element not found: #frame-code"
+          },
+          {
+            "action": "click",
+            "error": "click: element not found: #frame-submit"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "read_page missed same-origin iframe",
+          "fill #frame-code failed: element not found: #frame-code"
+        ]
+      },
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": false,
+        "wall_ms": 12021.5,
+        "call_count": 1,
+        "tool_ms": 12004.3,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      }
+    ],
+    "L3c_iframe_cross_origin": [
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": false,
+        "wall_ms": 12021,
+        "call_count": 1,
+        "tool_ms": 12005.7,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": false,
+        "wall_ms": 12370.8,
+        "call_count": 5,
+        "tool_ms": 12317,
+        "response_bytes": 1927,
+        "est_tokens": 482,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "element not found: #cross-code"
+          },
+          {
+            "action": "click",
+            "error": "click: element not found: #cross-submit"
+          },
+          {
+            "action": "wait",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "fill #cross-code failed: element not found: #cross-code"
+        ]
+      },
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": false,
+        "wall_ms": 12019.9,
+        "call_count": 1,
+        "tool_ms": 12003.1,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      }
+    ],
+    "L4_async_lazy": [
+      {
+        "levelId": "L4_async_lazy",
+        "passed": false,
+        "wall_ms": 12015.3,
+        "call_count": 1,
+        "tool_ms": 12003.7,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L4_async_lazy",
+        "passed": false,
+        "wall_ms": 15511.7,
+        "call_count": 22,
+        "tool_ms": 15478.9,
+        "response_bytes": 3313,
+        "est_tokens": 828,
+        "failed_calls": [
+          {
+            "action": "wait",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "Async readiness/commit sequence not completed on server",
+        "notes": []
+      },
+      {
+        "levelId": "L4_async_lazy",
+        "passed": false,
+        "wall_ms": 12027.3,
+        "call_count": 1,
+        "tool_ms": 12012.1,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      }
+    ],
+    "L5_strict_csp": [
+      {
+        "levelId": "L5_strict_csp",
+        "passed": false,
+        "wall_ms": 12018,
+        "call_count": 1,
+        "tool_ms": 12004.7,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 763.7,
+        "call_count": 6,
+        "tool_ms": 745.8,
+        "response_bytes": 766,
+        "est_tokens": 192,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": false,
+        "wall_ms": 12016.4,
+        "call_count": 1,
+        "tool_ms": 12003.6,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      }
+    ],
+    "L6_large_list": [
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 17317.9,
+        "call_count": 5,
+        "tool_ms": 13312.3,
+        "response_bytes": 984,
+        "est_tokens": 246,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L6_large_list",
+        "passed": false,
+        "wall_ms": 12022.8,
+        "call_count": 1,
+        "tool_ms": 12007.6,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L6_large_list",
+        "passed": false,
+        "wall_ms": 12023.8,
+        "call_count": 1,
+        "tool_ms": 12009.2,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      }
+    ],
+    "L7_new_tab": [
+      {
+        "levelId": "L7_new_tab",
+        "passed": false,
+        "wall_ms": 12014.6,
+        "call_count": 1,
+        "tool_ms": 12003.5,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L7_new_tab",
+        "passed": false,
+        "wall_ms": 12021.8,
+        "call_count": 1,
+        "tool_ms": 12012.3,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L7_new_tab",
+        "passed": false,
+        "wall_ms": 12018.8,
+        "call_count": 1,
+        "tool_ms": 12005.2,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      }
+    ],
+    "L8a_file_upload": [
+      {
+        "levelId": "L8a_file_upload",
+        "passed": false,
+        "wall_ms": 4617.8,
+        "call_count": 4,
+        "tool_ms": 4540,
+        "response_bytes": 1198,
+        "est_tokens": 300,
+        "failed_calls": [
+          {
+            "action": "upload",
+            "error": "upload needs Chrome's per-extension file access, which is off by default. Ask the user to open chrome://extensions, find Kimi, open Details, and turn on \"Allow access to file URLs\", then retry. The extension cannot turn this on for them."
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "upload failed: upload needs Chrome's per-extension file access, which is off by default. Ask the user to open chrome://extensions, find Kimi, open Details, and turn on \"Allow access to file URLs\", then retry. The extension cannot turn this on for them."
+        ]
+      },
+      {
+        "levelId": "L8a_file_upload",
+        "passed": false,
+        "wall_ms": 12022.6,
+        "call_count": 1,
+        "tool_ms": 12006.6,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L8a_file_upload",
+        "passed": false,
+        "wall_ms": 4585.5,
+        "call_count": 4,
+        "tool_ms": 4529.9,
+        "response_bytes": 1198,
+        "est_tokens": 300,
+        "failed_calls": [
+          {
+            "action": "upload",
+            "error": "upload needs Chrome's per-extension file access, which is off by default. Ask the user to open chrome://extensions, find Kimi, open Details, and turn on \"Allow access to file URLs\", then retry. The extension cannot turn this on for them."
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "upload failed: upload needs Chrome's per-extension file access, which is off by default. Ask the user to open chrome://extensions, find Kimi, open Details, and turn on \"Allow access to file URLs\", then retry. The extension cannot turn this on for them."
+        ]
+      }
+    ],
+    "L8b_js_dialog": [
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": false,
+        "wall_ms": 4024,
+        "call_count": 1,
+        "tool_ms": 4011.6,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 4000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 4000ms"
+        ]
+      },
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": false,
+        "wall_ms": 4017.8,
+        "call_count": 1,
+        "tool_ms": 4002.3,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 4000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 4000ms"
+        ]
+      },
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": false,
+        "wall_ms": 430.8,
+        "call_count": 4,
+        "tool_ms": 395.1,
+        "response_bytes": 1367,
+        "est_tokens": 342,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "Runtime.callFunctionOn was interrupted: the page opened a JavaScript confirm dialog (\"Approve deployment DLG-1106BFBF?\") and is now blocked. The triggering action DID run. Use the dialog tool (action: \"accept\" or \"dismiss\") to continue."
+          },
+          {
+            "action": "handle_dialog",
+            "error": "Unknown tool: handle_dialog. Available: navigate, find_tab, find, evaluate, network, snapshot, read_page, read_video_transcript, click, fill, mouse_click, cdp, key_type, send_keys, screenshot, scroll, save_as_pdf, upload, close_tab, list_tabs, list_browser_tabs, attach_tab, activate_tab, close_session, mark_tab, finish_browser_work, wait, dialog, select_option, hover, set_checked, drag, go_back, go_forward, reload, inspect_region, highlight_region, clear_highlight\nPlease update the Kimi Browser Extension: https://www.kimi.com/en/products/kimi-webbridge"
+          },
+          {
+            "action": "wait",
+            "error": "A JavaScript confirm dialog is open on this tab (\"Approve deployment DLG-1106BFBF?\") and blocks the page — commands would hang until it is handled. Use the dialog tool (action: \"accept\" or \"dismiss\") first."
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "click timed out/failed on confirm: Runtime.callFunctionOn was interrupted: the page opened a JavaScript confirm dialog (\"Approve deployment DLG-1106BFBF?\") and is now blocked. The triggering action DID run. Use the dialog tool (action: \"accept\" or \"dismiss\") to continue.",
+          "handle_dialog unsupported/failed: Unknown tool: handle_dialog. Available: navigate, find_tab, find, evaluate, network, snapshot, read_page, read_video_transcript, click, fill, mouse_click, cdp, key_type, send_keys, screenshot, scroll, save_as_pdf, upload, close_tab, list_tabs, list_browser_tabs, attach_tab, activate_tab, close_session, mark_tab, finish_browser_work, wait, dialog, select_option, hover, set_checked, drag, go_back, go_forward, reload, inspect_region, highlight_region, clear_highlight\nPlease update the Kimi Browser Extension: https://www.kimi.com/en/products/kimi-webbridge"
+        ]
+      }
+    ],
+    "L8c_contenteditable": [
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": false,
+        "wall_ms": 12025,
+        "call_count": 1,
+        "tool_ms": 12006.1,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": false,
+        "wall_ms": 12014.9,
+        "call_count": 1,
+        "tool_ms": 12003.1,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": false,
+        "wall_ms": 12016.4,
+        "call_count": 1,
+        "tool_ms": 12003.4,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      }
+    ],
+    "L9_occluded_click": [
+      {
+        "levelId": "L9_occluded_click",
+        "passed": false,
+        "wall_ms": 12018.2,
+        "call_count": 1,
+        "tool_ms": 12005.7,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L9_occluded_click",
+        "passed": false,
+        "wall_ms": 12017.4,
+        "call_count": 1,
+        "tool_ms": 12003.8,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L9_occluded_click",
+        "passed": false,
+        "wall_ms": 12020.8,
+        "call_count": 1,
+        "tool_ms": 12002.7,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      }
+    ],
+    "L10_combobox_drag": [
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": false,
+        "wall_ms": 12603.1,
+        "call_count": 6,
+        "tool_ms": 12584.8,
+        "response_bytes": 794,
+        "est_tokens": 199,
+        "failed_calls": [
+          {
+            "action": "send_keys",
+            "error": "send_keys: unknown key \"nan\". Supported: enter, return, escape, esc, tab, backspace, delete, space, arrowup, arrowdown, arrowleft, arrowright, home, end, pageup, pagedown, F1-F12, single letters/digits."
+          },
+          {
+            "action": "drag",
+            "error": "drag: both \"from\" and \"to\" are required (CSS selector or @e ref)"
+          },
+          {
+            "action": "wait",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "Combobox choice mismatch: got \"\"",
+        "notes": [
+          "send_keys failed: send_keys: unknown key \"nan\". Supported: enter, return, escape, esc, tab, backspace, delete, space, arrowup, arrowdown, arrowleft, arrowright, home, end, pageup, pagedown, F1-F12, single letters/digits.",
+          "drag unsupported/failed: drag: both \"from\" and \"to\" are required (CSS selector or @e ref)"
+        ]
+      },
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": false,
+        "wall_ms": 12726.8,
+        "call_count": 6,
+        "tool_ms": 12653.7,
+        "response_bytes": 794,
+        "est_tokens": 199,
+        "failed_calls": [
+          {
+            "action": "send_keys",
+            "error": "send_keys: unknown key \"nan\". Supported: enter, return, escape, esc, tab, backspace, delete, space, arrowup, arrowdown, arrowleft, arrowright, home, end, pageup, pagedown, F1-F12, single letters/digits."
+          },
+          {
+            "action": "drag",
+            "error": "drag: both \"from\" and \"to\" are required (CSS selector or @e ref)"
+          },
+          {
+            "action": "wait",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "Combobox choice mismatch: got \"\"",
+        "notes": [
+          "send_keys failed: send_keys: unknown key \"nan\". Supported: enter, return, escape, esc, tab, backspace, delete, space, arrowup, arrowdown, arrowleft, arrowright, home, end, pageup, pagedown, F1-F12, single letters/digits.",
+          "drag unsupported/failed: drag: both \"from\" and \"to\" are required (CSS selector or @e ref)"
+        ]
+      },
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": false,
+        "wall_ms": 12694,
+        "call_count": 6,
+        "tool_ms": 12607.5,
+        "response_bytes": 794,
+        "est_tokens": 199,
+        "failed_calls": [
+          {
+            "action": "send_keys",
+            "error": "send_keys: unknown key \"nan\". Supported: enter, return, escape, esc, tab, backspace, delete, space, arrowup, arrowdown, arrowleft, arrowright, home, end, pageup, pagedown, F1-F12, single letters/digits."
+          },
+          {
+            "action": "drag",
+            "error": "drag: both \"from\" and \"to\" are required (CSS selector or @e ref)"
+          },
+          {
+            "action": "wait",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "Combobox choice mismatch: got \"\"",
+        "notes": [
+          "send_keys failed: send_keys: unknown key \"nan\". Supported: enter, return, escape, esc, tab, backspace, delete, space, arrowup, arrowdown, arrowleft, arrowright, home, end, pageup, pagedown, F1-F12, single letters/digits.",
+          "drag unsupported/failed: drag: both \"from\" and \"to\" are required (CSS selector or @e ref)"
+        ]
+      }
+    ],
+    "L11_download_flow": [
+      {
+        "levelId": "L11_download_flow",
+        "passed": false,
+        "wall_ms": 452.7,
+        "call_count": 3,
+        "tool_ms": 391.2,
+        "response_bytes": 921,
+        "est_tokens": 230,
+        "failed_calls": [
+          {
+            "action": "wait_for_download",
+            "error": "Unknown tool: wait_for_download. Available: navigate, find_tab, find, evaluate, network, snapshot, read_page, read_video_transcript, click, fill, mouse_click, cdp, key_type, send_keys, screenshot, scroll, save_as_pdf, upload, close_tab, list_tabs, list_browser_tabs, attach_tab, activate_tab, close_session, mark_tab, finish_browser_work, wait, dialog, select_option, hover, set_checked, drag, go_back, go_forward, reload, inspect_region, highlight_region, clear_highlight\nPlease update the Kimi Browser Extension: https://www.kimi.com/en/products/kimi-webbridge"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "wait_for_download unsupported/failed: Unknown tool: wait_for_download. Available: navigate, find_tab, find, evaluate, network, snapshot, read_page, read_video_transcript, click, fill, mouse_click, cdp, key_type, send_keys, screenshot, scroll, save_as_pdf, upload, close_tab, list_tabs, list_browser_tabs, attach_tab, activate_tab, close_session, mark_tab, finish_browser_work, wait, dialog, select_option, hover, set_checked, drag, go_back, go_forward, reload, inspect_region, highlight_region, clear_highlight\nPlease update the Kimi Browser Extension: https://www.kimi.com/en/products/kimi-webbridge"
+        ]
+      },
+      {
+        "levelId": "L11_download_flow",
+        "passed": false,
+        "wall_ms": 4468.3,
+        "call_count": 3,
+        "tool_ms": 464.1,
+        "response_bytes": 921,
+        "est_tokens": 230,
+        "failed_calls": [
+          {
+            "action": "wait_for_download",
+            "error": "Unknown tool: wait_for_download. Available: navigate, find_tab, find, evaluate, network, snapshot, read_page, read_video_transcript, click, fill, mouse_click, cdp, key_type, send_keys, screenshot, scroll, save_as_pdf, upload, close_tab, list_tabs, list_browser_tabs, attach_tab, activate_tab, close_session, mark_tab, finish_browser_work, wait, dialog, select_option, hover, set_checked, drag, go_back, go_forward, reload, inspect_region, highlight_region, clear_highlight\nPlease update the Kimi Browser Extension: https://www.kimi.com/en/products/kimi-webbridge"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "wait_for_download unsupported/failed: Unknown tool: wait_for_download. Available: navigate, find_tab, find, evaluate, network, snapshot, read_page, read_video_transcript, click, fill, mouse_click, cdp, key_type, send_keys, screenshot, scroll, save_as_pdf, upload, close_tab, list_tabs, list_browser_tabs, attach_tab, activate_tab, close_session, mark_tab, finish_browser_work, wait, dialog, select_option, hover, set_checked, drag, go_back, go_forward, reload, inspect_region, highlight_region, clear_highlight\nPlease update the Kimi Browser Extension: https://www.kimi.com/en/products/kimi-webbridge"
+        ]
+      },
+      {
+        "levelId": "L11_download_flow",
+        "passed": false,
+        "wall_ms": 12017,
+        "call_count": 1,
+        "tool_ms": 12007.1,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      }
+    ],
+    "L12_closed_shadow_nested_iframe": [
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": false,
+        "wall_ms": 12024.6,
+        "call_count": 1,
+        "tool_ms": 12005,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": false,
+        "wall_ms": 12017.6,
+        "call_count": 1,
+        "tool_ms": 12004.5,
+        "response_bytes": 0,
+        "est_tokens": 0,
+        "failed_calls": [
+          {
+            "action": "navigate",
+            "error": "timeout after 12000ms"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "navigate failed: timeout after 12000ms"
+        ]
+      },
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": false,
+        "wall_ms": 12516.8,
+        "call_count": 4,
+        "tool_ms": 12510.5,
+        "response_bytes": 466,
+        "est_tokens": 117,
+        "failed_calls": [
+          {
+            "action": "wait",
+            "error": "timeout after 12000ms"
+          },
+          {
+            "action": "read_page",
+            "error": "session \"kimi-sc-r3-L12_closed_shadow_nested_iframe\" tab was closed — navigate first to recreate"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "closed shadow DOM inside nested cross-origin iframe not reachable"
+        ]
+      }
+    ]
+  }
+}

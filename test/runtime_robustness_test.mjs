@@ -16,6 +16,7 @@ import {
 
 const MCP_MODULE = fileURLToPath(new URL('../daemon/mcp.mjs', import.meta.url));
 const SERVER_MODULE = fileURLToPath(new URL('../daemon/server.mjs', import.meta.url));
+const LOCAL_PAIRING_FILE = fileURLToPath(new URL('../extension/pairing.local.json', import.meta.url));
 
 async function reservePort() {
   const probe = net.createServer();
@@ -159,7 +160,14 @@ const documentMock = {
 
 const windowMock = { __tabbeamRefs: new Map() };
 
+let debuggerEventListeners = [];
+let debuggerAttachLog = [];
+let debuggerDetachLog = [];
+let cdpLog = [];
+let executeScriptOverride = null;
+
 async function cdpHandler(target, method, params) {
+  cdpLog.push({ tabId: target?.tabId, method, params });
   if (method === 'DOM.getDocument') return { root: { nodeId: 1 } };
   if (method === 'DOM.querySelector') {
     querySelectors.push(params.selector);
@@ -176,11 +184,27 @@ async function cdpHandler(target, method, params) {
     uploadCalls.push({ nodeId: params.nodeId, files: params.files });
     return {};
   }
+  if (method === 'Page.captureScreenshot') {
+    return { data: Buffer.from(params.captureBeyondViewport ? 'cdp-fullpage-png' : 'cdp-fallback-png').toString('base64') };
+  }
   return {};
 }
 
+let captureVisibleTabImpl = async () => 'data:image/png;base64,' + Buffer.from('visible-tab-png').toString('base64');
+
+let downloadSearchResult = [];
+let downloadCreatedListeners = [];
+let downloadChangedListeners = [];
 const chromeMock = {
   runtime: { getManifest: () => ({ version: 'test' }), onMessage: { addListener() {} } },
+  dom: {
+    openOrClosedShadowRoot: (el) => el?.__closedShadowRoot || el?.shadowRoot || null,
+  },
+  downloads: {
+    onCreated: { addListener(fn) { downloadCreatedListeners.push(fn); } },
+    onChanged: { addListener(fn) { downloadChangedListeners.push(fn); } },
+    search: async () => downloadSearchResult,
+  },
   storage: {
     session: { get: async () => ({}), set: async () => {} },
     local: { get: async () => ({}) },
@@ -206,17 +230,20 @@ const chromeMock = {
       return tab;
     },
     group: async ({ groupId }) => groupId ?? 1,
+    captureVisibleTab: async (windowId, opts) => captureVisibleTabImpl(windowId, opts),
   },
   tabGroups: { update: async () => ({}) },
   debugger: {
     onDetach: { addListener() {} },
-    onEvent: { addListener() {} },
-    attach: async () => {},
-    detach: async () => {},
+    onEvent: { addListener(fn) { debuggerEventListeners.push(fn); } },
+    attach: async (target) => { debuggerAttachLog.push(target?.tabId); },
+    detach: async (target) => { debuggerDetachLog.push(target?.tabId); },
     sendCommand: async (target, method, params) => cdpHandler(target, method, params),
   },
   scripting: {
-    executeScript: async ({ func, args }) => {
+    executeScript: async (opts) => {
+      if (executeScriptOverride) return await executeScriptOverride(opts);
+      const { func, args } = opts;
       try {
         return [{ result: await func(...(args || [])) }];
       } catch (error) {
@@ -371,7 +398,7 @@ test('finish_browser_work drops empty session state unless keep_group is request
 
 // --- Process-level behaviour ---------------------------------------------
 
-test('MCP stdio bridge survives a broken stdout and exits cleanly on SIGTERM', async () => {
+test('MCP stdio bridge survives a broken stdout and exits cleanly on shutdown', async () => {
   const proc = spawn(process.execPath, [MCP_MODULE], {
     env: { ...process.env, TABBEAM_BROWSER_PORT: '9', TABBEAM_BROWSER_API_TOKEN: '' },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -384,47 +411,120 @@ test('MCP stdio bridge survives a broken stdout and exits cleanly on SIGTERM', a
   assert.equal(proc.exitCode, null, 'EPIPE on stdout must not crash the MCP bridge');
 
   const exited = new Promise((resolve) => proc.once('exit', (code, signal) => resolve({ code, signal })));
-  proc.kill('SIGTERM');
+  if (process.platform === 'win32') proc.stdin.end();
+  else proc.kill('SIGTERM');
   const { code } = await exited;
   assert.equal(code, 0);
 });
 
-test('daemon exits cleanly on SIGTERM', async () => {
+test('MCP stdio reports an actionable message when the daemon is not running', async () => {
+  const port = await reservePort();
+  const proc = spawn(process.execPath, [MCP_MODULE], {
+    env: { ...process.env, TABBEAM_BROWSER_HOST: '127.0.0.1', TABBEAM_BROWSER_PORT: String(port), TABBEAM_BROWSER_API_TOKEN: '' },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const replies = [];
+  proc.stdout.setEncoding('utf8');
+  proc.stdout.on('data', (chunk) => {
+    for (const line of chunk.split('\n')) {
+      if (line.trim()) replies.push(JSON.parse(line));
+    }
+  });
+  proc.stdin.write(JSON.stringify({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: { name: 'browser_status', arguments: {} },
+  }) + '\n');
+
+  const deadline = Date.now() + 5000;
+  while (replies.length < 1 && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  const exited = new Promise((resolve) => proc.once('exit', (code) => resolve(code)));
+  proc.stdin.end();
+  assert.equal(await exited, 0);
+
+  assert.equal(replies.length, 1);
+  assert.equal(replies[0].result.isError, true);
+  const payload = JSON.parse(replies[0].result.content[0].text);
+  assert.equal(payload.ok, false);
+  assert.equal(payload.error.code, 'daemon_unreachable');
+  assert.match(payload.error.message, new RegExp(`http://127\\.0\\.0\\.1:${port}`));
+  assert.match(payload.error.message, /npx -y tabbeam-browser/);
+});
+
+test('daemon exits cleanly on shutdown without polluting real pairing files', async () => {
   const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'tabbeam-home-'));
+  const fakeData = path.join(fakeHome, 'data');
+  const hadLocalPairing = fs.existsSync(LOCAL_PAIRING_FILE);
+  const previousLocalPairing = hadLocalPairing ? fs.readFileSync(LOCAL_PAIRING_FILE) : null;
   const port = await reservePort();
   const proc = spawn(process.execPath, [SERVER_MODULE], {
     env: {
       ...process.env,
       HOME: fakeHome,
+      USERPROFILE: fakeHome,
+      TABBEAM_BROWSER_DATA_DIR: fakeData,
       TABBEAM_BROWSER_HOST: '127.0.0.1',
       TABBEAM_BROWSER_PORT: String(port),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
-  const started = new Promise((resolve, reject) => {
-    let buffer = '';
-    const timer = setTimeout(() => reject(new Error('daemon did not start in time')), 5000);
-    proc.stdout.setEncoding('utf8');
-    proc.stdout.on('data', (chunk) => {
-      buffer += chunk;
-      if (buffer.includes('listening')) {
+  try {
+    const started = new Promise((resolve, reject) => {
+      let buffer = '';
+      const timer = setTimeout(() => reject(new Error('daemon did not start in time')), 5000);
+      proc.stdout.setEncoding('utf8');
+      proc.stdout.on('data', (chunk) => {
+        buffer += chunk;
+        if (buffer.includes('listening')) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+      proc.once('exit', (code) => {
         clearTimeout(timer);
-        resolve();
-      }
+        reject(new Error(`daemon exited before shutdown with code ${code}`));
+      });
     });
-    proc.once('exit', (code) => {
-      clearTimeout(timer);
-      reject(new Error(`daemon exited before shutdown with code ${code}`));
-    });
-  });
 
-  await started;
-  const exited = new Promise((resolve) => proc.once('exit', (code, signal) => resolve({ code, signal })));
-  proc.kill('SIGTERM');
-  const { code } = await exited;
-  assert.equal(code, 0);
-  fs.rmSync(fakeHome, { recursive: true, force: true });
+    await started;
+    assert.ok(fs.existsSync(path.join(fakeData, 'pairing-token')));
+    const exited = new Promise((resolve) => proc.once('exit', (code, signal) => resolve({ code, signal })));
+    proc.kill('SIGTERM');
+    const { code, signal } = await exited;
+    if (process.platform === 'win32') {
+      assert.ok(code === 0 || signal === 'SIGTERM');
+    } else {
+      assert.equal(code, 0);
+    }
+  } finally {
+    if (hadLocalPairing) fs.writeFileSync(LOCAL_PAIRING_FILE, previousLocalPairing);
+    else fs.rmSync(LOCAL_PAIRING_FILE, { force: true });
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+  }
+});
+
+test('writeBinaryArtifact respects TABBEAM_BROWSER_OUTPUT_DIR and restricts permissions on POSIX', () => {
+  const customOut = fs.mkdtempSync(path.join(os.tmpdir(), 'tabbeam-out-'));
+  try {
+    const res = writeBinaryArtifact(
+      Buffer.from('artifact-bytes').toString('base64'),
+      'png',
+      null,
+      'isolated',
+      { TABBEAM_BROWSER_OUTPUT_DIR: customOut },
+    );
+    assert.equal(path.dirname(res.path), customOut);
+    assert.equal(fs.readFileSync(res.path, 'utf8'), 'artifact-bytes');
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(res.path).mode & 0o777, 0o600);
+    }
+  } finally {
+    fs.rmSync(customOut, { recursive: true, force: true });
+  }
 });
 
 test('statusUrlFor maps the pairing wsUrl to the daemon /status endpoint', () => {
@@ -477,4 +577,896 @@ test('pageSnapshot leaves small pages unmarked', () => {
   const snap = withFakeDom(100, () => __test.pageSnapshot(null, false));
   assert.equal(snap.tree.length, 100);
   assert.equal(snap.nodes_truncated, undefined);
+});
+
+test('pageResolveFill sets <select> via HTMLSelectElement.prototype and matches value or label', () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  const dispatched = [];
+  let protoSetterCalled = false;
+  class FakeSelectPrototype {}
+  Object.defineProperty(FakeSelectPrototype.prototype, 'value', {
+    set(v) { protoSetterCalled = true; this._val = v; },
+    get() { return this._val; },
+  });
+  class FakeEvent {
+    constructor(type, init) { this.type = type; this.bubbles = Boolean(init?.bubbles); }
+  }
+  const selectEl = {
+    tagName: 'SELECT',
+    isConnected: true,
+    isContentEditable: false,
+    _val: 'low',
+    options: [
+      { value: 'low', textContent: 'Low', label: 'Low', selected: true },
+      { value: 'high', textContent: 'High Priority', label: 'High Priority', selected: false },
+    ],
+    focus() {},
+    dispatchEvent(ev) { dispatched.push({ type: ev.type, bubbles: ev.bubbles }); },
+    ownerDocument: null,
+  };
+  const winMock = {
+    HTMLSelectElement: FakeSelectPrototype,
+    HTMLInputElement: class {},
+    HTMLTextAreaElement: class {},
+    Event: FakeEvent,
+    InputEvent: FakeEvent,
+  };
+  selectEl.ownerDocument = { defaultView: winMock };
+  globalThis.window = winMock;
+  globalThis.document = { querySelector: (sel) => (sel === '#prio' ? selectEl : null), querySelectorAll: () => [] };
+  try {
+    const byVal = __test.pageResolveFill('#prio', 'high');
+    assert.equal(byVal.success, true);
+    assert.equal(byVal.mode, 'select');
+    assert.equal(byVal.value, 'high');
+    assert.equal(protoSetterCalled, true);
+    assert.equal(selectEl._val, 'high');
+    assert.deepEqual(dispatched, [
+      { type: 'input', bubbles: true },
+      { type: 'change', bubbles: true },
+    ]);
+
+    const byLabel = __test.pageResolveFill('#prio', 'Low');
+    assert.equal(byLabel.success, true);
+    assert.equal(byLabel.value, 'low');
+
+    const missing = __test.pageResolveFill('#prio', 'nonexistent');
+    assert.equal(missing.success, false);
+    assert.match(missing.error, /No matching option/);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test('Shadow DOM traversal works in snapshot, find, fill, click, and read_page', () => {
+  const saved = { document: globalThis.document, window: globalThis.window, location: globalThis.location };
+  let clicked = false;
+  const shadowInput = {
+    nodeType: 1, tagName: 'INPUT', type: 'text', isConnected: true, isContentEditable: false,
+    value: '', children: [],
+    getClientRects: () => [1],
+    getAttribute: (k) => (k === 'placeholder' ? 'Enter secret' : null),
+    hasAttribute: () => false,
+    matches: (sel) => sel.includes('input'),
+    focus() {},
+    dispatchEvent() {},
+  };
+  const shadowBtn = {
+    nodeType: 1, tagName: 'BUTTON', isConnected: true, isContentEditable: false,
+    textContent: 'Submit Shadow', innerText: 'Submit Shadow', children: [],
+    getClientRects: () => [1],
+    getAttribute: () => null,
+    hasAttribute: () => false,
+    matches: (sel) => sel.includes('button'),
+    scrollIntoView() {},
+    click() { clicked = true; },
+  };
+  const shadowRoot = {
+    children: [shadowInput, shadowBtn],
+    querySelector: (sel) => (sel === '#shadow-secret' ? shadowInput : sel === '#shadow-submit' ? shadowBtn : null),
+    querySelectorAll: (sel) => (sel === '*' ? [shadowInput, shadowBtn] : []),
+  };
+  const host = {
+    nodeType: 1, tagName: 'DIV', isConnected: true, isContentEditable: false,
+    shadowRoot, children: [],
+    getClientRects: () => [1],
+    getAttribute: () => null,
+    hasAttribute: () => false,
+    matches: () => false,
+  };
+  class FakeInputProto {}
+  Object.defineProperty(FakeInputProto.prototype, 'value', { set(v) { this._v = v; }, get() { return this._v; } });
+  class FakeEvent { constructor(t) { this.type = t; } }
+  const winMock = {
+    HTMLInputElement: FakeInputProto,
+    HTMLTextAreaElement: class {},
+    HTMLSelectElement: class {},
+    Event: FakeEvent,
+    InputEvent: FakeEvent,
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }),
+  };
+  shadowInput.ownerDocument = { defaultView: winMock };
+  globalThis.window = winMock;
+  globalThis.location = { href: 'https://example.test/shadow' };
+  globalThis.document = {
+    title: 'Shadow',
+    body: {
+      nodeType: 1, tagName: 'BODY', children: [host], innerText: 'Light',
+      querySelector: () => null,
+      querySelectorAll: (sel) => (sel === '*' ? [host] : []),
+    },
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel === '*' ? [host] : []),
+  };
+  try {
+    const snap = __test.pageSnapshot(null, true);
+    assert.match(snap.tree_text, /Submit Shadow/);
+
+    const found = __test.pageFind('Submit Shadow');
+    assert.equal(found.matches.length, 1);
+
+    const fillRes = __test.pageResolveFill('#shadow-secret', 'SEC-42');
+    assert.equal(fillRes.success, true);
+    assert.equal(shadowInput._v, 'SEC-42');
+
+    const clickRes = __test.pageResolveClick('#shadow-submit');
+    assert.equal(clickRes.success, true);
+    assert.equal(clicked, true);
+
+    const page = __test.pageRead(5000, 0, null);
+    assert.match(page.text, /Submit Shadow/);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test('multi-frame refs and cross-origin iframe targeting route to the matching frameId', async () => {
+  registerTab(950);
+  const st = { currentTabId: 950, groupId: null, workId: 'w-frame', tabs: new Map([[950, { borrowed: false, mark: null, workId: 'w-frame' }]]) };
+  __test.sessions.set('frame-s', st);
+
+  assert.deepEqual(__test.parseRefSelector('@e12'), { isRef: true, frameId: 0, localSelector: '@e12' });
+  assert.deepEqual(__test.parseRefSelector('@ef7-3'), { isRef: true, frameId: 7, localSelector: '@e3' });
+  assert.equal(__test.rewriteRef('@e3', 7), '@ef7-3');
+  assert.equal(__test.rewriteRef('@e3', 0), '@e3');
+
+  const seenCalls = [];
+  executeScriptOverride = async ({ target, args }) => {
+    seenCalls.push({ target, args });
+    if (target.allFrames) {
+      return [
+        { frameId: 0, result: { url: 'https://main.test', title: 'Main', tree: [{ ref: '@e1', role: 'heading:h1', label: 'Main' }], frames: [{ frame: '#f1', src: 'https://cross.test' }] } },
+        { frameId: 7, result: { url: 'https://cross.test', title: 'Cross', tree: [{ ref: '@e1', role: 'button', label: 'Submit Cross-Origin' }], frames: [] } },
+      ];
+    }
+    if (target.frameIds?.[0] === 7) {
+      return [{ frameId: 7, result: { success: true, tag: 'button', text: 'Submit Cross-Origin' } }];
+    }
+    return [{ frameId: 0, result: { success: false, notFound: true } }];
+  };
+  try {
+    const snap = await __test.executeCommand('snapshot', { tabId: 950, format: 'tree' }, 'frame-s');
+    const crossNode = snap.tree.find((n) => n.label === 'Submit Cross-Origin');
+    assert.equal(crossNode.ref, '@ef7-1');
+    assert.equal(crossNode.frameId, 7);
+
+    const clickRes = await __test.executeCommand('click', { tabId: 950, selector: '@ef7-1' }, 'frame-s');
+    assert.equal(clickRes.success, true);
+    assert.equal(clickRes.frameId, 7);
+    const targetedCall = seenCalls.at(-1);
+    assert.deepEqual(targetedCall.target.frameIds, [7]);
+    assert.equal(targetedCall.args[0], '@e1');
+  } finally {
+    executeScriptOverride = null;
+    __test.sessions.delete('frame-s');
+    liveTabs.delete(950);
+  }
+});
+
+test('pageScrollToTarget uses instant scroll in background tabs', async () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  const scrollCalls = [];
+  const docEl = { scrollHeight: 2000, clientHeight: 800, scrollTop: 0, offsetHeight: 2000 };
+  globalThis.window = {
+    innerHeight: 800,
+    scrollY: 0,
+    scrollTo(opts) {
+      scrollCalls.push(opts);
+      this.scrollY = opts.top;
+      docEl.scrollTop = opts.top;
+    },
+    dispatchEvent() {},
+    getComputedStyle: () => ({ overflowY: 'visible' }),
+  };
+  globalThis.document = {
+    hidden: true,
+    scrollingElement: docEl,
+    documentElement: docEl,
+    querySelectorAll: () => [],
+  };
+  try {
+    const res = await __test.pageScrollToTarget('bottom');
+    assert.equal(res.found, true);
+    assert.equal(scrollCalls[0].behavior, 'instant');
+    assert.equal(res.scrollY, 1200);
+    assert.equal(res.scrollPercent, 100);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test('click with dialog option handles confirm via CDP and immediately detaches debugger', async () => {
+  registerTab(960);
+  const st = { currentTabId: 960, groupId: null, workId: 'w-dlg', tabs: new Map([[960, { borrowed: false, mark: null, workId: 'w-dlg' }]]) };
+  __test.sessions.set('dlg-s', st);
+  debuggerAttachLog = [];
+  debuggerDetachLog = [];
+  cdpLog = [];
+
+  executeScriptOverride = async () => {
+    for (const fn of debuggerEventListeners) {
+      fn({ tabId: 960 }, 'Page.javascriptDialogOpening', { type: 'confirm', message: 'Approve?' });
+    }
+    return [{ frameId: 0, result: { success: true, tag: 'button', text: 'Approve' } }];
+  };
+  try {
+    const res = await __test.executeCommand('click', { tabId: 960, selector: '#trigger-confirm', dialog: 'accept' }, 'dlg-s');
+    assert.equal(res.success, true);
+    assert.equal(res.dialog_handled, true);
+    assert.equal(res.dialog.action, 'accept');
+    assert.equal(res.dialog.type, 'confirm');
+    assert.ok(cdpLog.some((c) => c.method === 'Page.enable'));
+    assert.ok(cdpLog.some((c) => c.method === 'Page.handleJavaScriptDialog' && c.params.accept === true));
+    assert.deepEqual(debuggerAttachLog, [960]);
+    assert.deepEqual(debuggerDetachLog, [960], 'debugger must detach right after dialog click');
+    assert.equal(__test.attachedDebuggers.has(960), false);
+  } finally {
+    executeScriptOverride = null;
+    __test.sessions.delete('dlg-s');
+    liveTabs.delete(960);
+  }
+});
+
+test('close_tab and finish_browser_work bypass a stuck tabQueue without deadlocking', async () => {
+  registerTab(970);
+  const st = { currentTabId: 970, groupId: null, workId: 'w-q', tabs: new Map([[970, { borrowed: false, mark: null, workId: 'w-q' }]]) };
+  __test.sessions.set('q-s', st);
+
+  executeScriptOverride = async () => new Promise(() => {}); // hangs forever
+  const hungEval = __test.handleCommand('evaluate', { tabId: 970, code: '1+1', timeout_ms: 5000 }, 'q-s');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(__test.tabQueues.has(970), true);
+
+  // finish_browser_work must complete immediately without waiting for hungEval!
+  const finishRes = await Promise.race([
+    __test.handleCommand('finish_browser_work', {}, 'q-s'),
+    new Promise((_, rej) => setTimeout(() => rej(new Error('finish_browser_work deadlocked behind tabQueue')), 1000)),
+  ]);
+  assert.equal(finishRes.success, true);
+  assert.deepEqual(finishRes.closedTabIds, [970]);
+  assert.equal(liveTabs.has(970), false);
+  assert.equal(__test.tabQueues.has(970), false);
+
+  executeScriptOverride = null;
+  hungEval.catch(() => {});
+});
+
+test('v1.4.4 snapshot default compact text, select options, and delta baseline', async () => {
+  registerTab(980);
+  const st = { currentTabId: 980, groupId: null, workId: 'w-snap', tabs: new Map([[980, { borrowed: false, mark: null, workId: 'w-snap' }]]) };
+  __test.sessions.set('snap-s', st);
+  let phase = 1;
+  executeScriptOverride = async ({ target }) => {
+    if (target.allFrames) {
+      const treeText = phase === 1
+        ? '@e1 [textbox] Name\n@e2 [combobox] Country value="us" options=["us":"United States","jp":"Japan"]\n@e3 [button] Save\n@e4 [button] Cancel'
+        : '@e1 [textbox] Name value="Lanbo"\n@e2 [combobox] Country value="us" options=["us":"United States","jp":"Japan"]\n@e3 [button] Save\n@e4 [button] Cancel';
+      return [{
+        frameId: 0,
+        result: {
+          url: 'https://snap.test',
+          title: 'Snap',
+          tree_text: treeText,
+          frames: [],
+        },
+      }];
+    }
+    return [{ frameId: 0, result: { success: true } }];
+  };
+  try {
+    const s1 = await __test.executeCommand('snapshot', { tabId: 980, delta: true }, 'snap-s');
+    assert.equal(typeof s1.tree_text, 'string');
+    assert.equal(s1.tree, undefined);
+    assert.match(s1.tree_text, /@e2 \[combobox\] Country value="us" options=\["us":"United States","jp":"Japan"\]/);
+    assert.equal(s1.delta, false);
+
+    const s2 = await __test.executeCommand('snapshot', { tabId: 980, delta: true }, 'snap-s');
+    assert.equal(s2.unchanged, true);
+    assert.equal(s2.delta, true);
+
+    phase = 2;
+    const s3 = await __test.executeCommand('snapshot', { tabId: 980, delta: true }, 'snap-s');
+    assert.equal(s3.unchanged, false);
+    assert.equal(s3.delta, true);
+    assert.match(s3.changed_text, /value="Lanbo"/);
+    assert.equal(s3.changed_text.includes('@e3 [button] Save'), false);
+  } finally {
+    executeScriptOverride = null;
+    __test.snapshotBaselines.delete('snap-s:980:compact:false::::');
+    __test.sessions.delete('snap-s');
+    liveTabs.delete(980);
+  }
+});
+
+test('v1.4.4 click detects overlay occlusion and supports force bypass', () => {
+  const saved = { document: globalThis.document, window: globalThis.window, getComputedStyle: globalThis.getComputedStyle };
+  const overlayEl = {
+    tagName: 'DIV',
+    id: 'modal-backdrop',
+    className: 'overlay',
+    nodeType: 1,
+    getAttribute: () => null,
+    contains: () => false,
+  };
+  let clicked = 0;
+  const btnEl = {
+    tagName: 'BUTTON',
+    id: 'target-btn',
+    className: '',
+    nodeType: 1,
+    isConnected: true,
+    disabled: false,
+    textContent: 'Submit',
+    innerText: 'Submit',
+    getAttribute: () => null,
+    contains: (other) => other === btnEl,
+    closest: () => null,
+    scrollIntoView() {},
+    focus() {},
+    getClientRects: () => [{ left: 100, top: 100, width: 120, height: 40 }],
+    getBoundingClientRect: () => ({ left: 100, top: 100, width: 120, height: 40 }),
+    dispatchEvent() {},
+    click() { clicked += 1; },
+    getRootNode: () => globalThis.document,
+  };
+  globalThis.getComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1', pointerEvents: 'auto' });
+  globalThis.window = {
+    __tabbeamRefs: new Map([['@e1', btnEl]]),
+    MouseEvent: class MouseEvent { constructor(type) { this.type = type; } },
+    PointerEvent: class PointerEvent { constructor(type) { this.type = type; } },
+    getComputedStyle: globalThis.getComputedStyle,
+  };
+  globalThis.document = {
+    body: {},
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    elementFromPoint: () => overlayEl,
+  };
+  try {
+    const blocked = __test.pageResolveClick('@e1', {});
+    assert.equal(blocked.success, false);
+    assert.equal(blocked.blocked, 'occluded');
+    assert.equal(blocked.coveredBy, 'div#modal-backdrop.overlay');
+    assert.match(blocked.error, /covered by div#modal-backdrop\.overlay/);
+    assert.equal(clicked, 0);
+
+    const forced = __test.pageResolveClick('@e1', { force: true });
+    assert.equal(forced.success, true);
+    assert.equal(clicked, 1);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test('v1.4.4 fill type mode, drag, and wait_for_download detach debugger / track downloads', async () => {
+  registerTab(985);
+  const st = { currentTabId: 985, groupId: null, workId: 'w-v4', tabs: new Map([[985, { borrowed: false, mark: null, workId: 'w-v4' }]]) };
+  __test.sessions.set('v4-s', st);
+  debuggerAttachLog = [];
+  debuggerDetachLog = [];
+  cdpLog = [];
+  executeScriptOverride = async ({ args }) => {
+    if (args?.length === 2) {
+      return [{ frameId: 0, result: { success: true, tag: 'input', type: 'text', value: '' } }];
+    }
+    return [{ frameId: 0, result: { found: true, x: 50, y: 60, tag: 'div' } }];
+  };
+  try {
+    const typeRes = await __test.executeCommand('fill', { tabId: 985, selector: '#combo', value: 'ab', type: true, press_enter: true }, 'v4-s');
+    assert.equal(typeRes.success, true);
+    assert.equal(typeRes.mode, 'type');
+    assert.equal(typeRes.typedLength, 2);
+    assert.ok(cdpLog.some((c) => c.method === 'Input.dispatchKeyEvent' && c.params.text === 'a'));
+    assert.ok(cdpLog.some((c) => c.method === 'Input.dispatchKeyEvent' && c.params.key === 'Enter'));
+    assert.deepEqual(debuggerDetachLog, [985]);
+
+    debuggerAttachLog = [];
+    debuggerDetachLog = [];
+    cdpLog = [];
+    const dragRes = await __test.executeCommand('drag', { tabId: 985, source: '#slider', delta_x: 100, delta_y: 0, steps: 3 }, 'v4-s');
+    assert.equal(dragRes.success, true);
+    assert.equal(dragRes.to.x, 150);
+    assert.ok(cdpLog.some((c) => c.method === 'Input.dispatchMouseEvent' && c.params.type === 'mousePressed'));
+    assert.ok(cdpLog.some((c) => c.method === 'Input.dispatchMouseEvent' && c.params.type === 'mouseReleased'));
+    assert.deepEqual(debuggerDetachLog, [985]);
+
+    const tmpDl = path.join(os.tmpdir(), `tabbeam-dl-test-${Date.now()}.txt`);
+    fs.writeFileSync(tmpDl, 'export-ok\nline2', 'utf8');
+    try {
+      downloadSearchResult = [{ id: 42, filename: tmpDl, url: 'https://dl.test/file.txt', mime: 'text/plain', state: 'complete', totalBytes: 15, bytesReceived: 15, startTime: new Date().toISOString() }];
+      const dlRes = await __test.executeCommand('wait_for_download', { timeout_ms: 1000, since_ms: 0 }, 'v4-s');
+      assert.equal(dlRes.success, true);
+      assert.equal(dlRes.id, 42);
+      const processed = postProcessResult('wait_for_download', { read_text: true }, { ok: true, data: dlRes });
+      assert.equal(processed.data.text, 'export-ok\nline2');
+      assert.equal(processed.data.truncated, false);
+    } finally {
+      fs.rmSync(tmpDl, { force: true });
+      downloadSearchResult = [];
+    }
+  } finally {
+    executeScriptOverride = null;
+    __test.sessions.delete('v4-s');
+    liveTabs.delete(985);
+  }
+});
+
+test('v1.4.4 retries transient Execution context destroyed errors and traverses closed Shadow DOM', async () => {
+  registerTab(988);
+  const st = { currentTabId: 988, groupId: null, workId: 'w-retry', tabs: new Map([[988, { borrowed: false, mark: null, workId: 'w-retry' }]]) };
+  __test.sessions.set('retry-s', st);
+  let attempts = 0;
+  executeScriptOverride = async () => {
+    attempts += 1;
+    if (attempts === 1) throw new Error('Execution context was destroyed.');
+    return [{ frameId: 0, result: { ok: true, value: 'recovered' } }];
+  };
+  try {
+    const res = await __test.executeCommand('evaluate', { tabId: 988, code: '"recovered"' }, 'retry-s');
+    assert.equal(res.value, 'recovered');
+    assert.equal(attempts, 2);
+  } finally {
+    executeScriptOverride = null;
+    __test.sessions.delete('retry-s');
+    liveTabs.delete(988);
+  }
+
+  const saved = { document: globalThis.document, window: globalThis.window, getComputedStyle: globalThis.getComputedStyle, location: globalThis.location };
+  const secretBtn = {
+    tagName: 'BUTTON',
+    nodeType: 1,
+    isConnected: true,
+    children: [],
+    disabled: false,
+    textContent: 'Inside Closed Shadow',
+    innerText: 'Inside Closed Shadow',
+    matches: (sel) => sel.includes('button'),
+    getAttribute: () => null,
+    getClientRects: () => [{ left: 10, top: 10, width: 80, height: 24 }],
+    getBoundingClientRect: () => ({ left: 10, top: 10, width: 80, height: 24 }),
+    scrollIntoView() {},
+    focus() {},
+    contains: (x) => x === secretBtn,
+    closest: () => null,
+    dispatchEvent() {},
+    click() {},
+  };
+  const shadowHost = {
+    tagName: 'DIV',
+    nodeType: 1,
+    children: [],
+    shadowRoot: null,
+    __closedShadowRoot: { children: [secretBtn], querySelectorAll: () => [secretBtn] },
+    matches: () => false,
+    getAttribute: () => null,
+    getClientRects: () => [{ left: 0, top: 0, width: 200, height: 100 }],
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 100 }),
+  };
+  globalThis.location = { href: 'https://shadow.test' };
+  globalThis.getComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1', pointerEvents: 'auto' });
+  globalThis.window = {
+    __tabbeamRefs: new Map(),
+    location: globalThis.location,
+    getComputedStyle: globalThis.getComputedStyle,
+  };
+  globalThis.document = {
+    title: 'Closed Shadow',
+    body: { tagName: 'BODY', nodeType: 1, children: [shadowHost], matches: () => false, getAttribute: () => null, querySelectorAll: () => [shadowHost] },
+    querySelectorAll: () => [],
+  };
+  try {
+    const snap = __test.pageSnapshot(null, false, null, {});
+    const found = snap.tree.find((n) => n.label === 'Inside Closed Shadow');
+    assert.ok(found, 'expected button inside closed Shadow DOM to appear in pageSnapshot');
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test('v1.4.4 fill_form executes multi-field fast path in one call', async () => {
+  registerTab(990);
+  const st = { currentTabId: 990, groupId: null, workId: 'w-ff', tabs: new Map([[990, { borrowed: false, mark: null, workId: 'w-ff' }]]) };
+  __test.sessions.set('ff-s', st);
+  let execCount = 0;
+  executeScriptOverride = async ({ args }) => {
+    execCount += 1;
+    assert.equal(args[0].length, 2);
+    return [{
+      frameId: 0,
+      result: {
+        ok: true,
+        results: [
+          { index: 0, selector: '#name', ok: true },
+          { index: 1, selector: '#country', ok: true },
+        ],
+      },
+    }];
+  };
+  try {
+    const res = await __test.executeCommand('fill_form', {
+      tabId: 990,
+      cursor: false,
+      fields: [
+        { selector: '#name', value: 'Alice' },
+        { selector: '#country', value: 'JP' },
+      ],
+    }, 'ff-s');
+    assert.equal(res.success, true);
+    assert.equal(res.completed, 2);
+    assert.equal(execCount, 1);
+  } finally {
+    executeScriptOverride = null;
+    __test.sessions.delete('ff-s');
+    liveTabs.delete(990);
+  }
+});
+
+test('v1.4.4 wait polls dynamically mounted iframes and drag activates hidden tabs temporarily', async () => {
+  registerTab(991);
+  const t992 = registerTab(992);
+  t992.active = true;
+  const st = { currentTabId: 991, groupId: null, workId: 'w-dyn', tabs: new Map([[991, { borrowed: false, mark: null, workId: 'w-dyn' }]]) };
+  __test.sessions.set('dyn-s', st);
+  const origQuery = chromeMock.tabs.query;
+  const origUpdate = chromeMock.tabs.update;
+  const updates = [];
+  chromeMock.tabs.query = async (q) => Array.from(liveTabs.values()).filter((t) => (q.windowId == null || t.windowId === q.windowId) && (!q.active || t.active));
+  chromeMock.tabs.update = async (id, props) => {
+    updates.push({ id, ...props });
+    const t = liveTabs.get(id);
+    if (props.active) {
+      for (const other of liveTabs.values()) if (other.windowId === t.windowId) other.active = other.id === id;
+    }
+    return t;
+  };
+
+  let waitPolls = 0;
+  executeScriptOverride = async ({ target, args }) => {
+    if (target.allFrames) {
+      waitPolls += 1;
+      if (waitPolls === 1) return [{ frameId: 0, result: { matched: null } }];
+      return [
+        { frameId: 0, result: { matched: null } },
+        { frameId: 5, result: { matched: 'text' } },
+      ];
+    }
+    return [{ frameId: 0, result: { found: true, x: 20, y: 30, tag: 'div' } }];
+  };
+  try {
+    const wRes = await __test.executeCommand('wait', { tabId: 991, text: 'Vault', timeout_ms: 1500 }, 'dyn-s');
+    assert.equal(wRes.timedOut, false);
+    assert.equal(wRes.frameId, 5);
+    assert.ok(waitPolls >= 2);
+
+    cdpLog = [];
+    debuggerAttachLog = [];
+    debuggerDetachLog = [];
+    const dRes = await __test.executeCommand('drag', { tabId: 991, source: '#slider', delta_x: 50, steps: 2 }, 'dyn-s');
+    assert.equal(dRes.success, true);
+    assert.deepEqual(updates, [{ id: 991, active: true }, { id: 992, active: true }]);
+    assert.deepEqual(debuggerDetachLog, [991]);
+  } finally {
+    chromeMock.tabs.query = origQuery;
+    chromeMock.tabs.update = origUpdate;
+    executeScriptOverride = null;
+    __test.sessions.delete('dyn-s');
+    liveTabs.delete(991);
+    liveTabs.delete(992);
+  }
+});
+
+test('v1.4.5 resolveKeySpec, send_keys insertText, and screenshot CDP fallback + detach', async () => {
+  const macModA = __test.resolveKeySpec('Mod+A', 'Mozilla/5.0 (Macintosh; Intel Mac OS X)');
+  assert.equal(macModA.os, 'mac');
+  assert.equal(macModA.modifiers, 4);
+  assert.equal(macModA.keyDown.code, 'KeyA');
+  assert.equal(macModA.keyDown.text, undefined);
+
+  const winModA = __test.resolveKeySpec('Mod+A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+  assert.equal(winModA.os, 'win');
+  assert.equal(winModA.modifiers, 2);
+
+  const question = __test.resolveKeySpec('?', 'Windows');
+  assert.equal(question.modifiers, 8);
+  assert.equal(question.keyDown.text, '?');
+  assert.equal(question.keyDown.unmodifiedText, '/');
+
+  const tab = registerTab(930);
+  tab.active = true;
+  cdpLog = [];
+  debuggerDetachLog = [];
+  await __test.executeCommand('send_keys', { keys: 'Enter', tabId: 930 }, 'keys-s');
+  assert.equal(cdpLog.some((c) => c.method === 'Input.dispatchKeyEvent' && c.params.text === '\r'), true);
+  assert.deepEqual(debuggerDetachLog, [930]);
+
+  cdpLog = [];
+  debuggerDetachLog = [];
+  const insRes = await __test.executeCommand('send_keys', { text: '你好 Tabbeam', tabId: 930 }, 'keys-s');
+  assert.equal(insRes.mode, 'insertText');
+  assert.equal(cdpLog.some((c) => c.method === 'Input.insertText' && c.params.text === '你好 Tabbeam'), true);
+  assert.deepEqual(debuggerDetachLog, [930]);
+
+  const prevCapture = captureVisibleTabImpl;
+  try {
+    cdpLog = [];
+    debuggerDetachLog = [];
+    captureVisibleTabImpl = async () => { throw new Error('Window is minimized'); };
+    const fallback = await __test.executeCommand('screenshot', { tabId: 930 }, 'shot-s');
+    assert.equal(Buffer.from(fallback.base64, 'base64').toString('utf8'), 'cdp-fallback-png');
+    assert.deepEqual(debuggerDetachLog, [930], 'screenshot CDP fallback must detach debugger');
+
+    cdpLog = [];
+    debuggerDetachLog = [];
+    const full = await __test.executeCommand('screenshot', { tabId: 930, full_page: true }, 'shot-s');
+    assert.equal(full.full_page, true);
+    assert.equal(Buffer.from(full.base64, 'base64').toString('utf8'), 'cdp-fullpage-png');
+    assert.deepEqual(debuggerDetachLog, [930], 'full_page screenshot must detach debugger');
+  } finally {
+    captureVisibleTabImpl = prevCapture;
+    __test.sessions.delete('keys-s');
+    __test.sessions.delete('shot-s');
+    liveTabs.delete(930);
+  }
+});
+
+test('v1.4.5 viewport_only snapshot filters offscreen elements and POST /reload waits for reconnect', async () => {
+  const saved = { document: globalThis.document, window: globalThis.window, location: globalThis.location };
+  const inView = {
+    nodeType: 1, tagName: 'BUTTON', isConnected: true, isContentEditable: false,
+    textContent: 'Visible CTA',
+    getClientRects: () => [1],
+    getBoundingClientRect: () => ({ left: 10, top: 20, right: 100, bottom: 60 }),
+    getAttribute: () => null, hasAttribute: () => false,
+  };
+  const offScreen = {
+    nodeType: 1, tagName: 'BUTTON', isConnected: true, isContentEditable: false,
+    textContent: 'Far Below',
+    getClientRects: () => [1],
+    getBoundingClientRect: () => ({ left: 10, top: 2200, right: 100, bottom: 2240 }),
+    getAttribute: () => null, hasAttribute: () => false,
+  };
+  globalThis.window = {
+    innerWidth: 1280,
+    innerHeight: 800,
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }),
+  };
+  globalThis.document = { title: 'Viewport', body: { querySelectorAll: () => [inView, offScreen] }, querySelectorAll: () => [] };
+  globalThis.location = { href: 'https://viewport.test' };
+  try {
+    const vp = __test.pageSnapshot(null, false, null, { viewportOnly: true });
+    assert.deepEqual(vp.tree.map((n) => n.label), ['Visible CTA']);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+
+  // Test POST /reload handshake via WebSocket
+  const { createBridgeServer } = await import('../daemon/server.mjs');
+  const { WebSocket } = await import('ws');
+  const port = await reservePort();
+  const token = 'a'.repeat(64);
+  const server = createBridgeServer({ port, pairingToken: token, apiToken: '' });
+  await new Promise((r) => server.listen(port, '127.0.0.1', r));
+  let ws1;
+  let ws2;
+  try {
+    ws1 = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await new Promise((r) => ws1.once('open', r));
+    ws1.send(JSON.stringify({ type: 'hello', token, version: '1.4.4' }));
+    await new Promise((r) => ws1.once('message', r));
+
+    ws1.on('message', (raw) => {
+      const m = JSON.parse(raw.toString('utf8'));
+      if (m.type === 'command' && m.action === 'reload_extension') {
+        ws1.send(JSON.stringify({ type: 'response', requestId: m.requestId || m.id, reply: { ok: true, data: { reloading: true } } }));
+        setTimeout(() => {
+          ws1.close();
+          ws2 = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+          ws2.once('open', () => {
+            ws2.send(JSON.stringify({ type: 'hello', token, version: '1.4.5' }));
+          });
+        }, 30);
+      }
+    });
+
+    const resp = await fetch(`http://127.0.0.1:${port}/reload`, { method: 'POST' });
+    const body = await resp.json();
+    assert.equal(resp.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.reloaded, true);
+    assert.equal(body.previous_version, '1.4.4');
+    assert.equal(body.extension_version, '1.4.5');
+  } finally {
+    try { ws1?.close(); } catch {}
+    try { ws2?.close(); } catch {}
+    server.closeBridge();
+  }
+});
+
+test('AI cursor is default-ON (sound default-OFF), respects cursor:false, and isolates multi-session cursors', () => {
+  assert.deepEqual(__test.resolveCursorConfig({}, 'agent-a'), { id: 'agent-a', label: 'agent-a', color: null, sound: false });
+  assert.equal(__test.resolveCursorConfig({ cursor: false }, 'agent-a'), null);
+  const cfgA = __test.resolveCursorConfig({ cursor: true }, 'agent-a');
+  const cfgB = __test.resolveCursorConfig({ cursor: { label: 'Reviewer', color: '#059669' } }, 'agent-b');
+  assert.deepEqual(cfgA, { id: 'agent-a', label: 'agent-a', color: null, sound: false });
+  assert.deepEqual(cfgB, { id: 'agent-b', label: 'Reviewer', color: '#059669', sound: false });
+
+  const saved = { document: globalThis.document, window: globalThis.window };
+  const appended = [];
+  const makeNode = (tag) => {
+    const attrs = new Map();
+    const node = {
+      nodeType: 1,
+      tagName: tag.toUpperCase(),
+      isConnected: true,
+      style: {},
+      children: [],
+      textContent: '',
+      setAttribute(k, v) { attrs.set(String(k), String(v)); },
+      getAttribute(k) { return attrs.get(String(k)) ?? null; },
+      hasAttribute(k) { return attrs.has(String(k)); },
+      closest(sel) {
+        if (sel === '[data-tabbeam-ui]' && (attrs.has('data-tabbeam-ui') || node.parentNode?.hasAttribute?.('data-tabbeam-ui'))) {
+          return node;
+        }
+        return null;
+      },
+      appendChild(ch) { ch.parentNode = node; node.children.push(ch); return ch; },
+      remove() {
+        node.isConnected = false;
+        const idx = appended.indexOf(node);
+        if (idx >= 0) appended.splice(idx, 1);
+      },
+      animate() { return { onfinish: null }; },
+    };
+    return node;
+  };
+  const docEl = {
+    appendChild(ch) { ch.parentNode = docEl; appended.push(ch); return ch; },
+  };
+  globalThis.window = { innerWidth: 1280, innerHeight: 800, getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }) };
+  globalThis.document = {
+    hidden: false,
+    documentElement: docEl,
+    body: { querySelectorAll: () => [] },
+    createElement: (tag) => makeNode(tag),
+    createElementNS: (_ns, tag) => makeNode(tag),
+  };
+
+  try {
+    const rA = __test.pageRenderAiCursor({ id: 'agent-a', label: 'agent-a', actionLabel: 'Clicking...', x: 120, y: 200 });
+    const rB = __test.pageRenderAiCursor({ id: 'agent-b', label: 'Reviewer', color: '#059669', actionLabel: 'Filling...', x: 540, y: 320 });
+    assert.equal(rA.rendered, true);
+    assert.equal(rB.rendered, true);
+    assert.equal(rB.count, 2);
+    assert.equal(appended.length, 2);
+    assert.equal(appended.every((n) => n.getAttribute('data-tabbeam-ui') === '1' && n.style.pointerEvents === 'none'), true);
+    assert.equal(appended.some((n) => n.tagName === 'STYLE'), false);
+
+    // Hidden tab skips rendering
+    globalThis.document.hidden = true;
+    assert.deepEqual(__test.pageRenderAiCursor({ id: 'agent-c', x: 10, y: 10 }), { skipped: 'hidden' });
+    globalThis.document.hidden = false;
+
+    // Clean up timers so node --test exits immediately
+    for (const entry of globalThis.window.__tabbeamCursors.values()) {
+      if (entry.timer) clearTimeout(entry.timer);
+    }
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test('v1.4.6 list_browser_tabs filters/paginates, snapshot collapse_repeats folds runs, and read_page structured extracts DOM', async () => {
+  const savedTabs = globalThis.chrome.tabs.query;
+  globalThis.chrome.tabs.query = async (opts) => {
+    const all = Array.from({ length: 30 }, (_, i) => ({
+      id: 100 + i,
+      windowId: i % 2 === 0 ? 1 : 2,
+      url: i === 28 ? 'https://example.test/level/L7_new_tab_detail?run=1' : `https://example.test/tab-${i}`,
+      title: i === 28 ? 'L7: Verification Tab' : `Tab ${i}`,
+      active: i === 5,
+    }));
+    return opts?.lastFocusedWindow ? all.filter((t) => t.windowId === 1) : all;
+  };
+  try {
+    const defRes = await __test.handleCommand('list_browser_tabs', {}, 's1');
+    assert.equal(defRes.totalCount, 30);
+    assert.equal(defRes.returnedCount, 20);
+    assert.equal(defRes.truncated, true);
+    assert.equal(defRes.tabs[0].active, true);
+    assert.equal(defRes.tabs[1].tabId, 129); // newest first after active
+
+    const qRes = await __test.handleCommand('list_browser_tabs', { query: 'L7_new_tab_detail', limit: 5 }, 's1');
+    assert.equal(qRes.totalCount, 1);
+    assert.equal(qRes.returnedCount, 1);
+    assert.equal(qRes.tabs[0].tabId, 128);
+  } finally {
+    globalThis.chrome.tabs.query = savedTabs;
+  }
+
+  const savedDom = { document: globalThis.document, window: globalThis.window, location: globalThis.location };
+  const repeatEls = Array.from({ length: 20 }, (_, i) => ({
+    nodeType: 1, tagName: 'BUTTON', isConnected: true, isContentEditable: false,
+    textContent: `Item #${i + 1}`,
+    getClientRects: () => [1], getAttribute: () => null, hasAttribute: () => false,
+  }));
+  globalThis.window = { getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }) };
+  globalThis.document = {
+    title: 'Structured Test',
+    body: { querySelectorAll: () => repeatEls },
+    querySelectorAll: (sel) => {
+      if (sel === 'h1,h2,h3') return [{ tagName: 'H1', innerText: 'Demo Title', closest: () => null }];
+      if (sel === 'form') return [{ id: 'f1', getAttribute: () => '/submit', closest: () => null, querySelectorAll: () => [{ tagName: 'INPUT', type: 'text', id: 'name', name: 'name', getAttribute: () => 'Name', closest: () => null }] }];
+      if (sel === 'table' || sel === 'ul,ol') return [];
+      if (sel === 'a[href]') return [{ innerText: 'Docs', getAttribute: () => '/docs', closest: () => null }];
+      return [];
+    },
+  };
+  globalThis.location = { href: 'https://example.test/structured' };
+  try {
+    const collapsed = __test.pageSnapshot(null, true, null, { collapseRepeats: true });
+    assert.match(collapsed.tree_text, /\(\+15 similar items; use find or selector\)/);
+    const structured = __test.pageRead(20000, 0, null, 'structured');
+    assert.equal(structured.mode, 'structured');
+    assert.equal(structured.headings[0].text, 'Demo Title');
+    assert.equal(structured.forms[0].fields[0].id, 'name');
+    assert.equal(structured.links[0].href, '/docs');
+  } finally {
+    Object.assign(globalThis, savedDom);
+  }
+});
+
+test('screenshot temporarily hides [data-tabbeam-ui] unless include_cursor is true', async () => {
+  const saved = {
+    get: globalThis.chrome.tabs.get,
+    capture: globalThis.chrome.tabs.captureVisibleTab,
+    exec: globalThis.chrome.scripting.executeScript,
+    doc: globalThis.document,
+  };
+  const uiEl = { style: { visibility: 'visible' }, dataset: {} };
+  const visDuringCapture = [];
+  globalThis.document = {
+    querySelectorAll: (sel) => (sel === '[data-tabbeam-ui]' ? [uiEl] : []),
+  };
+  globalThis.chrome.tabs.get = async (id) => ({ id, windowId: 1, active: true, title: 'Shot Test' });
+  globalThis.chrome.scripting.executeScript = async ({ func }) => [{ result: func() }];
+  globalThis.chrome.tabs.captureVisibleTab = async () => {
+    visDuringCapture.push(uiEl.style.visibility);
+    return 'data:image/png;base64,iVBORw0KGgo=';
+  };
+  __test.sessions.set('shot-s', { currentTabId: 77, tabs: new Map([[77, { borrowed: false }]]) });
+  try {
+    await __test.handleCommand('screenshot', { tabId: 77 }, 'shot-s');
+    assert.equal(visDuringCapture[0], 'hidden');
+    assert.equal(uiEl.style.visibility, 'visible');
+
+    await __test.handleCommand('screenshot', { tabId: 77, include_cursor: true }, 'shot-s');
+    assert.equal(visDuringCapture[1], 'visible');
+  } finally {
+    __test.sessions.delete('shot-s');
+    globalThis.chrome.tabs.get = saved.get;
+    globalThis.chrome.tabs.captureVisibleTab = saved.capture;
+    globalThis.chrome.scripting.executeScript = saved.exec;
+    globalThis.document = saved.doc;
+  }
 });

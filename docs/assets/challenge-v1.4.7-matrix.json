@@ -1,0 +1,477 @@
+{
+  "generated_at": "2026-12-12T02:47:29.408Z",
+  "tabbeam_evolution": {
+    "v142_L1_L8": {
+      "sc": {
+        "tested": 12,
+        "passed_all_rounds": 5,
+        "any_pass": 5,
+        "sum_wall_ms": 37302,
+        "sum_bytes": 40658,
+        "sum_calls": 108,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai": {
+        "tested": 12,
+        "passed_all_rounds": 8,
+        "any_pass": 8,
+        "sum_wall_ms": 327154.1,
+        "sum_bytes": 0,
+        "sum_calls": 143,
+        "sum_tokens": 441384,
+        "sum_turns": 122
+      }
+    },
+    "v143_L1_L8": {
+      "sc": {
+        "tested": 12,
+        "passed_all_rounds": 12,
+        "any_pass": 12,
+        "sum_wall_ms": 16105.1,
+        "sum_bytes": 45386,
+        "sum_calls": 104,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai": {
+        "tested": 12,
+        "passed_all_rounds": 12,
+        "any_pass": 12,
+        "sum_wall_ms": 99441.6,
+        "sum_bytes": 0,
+        "sum_calls": 98,
+        "sum_tokens": 213843,
+        "sum_turns": 76
+      }
+    },
+    "v144_L1_L8": {
+      "sc": {
+        "tested": 12,
+        "passed_all_rounds": 12,
+        "any_pass": 12,
+        "sum_wall_ms": 13448,
+        "sum_bytes": 54106,
+        "sum_calls": 104,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai": {
+        "tested": 12,
+        "passed_all_rounds": 12,
+        "any_pass": 12,
+        "sum_wall_ms": 82547.4,
+        "sum_bytes": 0,
+        "sum_calls": 85,
+        "sum_tokens": 267705,
+        "sum_turns": 78
+      }
+    },
+    "v145_L1_L8": {
+      "sc": {
+        "tested": 12,
+        "passed_all_rounds": 12,
+        "any_pass": 12,
+        "sum_wall_ms": 13164,
+        "sum_bytes": 58320,
+        "sum_calls": 104,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai": {
+        "tested": 12,
+        "passed_all_rounds": 12,
+        "any_pass": 12,
+        "sum_wall_ms": 128733.8,
+        "sum_bytes": 0,
+        "sum_calls": 78,
+        "sum_tokens": 318279,
+        "sum_turns": 69
+      }
+    },
+    "v146_L1_L8": {
+      "sc": {
+        "tested": 12,
+        "passed_all_rounds": 12,
+        "any_pass": 12,
+        "sum_wall_ms": 18574,
+        "sum_bytes": 39650,
+        "sum_calls": 104,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai": {
+        "tested": 12,
+        "passed_all_rounds": 12,
+        "any_pass": 12,
+        "sum_wall_ms": 135071.5,
+        "sum_bytes": 0,
+        "sum_calls": 78,
+        "sum_tokens": 227234,
+        "sum_turns": 71
+      }
+    },
+    "v144_L1_L12": {
+      "sc": {
+        "tested": 16,
+        "passed_all_rounds": 16,
+        "any_pass": 16,
+        "sum_wall_ms": 17121.4,
+        "sum_bytes": 57424,
+        "sum_calls": 129,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai": {
+        "tested": 16,
+        "passed_all_rounds": 16,
+        "any_pass": 16,
+        "sum_wall_ms": 121731.3,
+        "sum_bytes": 0,
+        "sum_calls": 117,
+        "sum_tokens": 352669,
+        "sum_turns": 107
+      }
+    },
+    "v145_L1_L12": {
+      "sc": {
+        "tested": 16,
+        "passed_all_rounds": 16,
+        "any_pass": 16,
+        "sum_wall_ms": 16611.7,
+        "sum_bytes": 61638,
+        "sum_calls": 129,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai": {
+        "tested": 16,
+        "passed_all_rounds": 16,
+        "any_pass": 16,
+        "sum_wall_ms": 158232.8,
+        "sum_bytes": 0,
+        "sum_calls": 108,
+        "sum_tokens": 398204,
+        "sum_turns": 96
+      }
+    },
+    "v146_L1_L12": {
+      "sc": {
+        "tested": 16,
+        "passed_all_rounds": 16,
+        "any_pass": 16,
+        "sum_wall_ms": 22991.9,
+        "sum_bytes": 42968,
+        "sum_calls": 129,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai": {
+        "tested": 16,
+        "passed_all_rounds": 16,
+        "any_pass": 16,
+        "sum_wall_ms": 163117.2,
+        "sum_bytes": 0,
+        "sum_calls": 108,
+        "sum_tokens": 310039,
+        "sum_turns": 98
+      }
+    },
+    "v145_L1_L13": {
+      "sc": {
+        "tested": 17,
+        "passed_all_rounds": 17,
+        "any_pass": 17,
+        "sum_wall_ms": 22111.5,
+        "sum_bytes": 63057,
+        "sum_calls": 135,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai": {
+        "tested": 17,
+        "passed_all_rounds": 17,
+        "any_pass": 17,
+        "sum_wall_ms": 173793.7,
+        "sum_bytes": 0,
+        "sum_calls": 117,
+        "sum_tokens": 435023,
+        "sum_turns": 103
+      }
+    },
+    "v146_L1_L13": {
+      "sc": {
+        "tested": 17,
+        "passed_all_rounds": 17,
+        "any_pass": 17,
+        "sum_wall_ms": 23691.7,
+        "sum_bytes": 44387,
+        "sum_calls": 135,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai": {
+        "tested": 17,
+        "passed_all_rounds": 17,
+        "any_pass": 17,
+        "sum_wall_ms": 180395.3,
+        "sum_bytes": 0,
+        "sum_calls": 117,
+        "sum_tokens": 348830,
+        "sum_turns": 106
+      }
+    }
+  },
+  "scoreboard_17": [
+    {
+      "key": "tabbeam",
+      "label": "Tabbeam v1.4.6",
+      "scripted_17": {
+        "tested": 17,
+        "passed_all_rounds": 17,
+        "any_pass": 17,
+        "sum_wall_ms": 23691.7,
+        "sum_bytes": 44387,
+        "sum_calls": 135,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai_17": {
+        "tested": 17,
+        "passed_all_rounds": 17,
+        "any_pass": 17,
+        "sum_wall_ms": 180395.3,
+        "sum_bytes": 0,
+        "sum_calls": 117,
+        "sum_tokens": 348830,
+        "sum_turns": 106
+      }
+    },
+    {
+      "key": "playwright",
+      "label": "Playwright",
+      "scripted_17": {
+        "tested": 17,
+        "passed_all_rounds": 16,
+        "any_pass": 16,
+        "sum_wall_ms": 9954.1,
+        "sum_bytes": 253364,
+        "sum_calls": 135,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai_17": {
+        "tested": 17,
+        "passed_all_rounds": 16,
+        "any_pass": 16,
+        "sum_wall_ms": 286330.4,
+        "sum_bytes": 46646,
+        "sum_calls": 153,
+        "sum_tokens": 414309,
+        "sum_turns": 122
+      }
+    },
+    {
+      "key": "ego",
+      "label": "ego-browser",
+      "scripted_17": {
+        "tested": 17,
+        "passed_all_rounds": 17,
+        "any_pass": 17,
+        "sum_wall_ms": 18036.2,
+        "sum_bytes": 463772,
+        "sum_calls": 150,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai_17": {
+        "tested": 17,
+        "passed_all_rounds": 16,
+        "any_pass": 16,
+        "sum_wall_ms": 130570,
+        "sum_bytes": 57606,
+        "sum_calls": 141,
+        "sum_tokens": 312698,
+        "sum_turns": 110
+      }
+    },
+    {
+      "key": "cdp_mcp",
+      "label": "Chrome DevTools MCP",
+      "scripted_17": {
+        "tested": 17,
+        "passed_all_rounds": 14,
+        "any_pass": 14,
+        "sum_wall_ms": 37959.8,
+        "sum_bytes": 588044,
+        "sum_calls": 135,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai_17": {
+        "tested": 17,
+        "passed_all_rounds": 16,
+        "any_pass": 16,
+        "sum_wall_ms": 195727.6,
+        "sum_bytes": 567583,
+        "sum_calls": 114,
+        "sum_tokens": 512410,
+        "sum_turns": 117
+      }
+    },
+    {
+      "key": "browser_mcp",
+      "label": "Browser MCP",
+      "scripted_17": {
+        "tested": 17,
+        "passed_all_rounds": 12,
+        "any_pass": 13,
+        "sum_wall_ms": 55008.3,
+        "sum_bytes": 23932,
+        "sum_calls": 60,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai_17": {
+        "tested": 17,
+        "passed_all_rounds": 16,
+        "any_pass": 16,
+        "sum_wall_ms": 228205.9,
+        "sum_bytes": 489212,
+        "sum_calls": 103,
+        "sum_tokens": 424297,
+        "sum_turns": 103
+      }
+    },
+    {
+      "key": "kimi",
+      "label": "Kimi WebBridge",
+      "scripted_17": {
+        "tested": 17,
+        "passed_all_rounds": 0,
+        "any_pass": 2,
+        "sum_wall_ms": 181562.2,
+        "sum_bytes": 22831,
+        "sum_calls": 83,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai_17": {
+        "tested": 17,
+        "passed_all_rounds": 0,
+        "any_pass": 0,
+        "sum_wall_ms": 298431,
+        "sum_bytes": 279439,
+        "sum_calls": 157,
+        "sum_tokens": 1436419,
+        "sum_turns": 156
+      }
+    },
+    {
+      "key": "opencli",
+      "label": "OpenCLI",
+      "scripted_17": {
+        "tested": 17,
+        "passed_all_rounds": 0,
+        "any_pass": 3,
+        "sum_wall_ms": 185216.5,
+        "sum_bytes": 3236,
+        "sum_calls": 31,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai_17": {
+        "tested": 17,
+        "passed_all_rounds": 0,
+        "any_pass": 0,
+        "sum_wall_ms": 219385,
+        "sum_bytes": 2121,
+        "sum_calls": 16,
+        "sum_tokens": 40211,
+        "sum_turns": 16
+      }
+    }
+  ],
+  "cursor_off_vs_on": {
+    "bg_off": {
+      "tested": 6,
+      "passed_all_rounds": 6,
+      "any_pass": 6,
+      "sum_wall_ms": 9229.9,
+      "sum_bytes": 9369,
+      "sum_calls": 63,
+      "sum_tokens": 0,
+      "sum_turns": 0
+    },
+    "bg_on": {
+      "tested": 6,
+      "passed_all_rounds": 6,
+      "any_pass": 6,
+      "sum_wall_ms": 9462.7,
+      "sum_bytes": 7447,
+      "sum_calls": 63,
+      "sum_tokens": 0,
+      "sum_turns": 0
+    },
+    "fg_off": {
+      "tested": 6,
+      "passed_all_rounds": 6,
+      "any_pass": 6,
+      "sum_wall_ms": 3511.7,
+      "sum_bytes": 9377,
+      "sum_calls": 63,
+      "sum_tokens": 0,
+      "sum_turns": 0
+    },
+    "fg_on": {
+      "tested": 6,
+      "passed_all_rounds": 6,
+      "any_pass": 6,
+      "sum_wall_ms": 3439.1,
+      "sum_bytes": 7636,
+      "sum_calls": 63,
+      "sum_tokens": 0,
+      "sum_turns": 0
+    },
+    "fg_sound": {
+      "tested": 6,
+      "passed_all_rounds": 6,
+      "any_pass": 6,
+      "sum_wall_ms": 3411.7,
+      "sum_bytes": 7628,
+      "sum_calls": 63,
+      "sum_tokens": 0,
+      "sum_turns": 0
+    },
+    "ai_fg_off": {
+      "tested": 3,
+      "passed_all_rounds": 3,
+      "any_pass": 3,
+      "sum_wall_ms": 37922.9,
+      "sum_bytes": 0,
+      "sum_calls": 23,
+      "sum_tokens": 130857,
+      "sum_turns": 23
+    },
+    "ai_fg_on": {
+      "tested": 3,
+      "passed_all_rounds": 3,
+      "any_pass": 3,
+      "sum_wall_ms": 42350,
+      "sum_bytes": 0,
+      "sum_calls": 37,
+      "sum_tokens": 199012,
+      "sum_turns": 37
+    }
+  },
+  "v1_4_7": {
+    "scripted": "challenge-scripted-tabbeam-v1.4.7.json",
+    "deepseek": "challenge-ai-tabbeam-deepseek-v1.4.7.json",
+    "astra": "challenge-ai-tabbeam-63astra-v1.4.7.json",
+    "aiCursorEnabled": true,
+    "cleanup": {
+      "leaked_before_sweep": 0,
+      "remaining_after_sweep": 0
+    }
+  }
+}

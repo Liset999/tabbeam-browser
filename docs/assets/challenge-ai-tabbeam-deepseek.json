@@ -1,0 +1,656 @@
+{
+  "env": {
+    "date": "2026-12-11T15:04:21.731Z",
+    "mode": "ai_driven",
+    "tool": "tabbeam-browser",
+    "extension_version": "1.4.2",
+    "llm_base_url": "http://127.0.0.1:3425/v1",
+    "llm_model": "qy-ai/qy-deepseek-flash",
+    "tools_exposed": [
+      "snapshot",
+      "read_page",
+      "find",
+      "fill",
+      "click",
+      "wait",
+      "scroll",
+      "evaluate",
+      "upload",
+      "list_browser_tabs",
+      "attach_tab",
+      "send_keys"
+    ],
+    "node": "v22.23.4",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "os": "Darwin 27.2.0 arm64",
+    "rounds": 1
+  },
+  "totals": {
+    "levels_tested": 12,
+    "levels_passed_all_rounds": 8,
+    "levels_any_pass": 8,
+    "sum_total_tokens_r1": 441384
+  },
+  "cleanup_check": {
+    "leaked_before_sweep": 1,
+    "remaining_after_sweep": 1
+  },
+  "levels": [
+    {
+      "id": "L1_long_form",
+      "group": "L1",
+      "title": "Long Dynamic Form & Validation Retry",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 21717.5,
+      "median_llm_turns": 13,
+      "median_calls": 24,
+      "median_total_tokens": 61230,
+      "median_tool_bytes": 7749,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": 27717.3,
+      "median_llm_turns": 16,
+      "median_calls": 19,
+      "median_total_tokens": 55061,
+      "median_tool_bytes": 4023,
+      "sample_stop_reason": "max_turns",
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+        }
+      ],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L3a_shadow_dom",
+      "group": "L3",
+      "title": "Open Shadow DOM Form",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": 35404.2,
+      "median_llm_turns": 16,
+      "median_calls": 16,
+      "median_total_tokens": 67803,
+      "median_tool_bytes": 3651,
+      "sample_stop_reason": "max_turns",
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #shadow-secret\"}"
+        },
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+        },
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+        }
+      ],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L3b_iframe_same_origin",
+      "group": "L3",
+      "title": "Same-Origin Iframe Form",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 18009.9,
+      "median_llm_turns": 10,
+      "median_calls": 11,
+      "median_total_tokens": 31604,
+      "median_tool_bytes": 1846,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+        },
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #frame-code\"}"
+        }
+      ],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L3c_iframe_cross_origin",
+      "group": "L3",
+      "title": "Cross-Origin Iframe Form",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": 32091.9,
+      "median_llm_turns": 16,
+      "median_calls": 20,
+      "median_total_tokens": 85693,
+      "median_tool_bytes": 8641,
+      "sample_stop_reason": "max_turns",
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #cross-code\"}"
+        },
+        {
+          "action": "snapshot",
+          "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+        },
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #cross-origin-frame #cross-code\"}"
+        }
+      ],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L4_async_lazy",
+      "group": "L4",
+      "title": "Async Wait, Toast & Lazy List",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": 136074.5,
+      "median_llm_turns": 16,
+      "median_calls": 16,
+      "median_total_tokens": 54491,
+      "median_tool_bytes": 4064,
+      "sample_stop_reason": "max_turns",
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "evaluate",
+          "error": "Client timeout after 12000ms (evaluate)"
+        },
+        {
+          "action": "scroll",
+          "error": "Client timeout after 12000ms (scroll)"
+        },
+        {
+          "action": "evaluate",
+          "error": "Client timeout after 12000ms (evaluate)"
+        },
+        {
+          "action": "wait",
+          "error": "Client timeout after 12000ms (wait)"
+        },
+        {
+          "action": "snapshot",
+          "error": "Client timeout after 12000ms (snapshot)"
+        }
+      ],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L5_strict_csp",
+      "group": "L5",
+      "title": "Strict CSP Page Evaluate",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 7025.2,
+      "median_llm_turns": 5,
+      "median_calls": 5,
+      "median_total_tokens": 8357,
+      "median_tool_bytes": 635,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L6_large_list",
+      "group": "L6",
+      "title": "3000-Item Large List Targeting",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 3940.5,
+      "median_llm_turns": 3,
+      "median_calls": 3,
+      "median_total_tokens": 8503,
+      "median_tool_bytes": 22644,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L7_new_tab",
+      "group": "L7",
+      "title": "New Tab (target=_blank) Flow",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 10084.6,
+      "median_llm_turns": 8,
+      "median_calls": 8,
+      "median_total_tokens": 19235,
+      "median_tool_bytes": 4339,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L8a_file_upload",
+      "group": "L8",
+      "title": "File Input Upload",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 7307,
+      "median_llm_turns": 6,
+      "median_calls": 7,
+      "median_total_tokens": 11946,
+      "median_tool_bytes": 1783,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L8b_js_dialog",
+      "group": "L8",
+      "title": "Native JS Confirm Dialog",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 20507.1,
+      "median_llm_turns": 8,
+      "median_calls": 9,
+      "median_total_tokens": 28902,
+      "median_tool_bytes": 2097,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L8c_contenteditable",
+      "group": "L8",
+      "title": "ContentEditable Rich Editor",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 7274.4,
+      "median_llm_turns": 5,
+      "median_calls": 5,
+      "median_total_tokens": 8559,
+      "median_tool_bytes": 1038,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    }
+  ],
+  "raw_runs": {
+    "L1_long_form": [
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 21717.5,
+        "llm_turns": 13,
+        "llm_ms": 20428.2,
+        "prompt_tokens": 58426,
+        "completion_tokens": 2804,
+        "total_tokens": 61230,
+        "call_count": 24,
+        "tool_ms": 485.8,
+        "response_bytes": 7749,
+        "est_tokens": 1937,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": false,
+        "stop_reason": "max_turns",
+        "wall_ms": 27717.3,
+        "llm_turns": 16,
+        "llm_ms": 26797.2,
+        "prompt_tokens": 51939,
+        "completion_tokens": 3122,
+        "total_tokens": 55061,
+        "call_count": 19,
+        "tool_ms": 300.6,
+        "response_bytes": 4023,
+        "est_tokens": 1006,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L3a_shadow_dom": [
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": false,
+        "stop_reason": "max_turns",
+        "wall_ms": 35404.2,
+        "llm_turns": 16,
+        "llm_ms": 34587.1,
+        "prompt_tokens": 63559,
+        "completion_tokens": 4244,
+        "total_tokens": 67803,
+        "call_count": 16,
+        "tool_ms": 339.3,
+        "response_bytes": 3651,
+        "est_tokens": 913,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #shadow-secret\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L3b_iframe_same_origin": [
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 18009.9,
+        "llm_turns": 10,
+        "llm_ms": 17272.5,
+        "prompt_tokens": 29373,
+        "completion_tokens": 2231,
+        "total_tokens": 31604,
+        "call_count": 11,
+        "tool_ms": 219.5,
+        "response_bytes": 1846,
+        "est_tokens": 462,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #frame-code\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L3c_iframe_cross_origin": [
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": false,
+        "stop_reason": "max_turns",
+        "wall_ms": 32091.9,
+        "llm_turns": 16,
+        "llm_ms": 31504.2,
+        "prompt_tokens": 81797,
+        "completion_tokens": 3896,
+        "total_tokens": 85693,
+        "call_count": 20,
+        "tool_ms": 270.8,
+        "response_bytes": 8641,
+        "est_tokens": 2160,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #cross-code\"}"
+          },
+          {
+            "action": "snapshot",
+            "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #cross-origin-frame #cross-code\"}"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L4_async_lazy": [
+      {
+        "levelId": "L4_async_lazy",
+        "passed": false,
+        "stop_reason": "max_turns",
+        "wall_ms": 136074.5,
+        "llm_turns": 16,
+        "llm_ms": 30790.1,
+        "prompt_tokens": 50493,
+        "completion_tokens": 3998,
+        "total_tokens": 54491,
+        "call_count": 16,
+        "tool_ms": 96881.6,
+        "response_bytes": 4064,
+        "est_tokens": 1016,
+        "failed_calls": [
+          {
+            "action": "evaluate",
+            "error": "Client timeout after 12000ms (evaluate)"
+          },
+          {
+            "action": "scroll",
+            "error": "Client timeout after 12000ms (scroll)"
+          },
+          {
+            "action": "evaluate",
+            "error": "Client timeout after 12000ms (evaluate)"
+          },
+          {
+            "action": "wait",
+            "error": "Client timeout after 12000ms (wait)"
+          },
+          {
+            "action": "snapshot",
+            "error": "Client timeout after 12000ms (snapshot)"
+          },
+          {
+            "action": "wait",
+            "error": "Client timeout after 12000ms (wait)"
+          },
+          {
+            "action": "snapshot",
+            "error": "Client timeout after 12000ms (snapshot)"
+          },
+          {
+            "action": "send_keys",
+            "error": "Client timeout after 12000ms (send_keys)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L5_strict_csp": [
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 7025.2,
+        "llm_turns": 5,
+        "llm_ms": 5582.7,
+        "prompt_tokens": 7938,
+        "completion_tokens": 419,
+        "total_tokens": 8357,
+        "call_count": 5,
+        "tool_ms": 680.2,
+        "response_bytes": 635,
+        "est_tokens": 159,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L6_large_list": [
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 3940.5,
+        "llm_turns": 3,
+        "llm_ms": 3082.5,
+        "prompt_tokens": 8174,
+        "completion_tokens": 329,
+        "total_tokens": 8503,
+        "call_count": 3,
+        "tool_ms": 116.4,
+        "response_bytes": 22644,
+        "est_tokens": 5661,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L7_new_tab": [
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 10084.6,
+        "llm_turns": 8,
+        "llm_ms": 8933.4,
+        "prompt_tokens": 18730,
+        "completion_tokens": 505,
+        "total_tokens": 19235,
+        "call_count": 8,
+        "tool_ms": 364.5,
+        "response_bytes": 4339,
+        "est_tokens": 1085,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L8a_file_upload": [
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 7307,
+        "llm_turns": 6,
+        "llm_ms": 6468,
+        "prompt_tokens": 11381,
+        "completion_tokens": 565,
+        "total_tokens": 11946,
+        "call_count": 7,
+        "tool_ms": 267.2,
+        "response_bytes": 1783,
+        "est_tokens": 446,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L8b_js_dialog": [
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 20507.1,
+        "llm_turns": 8,
+        "llm_ms": 18583.1,
+        "prompt_tokens": 26327,
+        "completion_tokens": 2575,
+        "total_tokens": 28902,
+        "call_count": 9,
+        "tool_ms": 1324.7,
+        "response_bytes": 2097,
+        "est_tokens": 524,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L8c_contenteditable": [
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 7274.4,
+        "llm_turns": 5,
+        "llm_ms": 5144.8,
+        "prompt_tokens": 8157,
+        "completion_tokens": 402,
+        "total_tokens": 8559,
+        "call_count": 5,
+        "tool_ms": 1135.3,
+        "response_bytes": 1038,
+        "est_tokens": 260,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ]
+  }
+}

@@ -76,24 +76,45 @@ function httpJson(method, urlPath, body = null, timeoutMs = 50000) {
   });
 }
 
+const TOOLSET = String(process.env.TABBEAM_MCP_TOOLSET || 'full').toLowerCase();
+const SLIM_TOOL_NAMES = new Set([
+  'browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'finish_browser_work',
+  'snapshot', 'find', 'read_page', 'wait', 'click', 'fill', 'fill_form', 'drag',
+  'scroll', 'evaluate', 'upload', 'handle_dialog', 'wait_for_download', 'batch',
+]);
+const DIALOG_SCHEMA = {
+  oneOf: [
+    { type: 'string', enum: ['accept', 'dismiss'] },
+    {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['accept', 'dismiss'] },
+        promptText: { type: 'string' },
+      },
+      required: ['action'],
+      additionalProperties: false,
+    },
+  ],
+};
+
 const TOOLS = [
   {
     name: 'browser_status',
-    description: 'Check Tabbeam Browser daemon and Chrome extension connection status.',
+    description: 'Check daemon and Chrome extension status.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     action: '__status__',
   },
   {
     name: 'navigate',
-    description: 'Open or navigate a Chrome tab in the designated profile. Does NOT create tab groups unless group_title is explicitly given. Defaults to background=true for newTab so user focus is not stolen.',
+    description: 'Open or navigate a Chrome tab (background=true by default).',
     inputSchema: {
       type: 'object',
       properties: {
         url: { type: 'string' },
-        newTab: { type: 'boolean', description: 'Open a new tab instead of navigating current tab' },
-        background: { type: 'boolean', description: 'Open new tab in background (default true)' },
-        tabId: { type: 'number', description: 'Target existing tabId' },
-        group_title: { type: 'string', description: 'Optional tab group title (omit to avoid tab group clutter)' },
+        newTab: { type: 'boolean' },
+        background: { type: 'boolean' },
+        tabId: { type: 'number' },
+        group_title: { type: 'string' },
         session: { type: 'string' },
       },
       required: ['url'],
@@ -102,7 +123,7 @@ const TOOLS = [
   },
   {
     name: 'find_tab',
-    description: 'Find and select a tab by URL host/prefix in this session, or active:true for the current foreground tab.',
+    description: 'Find a session tab by URL or active foreground tab.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -115,7 +136,7 @@ const TOOLS = [
   },
   {
     name: 'list_tabs',
-    description: 'List tabs tracked in the current session.',
+    description: 'List tabs tracked in this session.',
     inputSchema: {
       type: 'object',
       properties: { session: { type: 'string' } },
@@ -124,13 +145,23 @@ const TOOLS = [
   },
   {
     name: 'list_browser_tabs',
-    description: 'List all tabs across all windows in this designated Chrome profile.',
-    inputSchema: { type: 'object', properties: {} },
+    description: 'List open Chrome tabs (supports query/url/title filter and limit; defaults to 20 newest).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Case-insensitive substring match against URL or title' },
+        url_contains: { type: 'string' },
+        title_contains: { type: 'string' },
+        current_window_only: { type: 'boolean' },
+        limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+        offset: { type: 'integer', minimum: 0 },
+      },
+    },
     action: 'list_browser_tabs',
   },
   {
     name: 'attach_tab',
-    description: 'Attach an existing browser tabId to this session without changing foreground focus.',
+    description: 'Attach an existing tabId to this session without stealing focus.',
     inputSchema: {
       type: 'object',
       properties: { tabId: { type: 'number' }, session: { type: 'string' } },
@@ -140,7 +171,7 @@ const TOOLS = [
   },
   {
     name: 'close_tab',
-    description: 'Close a tab by tabId (or the current session tab).',
+    description: 'Close a tab by tabId (or current session tab).',
     inputSchema: {
       type: 'object',
       properties: { tabId: { type: 'number' }, session: { type: 'string' } },
@@ -149,7 +180,7 @@ const TOOLS = [
   },
   {
     name: 'close_session',
-    description: 'Close temporary tabs opened by this session (preserves borrowed tabs).',
+    description: 'Close temporary session tabs (keeps borrowed tabs).',
     inputSchema: {
       type: 'object',
       properties: { mode: { type: 'string' }, session: { type: 'string' } },
@@ -158,7 +189,7 @@ const TOOLS = [
   },
   {
     name: 'mark_tab',
-    description: 'Mark current/specified tab as deliverable or handoff so finish_browser_work retains it.',
+    description: 'Mark tab deliverable or handoff so finish_browser_work keeps it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -172,7 +203,7 @@ const TOOLS = [
   },
   {
     name: 'finish_browser_work',
-    description: 'Close the temporary tabs opened in this session, while keeping borrowed tabs and tabs marked deliverable/handoff. Note: the session defaults to one per MCP process, so parallel agents do not close each other\'s tabs.',
+    description: 'Close temporary session tabs; keep borrowed, deliverable, and handoff tabs.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -185,13 +216,19 @@ const TOOLS = [
   },
   {
     name: 'snapshot',
-    description: 'Take a lightweight semantic/ARIA snapshot with @e refs of the current or specified tab (no debugger banner needed).',
+    description: 'Semantic snapshot with @e refs across page, open/closed Shadow DOM, and iframes (compact text by default; includes <select> options).',
     inputSchema: {
       type: 'object',
       properties: {
         tabId: { type: 'number' },
         ref: { type: 'string' },
-        format: { type: 'string', enum: ['tree', 'aria'] },
+        selector: { type: 'string', description: 'Scope snapshot to a CSS selector' },
+        interactive: { type: 'boolean', description: 'Only interactive controls' },
+        viewport_only: { type: 'boolean', description: 'Only elements intersecting current viewport' },
+        collapse_repeats: { type: 'boolean', description: 'Collapse long runs of repetitive sibling elements' },
+        depth: { type: 'integer', minimum: 0 },
+        delta: { type: 'boolean', description: 'Return unchanged or changed lines vs previous snapshot' },
+        format: { type: 'string', enum: ['compact', 'aria', 'tree'] },
         max_chars: { type: 'number' },
         cursor: { type: 'string' },
         session: { type: 'string' },
@@ -201,7 +238,7 @@ const TOOLS = [
   },
   {
     name: 'find',
-    description: 'Search interactive elements on the page by text/role/placeholder and return matching @e refs.',
+    description: 'Search elements across light DOM, Shadow DOM, and iframes and return @e refs.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -215,11 +252,12 @@ const TOOLS = [
   },
   {
     name: 'read_page',
-    description: 'Read clean document text from the current or specified tab (or embedded frame).',
+    description: 'Read document text or structured JSON summary (tables/lists/forms/links; includes Shadow DOM and iframes).',
     inputSchema: {
       type: 'object',
       properties: {
         tabId: { type: 'number' },
+        mode: { type: 'string', enum: ['text', 'structured'], default: 'text' },
         max_chars: { type: 'number' },
         start: { type: 'number' },
         frame: { type: 'string' },
@@ -230,7 +268,7 @@ const TOOLS = [
   },
   {
     name: 'wait',
-    description: 'Wait until selector, text, or text_gone condition is satisfied (with optional snapshot).',
+    description: 'Wait for selector, text, or text_gone across page, Shadow DOM, and iframes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -248,13 +286,18 @@ const TOOLS = [
   },
   {
     name: 'click',
-    description: 'Click once. Optionally wait for a visible CSS target and return its scoped snapshot with reusable refs.',
+    description: 'Click element (checks disabled/hidden/overlay occlusion unless force=true). Pass dialog="accept"|"dismiss" for alert/confirm/prompt.',
     inputSchema: {
       type: 'object',
       properties: {
         selector: { type: 'string' },
-        wait_for: { type: 'string', description: 'CSS selector for the menu, panel, or option revealed by the click' },
+        force: { type: 'boolean' },
+        wait_for: { type: 'string' },
         timeout_ms: { type: 'integer', minimum: 500, maximum: 60000 },
+        dialog: DIALOG_SCHEMA,
+        prompt_text: { type: 'string' },
+        snapshot: { type: 'boolean' },
+        frame: { type: ['number', 'string'] },
         tabId: { type: 'number' },
         session: { type: 'string' },
       },
@@ -263,12 +306,27 @@ const TOOLS = [
     action: 'click',
   },
   {
-    name: 'hover',
-    description: 'Move the real trusted pointer over an element (@e ref or CSS selector) via chrome.debugger to trigger hover states, menus, and CSS transitions.',
+    name: 'handle_dialog',
+    description: 'Accept or dismiss an active native JS dialog via CDP, then detach immediately.',
     inputSchema: {
       type: 'object',
       properties: {
-        selector: { type: 'string', description: 'CSS selector or @e ref to hover' },
+        action: { type: 'string', enum: ['accept', 'dismiss'], default: 'accept' },
+        prompt_text: { type: 'string' },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+    },
+    action: 'handle_dialog',
+  },
+  {
+    name: 'hover',
+    description: 'Hover pointer over selector via CDP.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        selector: { type: 'string' },
+        frame: { type: ['number', 'string'] },
         tabId: { type: 'number' },
         session: { type: 'string' },
       },
@@ -277,15 +335,52 @@ const TOOLS = [
     action: 'hover',
   },
   {
-    name: 'scroll',
-    description: 'Scroll smoothly to a target ("top", "bottom", or CSS/@e selector) or by delta_y pixels using stepped mouseWheel events. Returns { scrollY, maxScrollY, scrollPercent }.',
+    name: 'drag',
+    description: 'Drag from source element to target element or delta_x/delta_y offset via CDP, then detach immediately.',
     inputSchema: {
       type: 'object',
       properties: {
-        to: { type: 'string', description: 'Optional scroll target: "top", "bottom", or CSS/@e selector (scrolls smoothly into view)' },
-        delta_y: { type: 'number', default: 400, description: 'Scroll delta in px when "to" is omitted (negative scrolls up)' },
-        steps: { type: 'integer', minimum: 1, maximum: 100, default: 1, description: 'Split delta_y into N smooth mouseWheel increments' },
-        interval_ms: { type: 'integer', minimum: 0, maximum: 200, default: 35, description: 'Delay in ms between mouseWheel steps' },
+        source: { type: 'string' },
+        target: { type: 'string' },
+        delta_x: { type: 'number' },
+        delta_y: { type: 'number' },
+        steps: { type: 'integer', minimum: 2, maximum: 40 },
+        snapshot: { type: 'boolean' },
+        frame: { type: ['number', 'string'] },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+      required: ['source'],
+    },
+    action: 'drag',
+  },
+  {
+    name: 'wait_for_download',
+    description: 'Wait for a Chrome download to complete via chrome.downloads (no debugger bar). Pass read_text=true to include a small UTF-8 preview.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        filename_includes: { type: 'string' },
+        url_includes: { type: 'string' },
+        since_ms: { type: 'number' },
+        include_existing: { type: 'boolean' },
+        read_text: { type: 'boolean' },
+        timeout_ms: { type: 'number' },
+      },
+    },
+    action: 'wait_for_download',
+  },
+  {
+    name: 'scroll',
+    description: 'Scroll to "top", "bottom", selector, or delta_y (instant in background tabs).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        to: { type: 'string' },
+        delta_y: { type: 'number', default: 400 },
+        steps: { type: 'integer', minimum: 1, maximum: 100, default: 1 },
+        interval_ms: { type: 'integer', minimum: 0, maximum: 200, default: 35 },
+        frame: { type: ['number', 'string'] },
         tabId: { type: 'number' },
         session: { type: 'string' },
       },
@@ -294,14 +389,14 @@ const TOOLS = [
   },
   {
     name: 'motion_observe',
-    description: 'Decoupled animation observer (cmd: start | stop) that records requestAnimationFrame curves (with scrollY), CSS transitions, and Web Animations API recipes (with trigger_ms, scroll_y, scroll_percent) while you compose any interaction sequence (hover, scroll, click, fill, send_keys, batch). Requires a visible foreground tab (open it with navigate background:false), because Chrome pauses requestAnimationFrame in hidden tabs.',
+    description: 'Decoupled rAF/CSS/WAAPI animation observer (cmd: start|stop) on a foreground tab.',
     inputSchema: {
       type: 'object',
       properties: {
-        cmd: { type: 'string', enum: ['start', 'stop'], description: 'Start or stop the motion observer' },
-        target: { type: 'string', default: 'body', description: 'Observed element or container CSS selector / @e ref (default "body")' },
-        include_subtree: { type: 'boolean', default: true, description: 'Capture animations on descendant elements (stagger/choreography)' },
-        max_duration_ms: { type: 'integer', minimum: 300, maximum: 30000, default: 15000, description: 'Safety auto-stop timeout in ms (default 15000, max 30000)' },
+        cmd: { type: 'string', enum: ['start', 'stop'] },
+        target: { type: 'string', default: 'body' },
+        include_subtree: { type: 'boolean', default: true },
+        max_duration_ms: { type: 'integer', minimum: 300, maximum: 30000, default: 15000 },
         tabId: { type: 'number' },
         session: { type: 'string' },
       },
@@ -311,19 +406,20 @@ const TOOLS = [
   },
   {
     name: 'motion_test',
-    description: 'Inspect continuous frontend animations at native requestAnimationFrame rate (60/120fps) via click, hover, or scroll. Returns frame-by-frame motion curves, overshoot summary, CSS transition rules, and Web Animations API recipes (duration, delay, easing, keyframes) across the target subtree.',
+    description: 'Trigger click/hover/scroll and capture animation curves, WAAPI/CSS recipes, and screenshots.',
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['click', 'hover', 'scroll'], default: 'click', description: 'Trigger interaction type' },
-        trigger: { type: 'string', description: 'CSS selector or @e ref to click/hover (optional for scroll)' },
-        target: { type: 'string', description: 'Observed element or container CSS selector / @e ref' },
-        scroll_y: { type: 'number', default: 400, description: 'Scroll deltaY in px when action="scroll"' },
-        include_subtree: { type: 'boolean', default: true, description: 'Capture animations on descendant elements (stagger/choreography)' },
+        action: { type: 'string', enum: ['click', 'hover', 'scroll'], default: 'click' },
+        trigger: { type: 'string' },
+        target: { type: 'string' },
+        scroll_y: { type: 'number', default: 400 },
+        include_subtree: { type: 'boolean', default: true },
         duration_ms: { type: 'integer', minimum: 300, maximum: 5000, default: 1800 },
         settle_ms: { type: 'integer', minimum: 50, default: 200 },
         screenshots: { type: 'boolean', default: true },
-        tabId: { type: 'number' }, session: { type: 'string' },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
       },
       required: ['target'],
     },
@@ -331,11 +427,14 @@ const TOOLS = [
   },
   {
     name: 'mouse_click',
-    description: 'Dispatch real trusted pointer events via chrome.debugger on an @e ref or CSS selector.',
+    description: 'Dispatch real trusted pointer events via CDP.',
     inputSchema: {
       type: 'object',
       properties: {
         selector: { type: 'string' },
+        dialog: DIALOG_SCHEMA,
+        prompt_text: { type: 'string' },
+        frame: { type: ['number', 'string'] },
         tabId: { type: 'number' },
         focus_emulation: { type: 'boolean' },
         session: { type: 'string' },
@@ -346,12 +445,18 @@ const TOOLS = [
   },
   {
     name: 'fill',
-    description: 'Clear and fill <input>, <textarea>, or [contenteditable] rich editors by @e ref or CSS selector.',
+    description: 'Fill <input>, <textarea>, <select>, or [contenteditable]. Set type=true for real keyboard keydown/input events (detaches debugger immediately).',
     inputSchema: {
       type: 'object',
       properties: {
         selector: { type: 'string' },
         value: { type: 'string' },
+        type: { type: 'boolean', description: 'Send real keyboard events via CDP' },
+        clear: { type: 'boolean', default: true },
+        press_enter: { type: 'boolean' },
+        delay_ms: { type: 'number' },
+        snapshot: { type: 'boolean' },
+        frame: { type: ['number', 'string'] },
         tabId: { type: 'number' },
         session: { type: 'string' },
       },
@@ -360,28 +465,67 @@ const TOOLS = [
     action: 'fill',
   },
   {
+    name: 'fill_form',
+    description: 'Fill multiple form fields [{selector, value, type?}] in one call, optionally clicking submit and returning a snapshot.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fields: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            properties: {
+              selector: { type: 'string' },
+              value: { type: 'string' },
+              type: { type: 'boolean' },
+              frame: { type: ['number', 'string'] },
+            },
+            required: ['selector', 'value'],
+          },
+        },
+        submit: { type: 'string', description: 'Optional submit button selector to click after filling' },
+        stop_on_error: { type: 'boolean', default: true },
+        snapshot: { type: 'boolean' },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+      required: ['fields'],
+    },
+    action: 'fill_form',
+  },
+  {
     name: 'send_keys',
-    description: 'Send keyboard keys (Enter, Escape, Tab, Mod+A, etc.) via chrome.debugger.',
+    description: 'Send keyboard keys or text via CDP.',
     inputSchema: {
       type: 'object',
       properties: {
         keys: { type: 'string' },
+        text: { type: 'string' },
+        selector: { type: 'string' },
         repeat: { type: 'number' },
         focus_emulation: { type: 'boolean' },
+        dialog: DIALOG_SCHEMA,
+        prompt_text: { type: 'string' },
+        frame: { type: ['number', 'string'] },
         tabId: { type: 'number' },
         session: { type: 'string' },
       },
-      required: ['keys'],
+      anyOf: [{ required: ['keys'] }, { required: ['text'] }],
     },
     action: 'send_keys',
   },
   {
     name: 'evaluate',
-    description: 'Execute JavaScript in the target page MAIN world (supports async/await IIFEs, no debugger banner).',
+    description: 'Evaluate JS in page MAIN world (CSP fallback via CDP).',
     inputSchema: {
       type: 'object',
       properties: {
         code: { type: 'string' },
+        timeout_ms: { type: 'number' },
+        dialog: DIALOG_SCHEMA,
+        prompt_text: { type: 'string' },
+        frame: { type: ['number', 'string'] },
         tabId: { type: 'number' },
         session: { type: 'string' },
       },
@@ -391,13 +535,14 @@ const TOOLS = [
   },
   {
     name: 'screenshot',
-    description: 'Capture viewport or element screenshot and save to a local file path.',
+    description: 'Capture viewport, full scrollable page, or element screenshot to local file.',
     inputSchema: {
       type: 'object',
       properties: {
         format: { type: 'string', enum: ['png', 'jpeg'] },
         quality: { type: 'number' },
         selector: { type: 'string' },
+        full_page: { type: 'boolean', description: 'Capture full scrollable page via CDP' },
         path: { type: 'string' },
         tabId: { type: 'number' },
         session: { type: 'string' },
@@ -407,7 +552,7 @@ const TOOLS = [
   },
   {
     name: 'save_as_pdf',
-    description: 'Print current page to PDF via chrome.debugger and save to a local file path.',
+    description: 'Print page to PDF via CDP and save locally.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -424,7 +569,7 @@ const TOOLS = [
   },
   {
     name: 'network',
-    description: 'Capture/inspect network requests on a tab (cmd: start | stop | list | detail).',
+    description: 'Capture/inspect network requests (cmd: start|stop|list|detail).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -440,12 +585,13 @@ const TOOLS = [
   },
   {
     name: 'upload',
-    description: 'Set local file paths on a file input element via chrome.debugger.',
+    description: 'Set local file paths on a file input via CDP.',
     inputSchema: {
       type: 'object',
       properties: {
         selector: { type: 'string' },
         files: { type: 'array', items: { type: 'string' } },
+        frame: { type: ['number', 'string'] },
         tabId: { type: 'number' },
         session: { type: 'string' },
       },
@@ -455,7 +601,7 @@ const TOOLS = [
   },
   {
     name: 'cdp',
-    description: 'Send a raw Chrome DevTools Protocol command via chrome.debugger.',
+    description: 'Send a raw CDP command via chrome.debugger.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -470,7 +616,7 @@ const TOOLS = [
   },
   {
     name: 'detach_debugger',
-    description: 'Detach chrome.debugger from a tab (or all attached tabs) to remove the Chrome debugging banner.',
+    description: 'Detach chrome.debugger from a tab (or all tabs).',
     inputSchema: {
       type: 'object',
       properties: { tabId: { type: 'number' }, session: { type: 'string' } },
@@ -479,7 +625,7 @@ const TOOLS = [
   },
   {
     name: 'batch',
-    description: 'Run multiple browser actions sequentially in a single round-trip to cut latency and LLM token cost. Automatically propagates tabId from navigate/find_tab/attach_tab to later steps. Defaults to return_mode="last" (compact); set capture:true on any intermediate step to keep its output.',
+    description: 'Run up to 30 sequential actions in one round-trip (propagates tabId; return_mode="last", compact=true omits step list).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -490,16 +636,17 @@ const TOOLS = [
           items: {
             type: 'object',
             properties: {
-              action: { type: 'string', description: 'Action name (e.g. navigate, fill, click, wait, snapshot, evaluate, finish_browser_work)' },
-              args: { type: 'object', description: 'Arguments for this action' },
-              capture: { type: 'boolean', description: 'Include this step data in captured[] when return_mode is "last"' },
+              action: { type: 'string' },
+              args: { type: 'object' },
+              capture: { type: 'boolean' },
             },
             required: ['action'],
           },
         },
         tabId: { type: 'number' },
-        stop_on_error: { type: 'boolean', description: 'Stop on first failed step (default true)' },
-        return_mode: { type: 'string', enum: ['last', 'all'], description: 'Default "last" for minimal token payload' },
+        stop_on_error: { type: 'boolean' },
+        return_mode: { type: 'string', enum: ['last', 'all'] },
+        compact: { type: 'boolean' },
         timeout_ms: { type: 'number' },
         session: { type: 'string' },
       },
@@ -509,7 +656,8 @@ const TOOLS = [
   },
 ];
 
-const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
+const ACTIVE_TOOLS = TOOLSET === 'slim' ? TOOLS.filter((t) => SLIM_TOOL_NAMES.has(t.name)) : TOOLS;
+const TOOL_BY_NAME = new Map(ACTIVE_TOOLS.map((t) => [t.name, t]));
 
 // Keep the HTTP socket open longer than the daemon's own budget, so the daemon can always
 // answer with structured timeout/partial-batch JSON before this adapter gives up.
@@ -556,7 +704,7 @@ async function handleRequest(msg) {
       jsonrpc: '2.0',
       id,
       result: {
-        tools: TOOLS.map(({ name, description, inputSchema }) => ({
+        tools: ACTIVE_TOOLS.map(({ name, description, inputSchema }) => ({
           name,
           description,
           inputSchema,
@@ -613,8 +761,8 @@ async function handleRequest(msg) {
                 error: {
                   code: isTimeout ? 'timeout' : 'daemon_unreachable',
                   message: isTimeout
-                    ? `Tabbeam Browser command timed out: ${err.message}`
-                    : `Tabbeam Browser daemon is unreachable on ${DAEMON_HOST}:${DAEMON_PORT}: ${err.message}`,
+                    ? `Tabbeam Browser command timed out waiting for http://${DAEMON_HOST}:${DAEMON_PORT}: ${err.message}`
+                    : `Tabbeam Browser daemon is not running or unreachable at http://${DAEMON_HOST}:${DAEMON_PORT} (${err.code || err.message}). Start it in a terminal with "npx -y tabbeam-browser" (or "npm start" in a clone), or verify TABBEAM_BROWSER_HOST / TABBEAM_BROWSER_PORT.`,
                 },
               }),
             },

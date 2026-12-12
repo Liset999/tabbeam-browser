@@ -12,14 +12,35 @@ let heartbeatTimer = null;
 let reconnectDelayMs = 1000;
 let connecting = false;
 let daemonReachable = null; // null = not probed yet, false = daemon not listening
+let aiCursorEnabled = true;
+let aiCursorSoundEnabled = false;
+try {
+  chrome.storage?.local?.get?.(['aiCursorEnabled', 'aiCursorSoundEnabled']).then?.((res) => {
+    aiCursorEnabled = res?.aiCursorEnabled !== false;
+    aiCursorSoundEnabled = Boolean(res?.aiCursorSoundEnabled);
+  }).catch(() => {});
+  chrome.storage?.onChanged?.addListener?.((changes, area) => {
+    if (area === 'local' && Object.prototype.hasOwnProperty.call(changes, 'aiCursorEnabled')) {
+      aiCursorEnabled = changes.aiCursorEnabled?.newValue !== false;
+    }
+    if (area === 'local' && Object.prototype.hasOwnProperty.call(changes, 'aiCursorSoundEnabled')) {
+      aiCursorSoundEnabled = Boolean(changes.aiCursorSoundEnabled?.newValue);
+    }
+  });
+} catch {}
 
 // Session state: sessionName -> { currentTabId, tabs: Map<tabId, { borrowed, groupId, mark, workId }>, groupId, workId }
 const sessions = new Map();
 const attachedDebuggers = new Set();
 const networkCaptures = new Map(); // tabId -> { active, requests: Map<reqId, obj>, order: [] }
 const snapshotCursors = new Map(); // cursorId -> { url, title, text, createdAt }
+const snapshotBaselines = new Map(); // `${sessionName}:${tabId}:${key}` -> { url, lines, tree }
+const recentDownloads = new Map(); // downloadId -> download metadata
 const busyTabs = new Map(); // tabId -> { depth, timer, shown }
 const tabQueues = new Map(); // tabId -> promise chain for commands targeting that tab
+const armedDialogHandlers = new Map(); // tabId -> { accept, promptText, handled: [] }
+const debuggerAttachInFlight = new Map();
+const debuggerDetachInFlight = new Map();
 
 const BUSY_FAVICON = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2563eb"/><path d="M8 5l4 19 5-6 6 7 3-3-6-7 8-1L8 5z" fill="white" stroke="white" stroke-linejoin="round"/></svg>',
@@ -27,16 +48,19 @@ const BUSY_FAVICON = 'data:image/svg+xml,' + encodeURIComponent(
 
 const sessionActions = new Set(['navigate', 'attach_tab', 'find_tab', 'mark_tab',
   'close_tab', 'close_session', 'finish_browser_work', 'list_tabs']);
+const queueBypassActions = new Set([
+  'close_tab', 'close_session', 'finish_browser_work', 'handle_dialog', 'detach_debugger',
+  'wait_for_download', 'list_downloads',
+]);
 const tabQueuedActions = new Set([
-  'navigate', 'mark_tab', 'close_tab', 'snapshot', 'find', 'read_page', 'wait',
-  'click', 'fill', 'evaluate', 'hover', 'scroll', 'motion_observe', 'motion_test',
+  'navigate', 'mark_tab', 'snapshot', 'find', 'read_page', 'wait',
+  'click', 'fill', 'fill_form', 'drag', 'evaluate', 'hover', 'scroll', 'motion_observe', 'motion_test',
   'mouse_click', 'send_keys', 'screenshot', 'save_as_pdf', 'network', 'upload', 'cdp',
-  'detach_debugger',
 ]);
 const tabWriteActions = new Set([
-  'navigate', 'mark_tab', 'close_tab', 'click', 'fill', 'evaluate', 'hover', 'scroll',
+  'navigate', 'mark_tab', 'close_tab', 'click', 'fill', 'fill_form', 'drag', 'evaluate', 'hover', 'scroll',
   'motion_observe', 'motion_test', 'mouse_click', 'send_keys', 'network', 'upload', 'cdp',
-  'detach_debugger',
+  'handle_dialog', 'detach_debugger',
 ]);
 const sessionsReady = restoreSessions();
 let lastWrite = Promise.resolve();
@@ -107,15 +131,86 @@ async function ensureSessionTab(sessionName, tabId) {
   return await ensureTabExists(tabId);
 }
 
-function withTabQueue(tabId, operation) {
+function withTimeout(promise, ms, message) {
+  if (!Number.isFinite(ms) || ms <= 0) return Promise.resolve(promise);
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message || `Operation timed out after ${ms}ms`)), ms);
+    if (typeof timer?.unref === 'function') timer.unref();
+    Promise.resolve(promise).then(
+      (val) => { clearTimeout(timer); resolve(val); },
+      (err) => { clearTimeout(timer); reject(err); },
+    );
+  });
+}
+
+function clearTabRuntimeState(tabId) {
+  tabQueues.delete(tabId);
+  armedDialogHandlers.delete(tabId);
+  attachedDebuggers.delete(tabId);
+  networkCaptures.delete(tabId);
+  for (const [k, v] of snapshotBaselines) {
+    if (v.tabId === tabId) snapshotBaselines.delete(k);
+  }
+  const busy = busyTabs.get(tabId);
+  if (busy?.timer) clearTimeout(busy.timer);
+  busyTabs.delete(tabId);
+}
+
+if (typeof chrome !== 'undefined' && chrome.downloads) {
+  const trackDownloadItem = (item) => {
+    if (!item || item.id == null) return;
+    const prev = recentDownloads.get(item.id) || {};
+    recentDownloads.set(item.id, {
+      id: item.id,
+      url: item.url || prev.url || '',
+      finalUrl: item.finalUrl || prev.finalUrl || '',
+      filename: item.filename || prev.filename || '',
+      mime: item.mime || prev.mime || '',
+      state: item.state || prev.state || 'in_progress',
+      bytesReceived: item.bytesReceived ?? prev.bytesReceived ?? 0,
+      totalBytes: item.totalBytes ?? prev.totalBytes ?? -1,
+      error: item.error || prev.error || null,
+      startTime: item.startTime || prev.startTime || new Date().toISOString(),
+      endTime: item.endTime || prev.endTime || null,
+      createdAtMs: prev.createdAtMs || Date.now(),
+    });
+    if (recentDownloads.size > 50) {
+      const oldest = recentDownloads.keys().next().value;
+      recentDownloads.delete(oldest);
+    }
+  };
+  chrome.downloads.onCreated?.addListener((item) => trackDownloadItem(item));
+  chrome.downloads.onChanged?.addListener((delta) => {
+    if (!delta || delta.id == null) return;
+    const prev = recentDownloads.get(delta.id) || { id: delta.id, createdAtMs: Date.now() };
+    const next = { ...prev };
+    if (delta.filename?.current !== undefined) next.filename = delta.filename.current;
+    if (delta.state?.current !== undefined) next.state = delta.state.current;
+    if (delta.error?.current !== undefined) next.error = delta.error.current;
+    if (delta.mime?.current !== undefined) next.mime = delta.mime.current;
+    if (delta.url?.current !== undefined) next.url = delta.url.current;
+    if (delta.finalUrl?.current !== undefined) next.finalUrl = delta.finalUrl.current;
+    if (delta.endTime?.current !== undefined) next.endTime = delta.endTime.current;
+    if (delta.totalBytes?.current !== undefined) next.totalBytes = delta.totalBytes.current;
+    recentDownloads.set(delta.id, next);
+  });
+}
+
+function withTabQueue(tabId, operation, queueTimeoutMs = 30000) {
   if (!Number.isInteger(tabId)) return operation();
   const previous = tabQueues.get(tabId) || Promise.resolve();
-  const current = previous.catch(() => {}).then(operation);
-  tabQueues.set(tabId, current);
-  current.finally(() => {
-    if (tabQueues.get(tabId) === current) tabQueues.delete(tabId);
+  const waitPrevious = previous.catch(() => {});
+  // Keep the queue entry alive until the operation really settles. A caller may
+  // stop waiting on its timeout, but that must never let a later command enter
+  // the same tab concurrently.
+  const run = waitPrevious.then(operation);
+  tabQueues.set(tabId, run);
+  run.finally(() => {
+    if (tabQueues.get(tabId) === run) tabQueues.delete(tabId);
   }).catch(() => {});
-  return current;
+  return queueTimeoutMs > 0
+    ? withTimeout(run, queueTimeoutMs, `Tab ${tabId} queue busy timeout after ${queueTimeoutMs}ms`)
+    : run;
 }
 
 function withTabQueues(tabIds, operation) {
@@ -185,33 +280,59 @@ function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
   });
 }
 
-async function ensureDebugger(tabId) {
+async function ensureDebugger(tabId, timeoutMs = 10000) {
   if (attachedDebuggers.has(tabId)) return;
-  try {
-    await chrome.debugger.attach({ tabId }, '1.3');
-    attachedDebuggers.add(tabId);
-  } catch (err) {
-    throw err;
+  const pendingDetach = debuggerDetachInFlight.get(tabId);
+  if (pendingDetach) await pendingDetach.catch(() => {});
+  if (attachedDebuggers.has(tabId)) return;
+  let pending = debuggerAttachInFlight.get(tabId);
+  if (!pending) {
+    pending = withTimeout(
+      chrome.debugger.attach({ tabId }, '1.3'),
+      timeoutMs,
+      `Debugger attach timed out on tab ${tabId}`,
+    ).then(() => {
+      attachedDebuggers.add(tabId);
+    }).finally(() => {
+      if (debuggerAttachInFlight.get(tabId) === pending) debuggerAttachInFlight.delete(tabId);
+    });
+    debuggerAttachInFlight.set(tabId, pending);
   }
+  return pending;
 }
 
 async function detachDebugger(tabId) {
-  if (!attachedDebuggers.has(tabId)) return false;
-  attachedDebuggers.delete(tabId);
-  try {
-    await chrome.debugger.detach({ tabId });
-  } catch {}
+  armedDialogHandlers.delete(tabId);
+  const pendingAttach = debuggerAttachInFlight.get(tabId);
+  if (pendingAttach) await pendingAttach.catch(() => {});
+  if (!attachedDebuggers.has(tabId) && !debuggerDetachInFlight.has(tabId)) return false;
+  let pending = debuggerDetachInFlight.get(tabId);
+  if (!pending) {
+    pending = withTimeout(chrome.debugger.detach({ tabId }), 3000, 'Debugger detach timed out')
+      .catch(() => {})
+      .finally(() => {
+        if (debuggerDetachInFlight.get(tabId) === pending) debuggerDetachInFlight.delete(tabId);
+        attachedDebuggers.delete(tabId);
+      });
+    debuggerDetachInFlight.set(tabId, pending);
+  }
+  await pending;
   return true;
 }
 
-async function cdpSend(tabId, method, params = {}) {
-  await ensureDebugger(tabId);
-  return await chrome.debugger.sendCommand({ tabId }, method, params);
+async function cdpSend(tabId, method, params = {}, timeoutMs = 15000) {
+  await ensureDebugger(tabId, Math.min(timeoutMs, 10000));
+  return await withTimeout(
+    chrome.debugger.sendCommand({ tabId }, method, params),
+    timeoutMs,
+    `CDP ${method} timed out after ${timeoutMs}ms`,
+  );
 }
 
 chrome.debugger.onDetach.addListener((source) => {
   if (source?.tabId != null) {
     attachedDebuggers.delete(source.tabId);
+    armedDialogHandlers.delete(source.tabId);
     const cap = networkCaptures.get(source.tabId);
     if (cap) cap.active = false;
   }
@@ -220,6 +341,24 @@ chrome.debugger.onDetach.addListener((source) => {
 chrome.debugger.onEvent.addListener((source, method, params) => {
   const tabId = source?.tabId;
   if (tabId == null) return;
+  if (method === 'Page.javascriptDialogOpening') {
+    const handler = armedDialogHandlers.get(tabId);
+    if (handler) {
+      const accept = handler.accept !== false;
+      const dialogParams = { accept };
+      if (handler.promptText !== undefined && handler.promptText !== null) {
+        dialogParams.promptText = String(handler.promptText);
+      }
+      handler.handled.push({
+        type: params?.type || 'unknown',
+        message: params?.message || '',
+        defaultPrompt: params?.defaultPrompt || '',
+        action: accept ? 'accept' : 'dismiss',
+      });
+      chrome.debugger.sendCommand({ tabId }, 'Page.handleJavaScriptDialog', dialogParams).catch(() => {});
+    }
+    return;
+  }
   const cap = networkCaptures.get(tabId);
   if (!cap || !cap.active) return;
 
@@ -267,11 +406,7 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   for (const [id, cached] of snapshotCursors) {
     if (cached.tabId === tabId) snapshotCursors.delete(id);
   }
-  attachedDebuggers.delete(tabId);
-  networkCaptures.delete(tabId);
-  const busy = busyTabs.get(tabId);
-  if (busy?.timer) clearTimeout(busy.timer);
-  busyTabs.delete(tabId);
+  clearTabRuntimeState(tabId);
   for (const [name, st] of sessions) {
     let touched = st.tabs.delete(tabId);
     if (st.currentTabId === tabId) {
@@ -289,17 +424,101 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   if (changed) await saveSessions();
 });
 
-async function runInPage(tabId, func, args = [], world = 'MAIN') {
-  const results = await chrome.scripting.executeScript({
-    target: { tabId },
-    world,
-    func,
-    args,
-  });
-  if (!results || !results.length) return null;
-  const res = results[0];
-  if (res.error) throw new Error(res.error.message || String(res.error));
-  return res.result;
+function parseRefSelector(selector) {
+  if (typeof selector !== 'string') return { isRef: false, frameId: null, localSelector: selector };
+  const frameMatch = /^@ef(-?\d+)-(\d+)$/.exec(selector);
+  if (frameMatch) {
+    return { isRef: true, frameId: Number(frameMatch[1]), localSelector: `@e${frameMatch[2]}` };
+  }
+  if (selector.startsWith('@e')) {
+    return { isRef: true, frameId: 0, localSelector: selector };
+  }
+  return { isRef: false, frameId: null, localSelector: selector };
+}
+
+function rewriteRef(ref, frameId) {
+  if (!frameId || typeof ref !== 'string' || !ref.startsWith('@e')) return ref;
+  return `@ef${frameId}-${ref.slice(2)}`;
+}
+
+const TRANSIENT_EXEC_ERR_RE = /Execution context was destroyed|Cannot find context|frame was removed|Frame with ID .* was removed|No frame with id|Back-forward cache/i;
+
+async function runInPage(tabId, func, args = [], world = 'MAIN', { timeoutMs = 15000, frameId = 0 } = {}) {
+  const target = Number.isInteger(frameId) && frameId !== 0 ? { tabId, frameIds: [frameId] } : { tabId };
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const results = await withTimeout(
+        chrome.scripting.executeScript({
+          target,
+          world,
+          func,
+          args,
+        }),
+        timeoutMs,
+        `Script execution timed out after ${timeoutMs}ms`,
+      );
+      if (!results || !results.length) return null;
+      const res = results[0];
+      if (res.error) throw new Error(res.error.message || String(res.error));
+      return res.result;
+    } catch (err) {
+      const msg = err?.message || String(err);
+      if (attempt < maxAttempts && TRANSIENT_EXEC_ERR_RE.test(msg)) {
+        await ensureTabExists(tabId);
+        await new Promise((r) => setTimeout(r, 120));
+        continue;
+      }
+      if (Number.isInteger(frameId) && frameId !== 0 && /No frame with id|frame was removed/i.test(msg)) {
+        throw new Error(`Stale frame ref (frame ${frameId} navigated or closed); re-run snapshot`);
+      }
+      throw err;
+    }
+  }
+}
+
+async function runInFrames(tabId, func, args = [], world = 'ISOLATED', { timeoutMs = 15000, frameIds = null } = {}) {
+  const target = frameIds ? { tabId, frameIds } : { tabId, allFrames: true };
+  const maxAttempts = 3;
+  let results;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      results = await withTimeout(
+        chrome.scripting.executeScript({
+          target,
+          world,
+          func,
+          args,
+        }),
+        timeoutMs,
+        `Frame script execution timed out after ${timeoutMs}ms`,
+      );
+      break;
+    } catch (err) {
+      const msg = err?.message || String(err);
+      if (attempt < maxAttempts && TRANSIENT_EXEC_ERR_RE.test(msg)) {
+        await ensureTabExists(tabId);
+        await new Promise((r) => setTimeout(r, 120));
+        continue;
+      }
+      throw err;
+    }
+  }
+  if (!Array.isArray(results) || !results.length) return [];
+  const ok = [];
+  let firstError = null;
+  for (const item of results) {
+    if (item?.error) {
+      if (!firstError) firstError = item.error.message || String(item.error);
+    } else {
+      ok.push({
+        frameId: Number.isInteger(item?.frameId) ? item.frameId : 0,
+        result: item?.result,
+      });
+    }
+  }
+  if (!ok.length && firstError) throw new Error(firstError);
+  return ok;
 }
 
 function setBusyFavicon(favicon) {
@@ -374,7 +593,7 @@ function operationTabId(sessionName, args) {
 
 // --- Page-side helpers executed inside target tab ---
 
-function pageSnapshot(targetRef, ariaMode, scopeSelector) {
+function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
   if (!window.__tabbeamRefs) window.__tabbeamRefs = new Map();
   for (const [id, el] of window.__tabbeamRefs) {
     if (!el?.isConnected) window.__tabbeamRefs.delete(id);
@@ -385,9 +604,99 @@ function pageSnapshot(targetRef, ariaMode, scopeSelector) {
   }
   if (!window.__tabbeamRefSeq) window.__tabbeamRefSeq = 1;
 
+  const interactiveOnly = Boolean(options?.interactive);
+  const viewportOnly = Boolean(options?.viewportOnly);
+  const collapseRepeats = Boolean(options?.collapseRepeats);
+  const maxDepth = Number.isInteger(options?.depth) && options.depth >= 0 ? options.depth : null;
+
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+
+  const findInShadow = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findInShadow(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+
+  const collectMatching = (startRoot, sel) => {
+    const hostHasShadow = Boolean(getShadowRoot(startRoot));
+    const allEls = typeof startRoot.querySelectorAll === 'function' ? startRoot.querySelectorAll('*') : [];
+    let hasShadow = hostHasShadow;
+    if (!hasShadow) {
+      for (let i = 0; i < allEls.length; i++) {
+        if (getShadowRoot(allEls[i])) { hasShadow = true; break; }
+      }
+    }
+    if (!hasShadow && maxDepth === null) {
+      const children = startRoot.querySelectorAll(sel);
+      return scopeSelector && startRoot.matches?.(sel) ? [startRoot, ...children] : children;
+    }
+    const out = [];
+    const walk = (node, depth) => {
+      if (!node) return;
+      if (maxDepth !== null && depth > maxDepth) return;
+      if (node.nodeType === 1) {
+        if (node.matches?.(sel)) out.push(node);
+        const sr = getShadowRoot(node);
+        if (sr) walk(sr, depth + 1);
+      }
+      const kids = node.children;
+      if (kids) {
+        for (let i = 0; i < kids.length; i++) walk(kids[i], depth + 1);
+      }
+    };
+    walk(startRoot, 0);
+    return out;
+  };
+
   const isVisible = (el) => {
     if (!el || el.nodeType !== 1) return false;
     if (el.tagName !== 'BODY' && el.getClientRects().length === 0) return false;
+    if (el.closest?.('[data-tabbeam-ui]')) return false;
     const style = window.getComputedStyle(el);
     if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
     return true;
@@ -418,32 +727,61 @@ function pageSnapshot(targetRef, ariaMode, scopeSelector) {
 
   const getLabel = (el) => {
     const aria = el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder');
-    if (aria) return aria.trim().slice(0, 100);
+    if (aria) {
+      const base = aria.trim().slice(0, 100);
+      return el.id && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA')
+        ? `${base} (#${el.id})`.slice(0, 120)
+        : base;
+    }
+    if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') {
+      const lbl = el.labels?.[0]?.textContent?.replace(/\s+/g, ' ').trim();
+      const ident = el.id ? `#${el.id}` : (el.name ? `[name=${el.name}]` : '');
+      if (lbl && ident) return `${lbl} (${ident})`.slice(0, 120);
+      if (lbl) return lbl.slice(0, 120);
+      if (ident) return ident.slice(0, 120);
+    }
     const raw = (el.textContent || (el.type === 'password' ? '' : el.value) || '').replace(/\s+/g, ' ').trim();
     return raw.slice(0, 120);
   };
 
-  const root = scopeSelector ? document.querySelector(scopeSelector) : targetRef && window.__tabbeamRefs.get(targetRef) ? window.__tabbeamRefs.get(targetRef) : document.body;
+  const root = scopeSelector ? findInShadow(document, scopeSelector) : targetRef && window.__tabbeamRefs.get(targetRef) ? window.__tabbeamRefs.get(targetRef) : document.body;
   if (!root) return { url: location.href, title: document.title, tree: [], frames: [] };
 
-  const interactiveSelector =
-    'a[href],button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],[role="menuitem"],[role="option"],[role="tab"],[role="checkbox"],[role="radio"],[role="switch"],[role="combobox"],[role="listbox"],[contenteditable="true"],h1,h2,h3';
+  const interactiveSelector = interactiveOnly
+    ? 'a[href],button,input,textarea,select,[role="button"],[role="link"],[role="textbox"],[role="menuitem"],[role="option"],[role="tab"],[role="checkbox"],[role="radio"],[role="switch"],[role="combobox"],[role="listbox"],[contenteditable="true"]'
+    : 'a[href],button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],[role="menuitem"],[role="option"],[role="tab"],[role="checkbox"],[role="radio"],[role="switch"],[role="combobox"],[role="listbox"],[contenteditable="true"],h1,h2,h3';
 
   const NODE_LIMIT = 400;
   let nodesTruncated = false;
   const nodes = [];
   const seen = new Set();
-  const children = root.querySelectorAll(interactiveSelector);
-  const candidates = scopeSelector && root.matches(interactiveSelector) ? [root, ...children] : children;
+  const candidates = collectMatching(root, interactiveSelector);
   for (const el of candidates) {
     if (seen.has(el) || !isVisible(el)) continue;
+    if (viewportOnly && typeof el.getBoundingClientRect === 'function') {
+      const r = el.getBoundingClientRect();
+      const vw = window.innerWidth || document.documentElement?.clientWidth || 1280;
+      const vh = window.innerHeight || document.documentElement?.clientHeight || 800;
+      if (r.bottom < 0 || r.right < 0 || r.top > vh || r.left > vw) continue;
+    }
     seen.add(el);
+    const label = getLabel(el);
+    if (interactiveOnly && !label && el.tagName !== 'INPUT' && el.tagName !== 'SELECT' && el.tagName !== 'TEXTAREA' && !el.isContentEditable) {
+      continue;
+    }
     const ref = getRef(el);
     const role = getRole(el);
-    const label = getLabel(el);
     const item = { ref, role, label };
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
       if (el.type !== 'password') item.value = String(el.value || '').slice(0, 80);
+    }
+    if (el.tagName === 'SELECT' && el.options?.length) {
+      const opts = Array.from(el.options).slice(0, 12).map((o) => ({
+        value: String(o.value ?? ''),
+        label: String(o.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40),
+      }));
+      item.options = opts;
+      if (el.options.length > 12) item.optionsTruncated = true;
     }
     if (el.tagName === 'A' && el.getAttribute('href')) {
       item.href = el.getAttribute('href').slice(0, 160);
@@ -463,10 +801,33 @@ function pageSnapshot(targetRef, ariaMode, scopeSelector) {
   }));
 
   if (ariaMode) {
-    const lines = nodes.map((n) => {
-      const val = n.value ? ` value=${JSON.stringify(n.value)}` : '';
-      return `${n.ref} [${n.role}] ${n.label}${val}`.trim();
+    let lines = nodes.map((n) => {
+      const val = n.value !== undefined && n.value !== '' ? ` value=${JSON.stringify(n.value)}` : '';
+      const opts = Array.isArray(n.options) && n.options.length
+        ? ` options=[${n.options.map((o) => (o.value === o.label || !o.label ? JSON.stringify(o.value) : `${JSON.stringify(o.value)}:${JSON.stringify(o.label)}`)).join(',')}${n.optionsTruncated ? ',...' : ''}]`
+        : '';
+      return `${n.ref} [${n.role}] ${n.label}${val}${opts}`.trim();
     });
+    if (collapseRepeats && lines.length > 16) {
+      const patternOf = (line) => line.replace(/^@e\S+\s+/, '').replace(/\d+/g, '#');
+      const collapsed = [];
+      let i = 0;
+      while (i < lines.length) {
+        const pat = patternOf(lines[i]);
+        let j = i + 1;
+        while (j < lines.length && patternOf(lines[j]) === pat) j++;
+        const runLen = j - i;
+        if (runLen > 10) {
+          collapsed.push(lines[i], lines[i + 1], lines[i + 2]);
+          collapsed.push(`... (+${runLen - 5} similar items; use find or selector)`);
+          collapsed.push(lines[j - 2], lines[j - 1]);
+        } else {
+          for (let k = i; k < j; k++) collapsed.push(lines[k]);
+        }
+        i = j;
+      }
+      lines = collapsed;
+    }
     if (nodesTruncated) {
       lines.push(`[truncated] showing first ${NODE_LIMIT} visible nodes of up to ${candidates.length} candidates; narrow with ref or find`);
     }
@@ -475,6 +836,7 @@ function pageSnapshot(targetRef, ariaMode, scopeSelector) {
       title: document.title,
       tree_text: lines.join('\n'),
       frames,
+      candidates_total: candidates.length,
       ...truncInfo,
     };
   }
@@ -484,6 +846,7 @@ function pageSnapshot(targetRef, ariaMode, scopeSelector) {
     title: document.title,
     tree: nodes,
     frames,
+    candidates_total: candidates.length,
     ...truncInfo,
   };
 }
@@ -495,12 +858,51 @@ function pageFind(query) {
     for (const [id, el] of window.__tabbeamRefs) window.__tabbeamRefIds.set(el, id);
   }
   if (!window.__tabbeamRefSeq) window.__tabbeamRefSeq = 1;
+
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+
+  const sel = 'a,button,input,textarea,select,[role],[contenteditable="true"],h1,h2,h3,p,span,div';
+  const allEls = document.querySelectorAll('*');
+  let hasShadow = false;
+  for (let i = 0; i < allEls.length; i++) {
+    if (getShadowRoot(allEls[i])) { hasShadow = true; break; }
+  }
+  let els;
+  if (!hasShadow) {
+    els = document.querySelectorAll(sel);
+  } else {
+    els = [];
+    const walk = (node) => {
+      if (!node) return;
+      if (node.nodeType === 1) {
+        if (node.matches?.(sel)) els.push(node);
+        const sr = getShadowRoot(node);
+        if (sr) walk(sr);
+      }
+      const kids = node.children;
+      if (kids) {
+        for (let i = 0; i < kids.length; i++) walk(kids[i]);
+      }
+    };
+    walk(document.body || document.documentElement);
+  }
+
   const q = String(query || '').toLowerCase().trim();
   const matches = [];
-  const els = document.querySelectorAll('a,button,input,textarea,select,[role],[contenteditable="true"],h1,h2,h3,p,span,div');
   for (const el of els) {
+    if (el.closest?.('[data-tabbeam-ui]')) continue;
     const txt = (
       el.innerText ||
+      el.textContent ||
       el.getAttribute('aria-label') ||
       el.getAttribute('placeholder') ||
       (el.type === 'password' ? '' : el.value) ||
@@ -522,7 +924,7 @@ function pageFind(query) {
   return { matches, totalMatches: matches.length };
 }
 
-function pageRead(maxChars, start, frameSelector) {
+function pageRead(maxChars, start, frameSelector, mode = 'text') {
   let doc = document;
   let echoedFrame = null;
   if (frameSelector) {
@@ -539,7 +941,96 @@ function pageRead(maxChars, start, frameSelector) {
       echoedFrame = frameSelector;
     }
   }
-  const fullText = (doc.body?.innerText || '').replace(/\n{3,}/g, '\n\n').trim();
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const collectShadowText = (rootNode) => {
+    if (!rootNode) return '';
+    const chunks = [];
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      for (const ch of sr.children || []) {
+        if (ch.tagName === 'STYLE' || ch.tagName === 'SCRIPT') continue;
+        const t = (ch.innerText ?? ch.textContent ?? '').trim();
+        if (t) chunks.push(t);
+      }
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return chunks.join('\n');
+  };
+  if (mode === 'structured') {
+    const clean = (s, n = 120) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+    const notUi = (el) => !el?.closest?.('[data-tabbeam-ui]');
+    const headings = Array.from(doc.querySelectorAll('h1,h2,h3')).filter(notUi).slice(0, 15).map((h) => ({
+      tag: h.tagName.toLowerCase(),
+      text: clean(h.innerText || h.textContent, 120),
+    })).filter((h) => h.text);
+    const forms = Array.from(doc.querySelectorAll('form')).filter(notUi).slice(0, 8).map((f) => ({
+      id: f.id || null,
+      action: f.getAttribute('action') || null,
+      fields: Array.from(f.querySelectorAll('input,select,textarea,button')).filter(notUi).slice(0, 30).map((el) => ({
+        tag: el.tagName.toLowerCase(),
+        type: el.type || null,
+        id: el.id || null,
+        name: el.name || null,
+        label: clean(el.labels?.[0]?.textContent || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.textContent, 60),
+      })),
+    }));
+    const tables = Array.from(doc.querySelectorAll('table')).filter(notUi).slice(0, 5).map((t) => {
+      const rows = Array.from(t.querySelectorAll('tr')).slice(0, 8).map((tr) =>
+        Array.from(tr.querySelectorAll('th,td')).map((c) => clean(c.innerText || c.textContent, 60)),
+      );
+      return { rows, totalRows: t.querySelectorAll('tr').length };
+    });
+    const lists = Array.from(doc.querySelectorAll('ul,ol')).filter(notUi).slice(0, 5).map((l) => {
+      const items = Array.from(l.children).filter((c) => c.tagName === 'LI');
+      return {
+        tag: l.tagName.toLowerCase(),
+        totalItems: items.length,
+        samples: items.slice(0, 5).map((li) => clean(li.innerText || li.textContent, 80)),
+      };
+    });
+    const links = Array.from(doc.querySelectorAll('a[href]')).filter(notUi).slice(0, 20).map((a) => ({
+      text: clean(a.innerText || a.textContent, 60),
+      href: (a.getAttribute('href') || '').slice(0, 160),
+    }));
+    return {
+      url: location.href,
+      title: document.title,
+      mode: 'structured',
+      headings,
+      forms,
+      tables,
+      lists,
+      links,
+      ...(echoedFrame ? { frame: echoedFrame } : {}),
+    };
+  }
+  const lightText = (doc.body?.innerText || '').trim();
+  const shadowText = collectShadowText(doc.body);
+  const combined = shadowText ? (lightText ? `${lightText}\n${shadowText}` : shadowText) : lightText;
+  const fullText = combined.replace(/\n{3,}/g, '\n\n').trim();
   const offset = Math.max(0, Number(start) || 0);
   const limit = Math.min(60000, Math.max(200, Number(maxChars) || 20000));
   const slice = fullText.slice(offset, offset + limit);
@@ -556,13 +1047,217 @@ function pageRead(maxChars, start, frameSelector) {
   return out;
 }
 
-function pageResolveClick(selector) {
+function pageHasElement(selector) {
+  if (!selector) return false;
+  if (selector.startsWith('@e')) return Boolean(window.__tabbeamRefs?.get(selector)?.isConnected);
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  return Boolean(findDeep(document, selector));
+}
+
+function pageResolveIframeHint(selector) {
+  const str = String(selector || '').trim();
+  if (str.includes('>>>')) {
+    const parts = str.split('>>>').map((s) => s.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+      return { src: '', resolvedSrc: '', innerSelector: parts[parts.length - 1] };
+    }
+  }
+  const m = /^(\S+)\s+(.+)$/.exec(str);
+  if (!m) return null;
+  const fr = document.querySelector(m[1]);
+  if (!fr || fr.tagName !== 'IFRAME') return null;
+  const rest = m[2].trim();
+  const tokens = rest.split(/\s+/);
+  return {
+    src: fr.getAttribute('src') || '',
+    resolvedSrc: fr.src || '',
+    innerSelector: rest,
+    leafSelector: tokens.length > 1 ? tokens[tokens.length - 1] : null,
+  };
+}
+
+function pageResolveClick(selector, options = {}) {
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  const describeEl = (node) => {
+    if (!node || node.nodeType !== 1) return 'overlay';
+    const tag = node.tagName.toLowerCase();
+    const id = node.id ? `#${node.id}` : '';
+    const cls = typeof node.className === 'string'
+      ? node.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((c) => `.${c}`).join('')
+      : '';
+    return `${tag}${id}${cls}`;
+  };
+
   const el = selector.startsWith('@e')
     ? window.__tabbeamRefs?.get(selector)
-    : document.querySelector(selector);
-  if (!el) return { success: false, error: `Element not found: ${selector}` };
+    : findDeep(document, selector);
+  if (!el) return { success: false, notFound: true, error: `Element not found: ${selector}` };
   if (!el.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
-  el.scrollIntoView({ block: 'center', inline: 'center' });
+
+  const force = Boolean(options?.force);
+  const win = el.ownerDocument?.defaultView || window;
+  if (!force) {
+    if (el.disabled === true || el.getAttribute?.('aria-disabled') === 'true') {
+      return { success: false, blocked: 'disabled', error: `Element is disabled: ${selector}` };
+    }
+    if (typeof win.getComputedStyle === 'function') {
+      const cs = win.getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) {
+        return { success: false, blocked: 'hidden', error: `Element is not visible: ${selector}` };
+      }
+    }
+    if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) {
+      return { success: false, blocked: 'hidden', error: `Element is not visible: ${selector}` };
+    }
+  }
+
+  const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+  if (!rect || rect.top < 0 || rect.bottom > (win.innerHeight || 0) || rect.left < 0 || rect.right > (win.innerWidth || 0)) {
+    el.scrollIntoView?.({ block: 'center', inline: 'center' });
+  }
+
+  if (!force && typeof el.getBoundingClientRect === 'function') {
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) {
+      return { success: false, blocked: 'hidden', error: `Element has zero size: ${selector}` };
+    }
+    const doc = el.ownerDocument || document;
+    if (typeof doc.elementFromPoint === 'function') {
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      let hit = doc.elementFromPoint(cx, cy);
+      let guard = 0;
+      while (hit && guard++ < 12) {
+        if (hit.closest?.('[data-tabbeam-ui]')) {
+          hit = null;
+          break;
+        }
+        if (hit === el || el.contains?.(hit) || (hit.tagName === 'LABEL' && hit.control === el)) {
+          hit = null;
+          break;
+        }
+        const sr = getShadowRoot(hit);
+        if (sr && typeof sr.elementFromPoint === 'function') {
+          const inner = sr.elementFromPoint(cx, cy);
+          if (inner && inner !== hit) {
+            hit = inner;
+            continue;
+          }
+        }
+        break;
+      }
+      if (hit) {
+        const coveredBy = describeEl(hit);
+        return {
+          success: false,
+          blocked: 'occluded',
+          coveredBy,
+          error: `Element ${selector} is covered by ${coveredBy}; dismiss the overlay or pass force: true`,
+        };
+      }
+    }
+  }
+
   el.click();
   return {
     success: true,
@@ -572,38 +1267,375 @@ function pageResolveClick(selector) {
 }
 
 function pageResolveFill(selector, value) {
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+
   const el = selector.startsWith('@e')
     ? window.__tabbeamRefs?.get(selector)
-    : document.querySelector(selector);
-  if (!el) return { success: false, error: `Element not found: ${selector}` };
+    : findDeep(document, selector);
+  if (!el) return { success: false, notFound: true, error: `Element not found: ${selector}` };
   if (!el.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
   el.focus();
+  const win = el.ownerDocument?.defaultView || window;
   if (el.isContentEditable) {
     el.innerText = value;
-    el.dispatchEvent(new InputEvent('input', { bubbles: true, data: value, inputType: 'insertText' }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: value, inputType: 'insertText' }));
+    el.dispatchEvent(new win.Event('change', { bubbles: true }));
     return { success: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable' };
   }
-  const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  if (el.tagName === 'SELECT') {
+    const options = Array.from(el.options || []);
+    const lower = value.toLowerCase();
+    const matched =
+      options.find((opt) => opt.value === value) ||
+      options.find((opt) => (opt.textContent || '').trim() === value || opt.label === value) ||
+      options.find((opt) => opt.value.toLowerCase() === lower || (opt.textContent || '').trim().toLowerCase() === lower);
+    if (!matched) {
+      return { success: false, error: `No matching option "${value}" for select ${selector}` };
+    }
+    const setter = Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, 'value')?.set;
+    if (setter) setter.call(el, matched.value);
+    else el.value = matched.value;
+    matched.selected = true;
+    el.dispatchEvent(new win.Event('input', { bubbles: true }));
+    el.dispatchEvent(new win.Event('change', { bubbles: true }));
+    return { success: true, tag: 'select', mode: 'select', value: matched.value };
+  }
+  const proto = el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
   const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
   if (setter) setter.call(el, value);
   else el.value = value;
-  el.dispatchEvent(new Event('input', { bubbles: true }));
-  el.dispatchEvent(new Event('change', { bubbles: true }));
+  el.dispatchEvent(new win.Event('input', { bubbles: true }));
+  el.dispatchEvent(new win.Event('change', { bubbles: true }));
   return { success: true, tag: el.tagName.toLowerCase(), mode: 'value' };
 }
 
-function pageLocateRect(selector) {
+function pagePrepareTypeFocus(selector, clearFirst = true) {
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
   const el = selector.startsWith('@e')
     ? window.__tabbeamRefs?.get(selector)
-    : document.querySelector(selector);
+    : findDeep(document, selector);
+  if (!el) return { success: false, notFound: true, error: `Element not found: ${selector}` };
+  if (!el.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
+  const win = el.ownerDocument?.defaultView || window;
+  const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+  if (!rect || rect.top < 0 || rect.bottom > (win.innerHeight || 0) || rect.left < 0 || rect.right > (win.innerWidth || 0)) {
+    el.scrollIntoView?.({ block: 'center', inline: 'center' });
+  }
+  el.focus();
+  if (clearFirst) {
+    if (el.isContentEditable) {
+      el.innerText = '';
+      el.dispatchEvent(new win.Event('input', { bubbles: true }));
+    } else if (el.tagName === 'SELECT') {
+      // Selects are value controls. They cannot receive text input events, and
+      // invoking the HTMLInputElement setter on one throws an illegal receiver.
+      return { success: true, tag: 'select', mode: 'select' };
+    } else if ('value' in el) {
+      const proto = el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+      if (setter) setter.call(el, '');
+      else el.value = '';
+      el.dispatchEvent(new win.Event('input', { bubbles: true }));
+    }
+  }
+  const supported = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
+  if (!supported) return { success: false, error: `Unsupported fill target <${String(el.tagName || 'unknown').toLowerCase()}>` };
+  return { success: true, tag: el.tagName.toLowerCase(), mode: el.tagName === 'SELECT' ? 'select' : undefined };
+}
+
+function pageFillFormLocal(fields, stopOnError = true) {
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+
+  const results = [];
+  for (let i = 0; i < fields.length; i++) {
+    const f = fields[i];
+    const sel = String(f.selector || '');
+    const val = String(f.value ?? '');
+    const el = sel.startsWith('@e') ? window.__tabbeamRefs?.get(sel) : findDeep(document, sel);
+    if (!el) {
+      const err = { index: i, selector: sel, ok: false, notFound: true, error: `Element not found: ${sel}` };
+      results.push(err);
+      if (stopOnError) return { ok: false, results, failed: err };
+      continue;
+    }
+    if (!el.isConnected) {
+      const err = { index: i, selector: sel, ok: false, error: `Stale ref (element detached from DOM): ${sel}` };
+      results.push(err);
+      if (stopOnError) return { ok: false, results, failed: err };
+      continue;
+    }
+    const win = el.ownerDocument?.defaultView || window;
+    el.focus();
+    if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
+      const wantChecked = val === 'true' || val === '1' || val === 'on' || val === el.value;
+      if (el.type === 'radio' || el.checked !== wantChecked) el.click();
+      results.push({ index: i, selector: sel, ok: true, tag: 'input', mode: el.type });
+      continue;
+    }
+    if (el.isContentEditable) {
+      el.innerText = val;
+      el.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: val, inputType: 'insertText' }));
+      el.dispatchEvent(new win.Event('change', { bubbles: true }));
+      results.push({ index: i, selector: sel, ok: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable' });
+      continue;
+    }
+    if (el.tagName === 'SELECT') {
+      const options = Array.from(el.options || []);
+      const lower = val.toLowerCase();
+      const matched =
+        options.find((opt) => opt.value === val) ||
+        options.find((opt) => (opt.textContent || '').trim() === val || opt.label === val) ||
+        options.find((opt) => opt.value.toLowerCase() === lower || (opt.textContent || '').trim().toLowerCase() === lower);
+      if (!matched) {
+        const err = { index: i, selector: sel, ok: false, error: `No matching option "${val}" for select ${sel}` };
+        results.push(err);
+        if (stopOnError) return { ok: false, results, failed: err };
+        continue;
+      }
+      const setter = Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, 'value')?.set;
+      if (setter) setter.call(el, matched.value);
+      else el.value = matched.value;
+      matched.selected = true;
+      el.dispatchEvent(new win.Event('input', { bubbles: true }));
+      el.dispatchEvent(new win.Event('change', { bubbles: true }));
+      results.push({ index: i, selector: sel, ok: true, tag: 'select', mode: 'select', value: matched.value });
+      continue;
+    }
+    if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') {
+      const err = { index: i, selector: sel, ok: false, error: `Unsupported fill target <${String(el.tagName || 'unknown').toLowerCase()}>` };
+      results.push(err);
+      if (stopOnError) return { ok: false, results, failed: err };
+      continue;
+    }
+    const proto = el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    if (setter) setter.call(el, val);
+    else el.value = val;
+    el.dispatchEvent(new win.Event('input', { bubbles: true }));
+    el.dispatchEvent(new win.Event('change', { bubbles: true }));
+    results.push({ index: i, selector: sel, ok: true, tag: el.tagName.toLowerCase(), mode: 'value' });
+  }
+  const failed = results.find((r) => !r.ok) || null;
+  return { ok: !failed, results, ...(failed ? { failed } : {}) };
+}
+
+function pageLocateRect(selector) {
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  const el = selector.startsWith('@e')
+    ? window.__tabbeamRefs?.get(selector)
+    : findDeep(document, selector);
   if (!el || !el.isConnected) return { found: false };
-  el.scrollIntoView({ block: 'center', inline: 'center' });
+  const preRect = el.getBoundingClientRect();
+  if (preRect.top < 0 || preRect.bottom > (window.innerHeight || 0) || preRect.left < 0 || preRect.right > (window.innerWidth || 0)) {
+    el.scrollIntoView({ block: 'center', inline: 'center' });
+  }
   const r = el.getBoundingClientRect();
+  let offsetX = 0;
+  let offsetY = 0;
+  try {
+    let win = el.ownerDocument?.defaultView || window;
+    while (win && win !== window.top && win.frameElement) {
+      const fr = win.frameElement.getBoundingClientRect();
+      offsetX += fr.left;
+      offsetY += fr.top;
+      win = win.parent;
+    }
+  } catch {}
   return {
     found: true,
-    x: r.left + r.width / 2,
-    y: r.top + r.height / 2,
+    x: offsetX + r.left + r.width / 2,
+    y: offsetY + r.top + r.height / 2,
     width: r.width,
     height: r.height,
     tag: el.tagName.toLowerCase(),
@@ -611,17 +1643,482 @@ function pageLocateRect(selector) {
   };
 }
 
+function resolveCursorConfig(args, sessionName) {
+  const c = args?.cursor;
+  if (c === false) return null;
+  if (c === true || (c && typeof c === 'object')) {
+    const id = String((typeof c === 'object' && c.id) || sessionName || 'default');
+    const label = (typeof c === 'object' && c.label !== undefined) ? String(c.label) : id;
+    const color = (typeof c === 'object' && c.color) ? String(c.color) : null;
+    const sound = (typeof c === 'object' && c.sound !== undefined) ? Boolean(c.sound) : aiCursorSoundEnabled;
+    return { id, label, color, sound };
+  }
+  if (!aiCursorEnabled) return null;
+  const id = String(sessionName || 'default');
+  return { id, label: id, color: null, sound: aiCursorSoundEnabled };
+}
+
+function pageRenderAiCursor(opts) {
+  if (typeof document === 'undefined' || document.hidden) return { skipped: 'hidden' };
+  const key = String(opts?.id || 'default');
+  const palette = ['#0D99FF', '#F24E1E', '#A259FF', '#0ACF83', '#E8467C', '#FF8A00', '#00B5CE', '#14AE5C'];
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0;
+  const color = opts?.color || palette[(hash >>> 0) % palette.length];
+
+  let tx = Number(opts?.x);
+  let ty = Number(opts?.y);
+  let targetBox = null;
+  if ((!Number.isFinite(tx) || !Number.isFinite(ty)) && opts?.selector) {
+    const sel = String(opts.selector);
+    const getShadowRoot = (el) => {
+      if (!el || el.nodeType !== 1) return null;
+      if (el.shadowRoot) return el.shadowRoot;
+      try {
+        if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+          return chrome.dom.openOrClosedShadowRoot(el) || null;
+        }
+      } catch {}
+      return null;
+    };
+    const findDeep = (rootNode, s) => {
+      if (!rootNode || !s) return null;
+      if (typeof rootNode.querySelector === 'function') {
+        try {
+          const direct = rootNode.querySelector(s);
+          if (direct) return direct;
+        } catch {}
+      }
+      const queue = [];
+      const all = typeof rootNode.querySelectorAll === 'function' ? rootNode.querySelectorAll('*') : [];
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+      for (let i = 0; i < queue.length; i++) {
+        const sr = queue[i];
+        try {
+          const hit = sr.querySelector(s);
+          if (hit) return hit;
+        } catch {}
+        const nested = sr.querySelectorAll('*');
+        for (let j = 0; j < nested.length; j++) {
+          const sr2 = getShadowRoot(nested[j]);
+          if (sr2) queue.push(sr2);
+        }
+      }
+      return null;
+    };
+    const targetEl = sel.startsWith('@e') ? window.__tabbeamRefs?.get(sel) : findDeep(document, sel);
+    if (targetEl && typeof targetEl.getBoundingClientRect === 'function') {
+      const r = targetEl.getBoundingClientRect();
+      if (r.width > 0 || r.height > 0) {
+        tx = r.left + r.width / 2;
+        ty = r.top + r.height / 2;
+        targetBox = { left: r.left, top: r.top, width: r.width, height: r.height };
+      }
+    }
+  }
+  if (!Number.isFinite(tx) || !Number.isFinite(ty)) return { skipped: 'no_coords' };
+  const vw = window.innerWidth || 1280;
+  const vh = window.innerHeight || 800;
+  tx = Math.max(4, Math.min(vw - 4, Math.round(tx)));
+  ty = Math.max(4, Math.min(vh - 4, Math.round(ty)));
+
+  if (!window.__tabbeamCursors) window.__tabbeamCursors = new Map();
+  const mount = document.documentElement || document.body;
+  if (!mount) return { skipped: 'no_mount' };
+
+  let entry = window.__tabbeamCursors.get(key);
+  if (!entry || !entry.root?.isConnected) {
+    const root = document.createElement('div');
+    root.setAttribute('data-tabbeam-ui', '1');
+    root.setAttribute('data-tabbeam-cursor-id', key);
+    root.style.position = 'fixed';
+    root.style.left = '-5px';
+    root.style.top = '-4px';
+    root.style.zIndex = '2147483647';
+    root.style.pointerEvents = 'none';
+    root.style.userSelect = 'none';
+    root.style.willChange = 'transform, opacity';
+    root.style.display = 'flex';
+    root.style.alignItems = 'flex-start';
+    root.style.gap = '2px';
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('width', '22');
+    svg.setAttribute('height', '22');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.style.display = 'block';
+    svg.style.filter = 'drop-shadow(0 1.5px 3px rgba(0,0,0,0.28))';
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('d', 'M4.6 3.9 C4.2 3.1 4.9 2.4 5.7 2.8 L20.6 9.4 C21.5 9.8 21.4 11.1 20.4 11.3 L13.9 12.9 C13.4 13 13 13.4 12.9 13.9 L11.3 20.4 C11.1 21.4 9.8 21.5 9.4 20.6 Z');
+    path.setAttribute('fill', color);
+    path.setAttribute('stroke', '#ffffff');
+    path.setAttribute('stroke-width', '1.6');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+
+    const pill = document.createElement('span');
+    pill.style.marginTop = '14px';
+    pill.style.padding = '2px 8px';
+    pill.style.borderRadius = '999px';
+    pill.style.background = color;
+    pill.style.color = '#ffffff';
+    pill.style.fontFamily = '-apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+    pill.style.fontSize = '11px';
+    pill.style.fontWeight = '600';
+    pill.style.lineHeight = '1.25';
+    pill.style.letterSpacing = '0.01em';
+    pill.style.whiteSpace = 'nowrap';
+    pill.style.boxShadow = '0 2px 8px rgba(0,0,0,0.22)';
+
+    root.appendChild(svg);
+    root.appendChild(pill);
+    mount.appendChild(root);
+    entry = { root, pill, lastX: tx, lastY: ty, timer: null, fadeAnim: null, color };
+    window.__tabbeamCursors.set(key, entry);
+    root.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+  }
+
+  const labelText = [opts?.label || key, opts?.actionLabel].filter(Boolean).join(' · ').slice(0, 32);
+  entry.pill.textContent = labelText || key;
+  entry.root.style.opacity = '1';
+  if (entry.fadeAnim) {
+    try { entry.fadeAnim.cancel(); } catch {}
+    entry.fadeAnim = null;
+  }
+
+  const prevX = entry.lastX;
+  const prevY = entry.lastY;
+  entry.lastX = tx;
+  entry.lastY = ty;
+  if (typeof entry.root.animate === 'function' && (prevX !== tx || prevY !== ty)) {
+    const midX = Math.round((prevX + tx) / 2 + (ty - prevY) * 0.06);
+    const midY = Math.round((prevY + ty) / 2 - (tx - prevX) * 0.04);
+    entry.root.animate(
+      [
+        { transform: `translate3d(${prevX}px, ${prevY}px, 0)` },
+        { transform: `translate3d(${midX}px, ${midY}px, 0)`, offset: 0.55 },
+        { transform: `translate3d(${tx}px, ${ty}px, 0)` },
+      ],
+      { duration: 210, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
+    );
+  }
+  entry.root.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+
+  if (targetBox && targetBox.width > 0 && targetBox.height > 0) {
+    const box = document.createElement('div');
+    box.setAttribute('data-tabbeam-ui', '1');
+    box.style.position = 'fixed';
+    box.style.left = `${Math.max(0, Math.round(targetBox.left) - 2)}px`;
+    box.style.top = `${Math.max(0, Math.round(targetBox.top) - 2)}px`;
+    box.style.width = `${Math.round(targetBox.width) + 4}px`;
+    box.style.height = `${Math.round(targetBox.height) + 4}px`;
+    box.style.borderRadius = '5px';
+    box.style.border = `1.5px solid ${entry.color}`;
+    box.style.background = `${entry.color}14`;
+    box.style.pointerEvents = 'none';
+    box.style.userSelect = 'none';
+    box.style.zIndex = '2147483645';
+    mount.appendChild(box);
+    if (typeof box.animate === 'function') {
+      const bAnim = box.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 420, easing: 'ease-out', fill: 'forwards' });
+      const cleanup = () => box.remove();
+      bAnim.onfinish = cleanup;
+      bAnim.oncancel = cleanup;
+      setTimeout(cleanup, 600);
+    } else {
+      setTimeout(() => box.remove(), 420);
+    }
+  }
+
+  if (opts?.ripple) {
+    const ripple = document.createElement('div');
+    ripple.setAttribute('data-tabbeam-ui', '1');
+    ripple.style.position = 'fixed';
+    ripple.style.left = `${tx - 12}px`;
+    ripple.style.top = `${ty - 12}px`;
+    ripple.style.width = '24px';
+    ripple.style.height = '24px';
+    ripple.style.borderRadius = '999px';
+    ripple.style.border = `2px solid ${entry.color}`;
+    ripple.style.pointerEvents = 'none';
+    ripple.style.userSelect = 'none';
+    ripple.style.zIndex = '2147483646';
+    mount.appendChild(ripple);
+    if (typeof ripple.animate === 'function') {
+      const anim = ripple.animate(
+        [
+          { transform: 'scale(0.3)', opacity: 0.85 },
+          { transform: 'scale(1.8)', opacity: 0 },
+        ],
+        { duration: 360, easing: 'ease-out', fill: 'forwards' },
+      );
+      const cleanup = () => ripple.remove();
+      anim.onfinish = cleanup;
+      anim.oncancel = cleanup;
+      setTimeout(cleanup, 520);
+    } else {
+      setTimeout(() => ripple.remove(), 360);
+    }
+  }
+
+  if (opts?.sound) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        if (!window.__tabbeamAudioCtx) window.__tabbeamAudioCtx = new AC();
+        const ctx = window.__tabbeamAudioCtx;
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        if (ctx.state === 'running') {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const now = ctx.currentTime;
+          const isClick = Boolean(opts?.ripple);
+          osc.type = isClick ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(isClick ? 720 : 940, now);
+          osc.frequency.exponentialRampToValueAtTime(isClick ? 420 : 680, now + 0.038);
+          gain.gain.setValueAtTime(0.032, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+          if (typeof ctx.createStereoPanner === 'function') {
+            const pan = ctx.createStereoPanner();
+            pan.pan.value = Math.max(-0.85, Math.min(0.85, (tx / Math.max(1, vw)) * 2 - 1));
+            osc.connect(gain);
+            gain.connect(pan);
+            pan.connect(ctx.destination);
+          } else {
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+          }
+          osc.start(now);
+          osc.stop(now + 0.045);
+        }
+      }
+    } catch {}
+  }
+
+  if (entry.timer) clearTimeout(entry.timer);
+  entry.timer = setTimeout(() => {
+    const removeSelf = () => {
+      entry.root.remove();
+      if (window.__tabbeamCursors?.get(key) === entry) {
+        window.__tabbeamCursors.delete(key);
+      }
+    };
+    if (typeof entry.root.animate === 'function') {
+      const fade = entry.root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' });
+      entry.fadeAnim = fade;
+      fade.onfinish = () => {
+        if (entry.fadeAnim === fade) {
+          entry.fadeAnim = null;
+          removeSelf();
+        }
+      };
+      fade.oncancel = () => {
+        if (entry.fadeAnim === fade) entry.fadeAnim = null;
+      };
+    } else {
+      removeSelf();
+    }
+  }, 1800);
+
+  return { rendered: true, id: key, color: entry.color, x: tx, y: ty, count: window.__tabbeamCursors.size };
+}
+
+function pageCheckWaitOnce(args) {
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  const collectShadowText = (rootNode) => {
+    if (!rootNode) return '';
+    const chunks = [];
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      for (const ch of sr.children || []) {
+        if (ch.tagName === 'STYLE' || ch.tagName === 'SCRIPT') continue;
+        const t = (ch.innerText ?? ch.textContent ?? '').trim();
+        if (t) chunks.push(t);
+      }
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return chunks.join('\n');
+  };
+
+  const element = args.selector
+    ? (args.selector.startsWith('@e') ? window.__tabbeamRefs?.get(args.selector) : findDeep(document, args.selector))
+    : null;
+  if (element && (!args.visible || (element.getClientRects().length && getComputedStyle(element).visibility === 'visible'))) {
+    return { matched: 'selector' };
+  }
+  const needText = Boolean(args.text || args.text_gone);
+  const bodyText = needText ? norm(`${document.body?.innerText || ''}\n${collectShadowText(document.body)}`) : '';
+  if (args.text && bodyText.includes(norm(args.text))) return { matched: 'text' };
+  if (args.text_gone && !bodyText.includes(norm(args.text_gone))) return { matched: 'text_gone' };
+  if (args.frame === 'any') {
+    if (window !== window.top && (document.body?.innerText || '').trim()) return { matched: 'frame' };
+    const ifr = Array.from(document.querySelectorAll('iframe')).find((f) => f.contentDocument?.body?.innerText?.trim());
+    if (ifr) return { matched: 'frame' };
+  }
+  return null;
+}
+
 async function pageWaitCondition(args) {
-  const timeout = Math.min(60000, Math.max(500, Number(args.timeout_ms) || 10000));
+  const timeout = Math.min(60000, Math.max(200, Number(args.timeout_ms) || 10000));
   const deadline = Date.now() + timeout;
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  const collectShadowText = (rootNode) => {
+    if (!rootNode) return '';
+    const chunks = [];
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      for (const ch of sr.children || []) {
+        if (ch.tagName === 'STYLE' || ch.tagName === 'SCRIPT') continue;
+        const t = (ch.innerText ?? ch.textContent ?? '').trim();
+        if (t) chunks.push(t);
+      }
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return chunks.join('\n');
+  };
 
   const check = () => {
-    const element = args.selector && document.querySelector(args.selector);
+    const element = args.selector
+      ? (args.selector.startsWith('@e') ? window.__tabbeamRefs?.get(args.selector) : findDeep(document, args.selector))
+      : null;
     if (element && (!args.visible || (element.getClientRects().length && getComputedStyle(element).visibility === 'visible'))) {
       return { matched: 'selector' };
     }
-    const bodyText = args.text || args.text_gone ? norm(document.body?.innerText || '') : '';
+    const bodyText = args.text || args.text_gone ? norm(`${document.body?.innerText || ''}\n${collectShadowText(document.body)}`) : '';
     if (args.text && bodyText.includes(norm(args.text))) return { matched: 'text' };
     if (args.text_gone && !bodyText.includes(norm(args.text_gone))) return { matched: 'text_gone' };
     if (args.frame === 'any') {
@@ -632,7 +2129,7 @@ async function pageWaitCondition(args) {
   };
 
   // Observe selector changes immediately. Poll as well for CSS state changes
-  // (e.g. :focus) that do not produce DOM mutations.
+  // (e.g. :focus) or shadow-root mutations that do not bubble to document.
   if (args.selector && !args.text && !args.text_gone && args.frame !== 'any') {
     const initial = check();
     if (initial) return { timedOut: false, ...initial };
@@ -649,23 +2146,52 @@ async function pageWaitCondition(args) {
       };
       const observer = new MutationObserver(inspect);
       observer.observe(document, { subtree: true, childList: true, attributes: true });
-      const poll = setInterval(inspect, 200);
+      const all = document.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) {
+          observer.observe(sr, { subtree: true, childList: true, attributes: true });
+        }
+      }
+      const poll = setInterval(inspect, 60);
       const timer = setTimeout(() => finish({ timedOut: true }), timeout);
     });
   }
   while (Date.now() < deadline) {
     const hit = check();
     if (hit) return { timedOut: false, ...hit };
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 75));
   }
   return { timedOut: true };
 }
 
 function pageScrollMetrics() {
+  const findScrollable = () => {
+    const docEl = document.scrollingElement || document.documentElement;
+    if (docEl && docEl.scrollHeight > window.innerHeight + 1) return null;
+    let best = null;
+    let bestSpan = 0;
+    for (const el of document.querySelectorAll('*')) {
+      if (el.scrollHeight <= el.clientHeight + 1 || el.clientHeight < 60) continue;
+      const st = getComputedStyle(el);
+      if (!/(auto|scroll|overlay)/.test(st.overflowY)) continue;
+      const span = el.scrollHeight - el.clientHeight;
+      if (span > bestSpan) {
+        bestSpan = span;
+        best = el;
+      }
+    }
+    return best;
+  };
   return new Promise((resolve) => {
     const read = () => {
-      const scrollY = Math.round(window.scrollY || document.documentElement.scrollTop || 0);
-      const maxScrollY = Math.max(0, Math.round((document.documentElement.scrollHeight || 0) - window.innerHeight));
+      const container = findScrollable();
+      const scrollY = container
+        ? Math.round(container.scrollTop)
+        : Math.round(window.scrollY || document.documentElement.scrollTop || 0);
+      const maxScrollY = container
+        ? Math.max(0, Math.round(container.scrollHeight - container.clientHeight))
+        : Math.max(0, Math.round((document.documentElement.scrollHeight || 0) - window.innerHeight));
       const scrollPercent = maxScrollY > 0 ? Number(((scrollY / maxScrollY) * 100).toFixed(2)) : 0;
       resolve({ scrollY, maxScrollY, scrollPercent });
     };
@@ -674,36 +2200,203 @@ function pageScrollMetrics() {
   });
 }
 
+function pageScrollByDelta(deltaY, steps = 1, intervalMs = 35) {
+  const docEl = document.scrollingElement || document.documentElement;
+  let container = null;
+  if (!docEl || docEl.scrollHeight <= window.innerHeight + 1) {
+    let bestSpan = 0;
+    for (const el of document.querySelectorAll('*')) {
+      if (el.scrollHeight <= el.clientHeight + 1 || el.clientHeight < 60) continue;
+      const st = getComputedStyle(el);
+      if (!/(auto|scroll|overlay)/.test(st.overflowY)) continue;
+      const span = el.scrollHeight - el.clientHeight;
+      if (span > bestSpan) {
+        bestSpan = span;
+        container = el;
+      }
+    }
+  }
+  const applyStep = (stepDelta) => {
+    if (container) {
+      container.scrollTop += stepDelta;
+      container.dispatchEvent(new Event('scroll'));
+    } else {
+      window.scrollBy({ top: stepDelta, behavior: 'instant' });
+      window.dispatchEvent(new Event('scroll'));
+    }
+  };
+  return (async () => {
+    let dispatched = 0;
+    for (let i = 0; i < steps; i += 1) {
+      const stepDelta = i === steps - 1 ? deltaY - dispatched : deltaY / steps;
+      dispatched += stepDelta;
+      applyStep(stepDelta);
+      if (i < steps - 1 && intervalMs > 0) {
+        await new Promise((r) => setTimeout(r, intervalMs));
+      }
+    }
+    await new Promise((r) => setTimeout(r, 60));
+    const scrollY = container
+      ? Math.round(container.scrollTop)
+      : Math.round(window.scrollY || document.documentElement.scrollTop || 0);
+    const maxScrollY = container
+      ? Math.max(0, Math.round(container.scrollHeight - container.clientHeight))
+      : Math.max(0, Math.round((document.documentElement.scrollHeight || 0) - window.innerHeight));
+    const scrollPercent = maxScrollY > 0 ? Number(((scrollY / maxScrollY) * 100).toFixed(2)) : 0;
+    return { scrollY, maxScrollY, scrollPercent };
+  })();
+}
+
 function pageScrollToTarget(to) {
-  const maxScrollY = Math.max(0, Math.round((document.documentElement.scrollHeight || 0) - window.innerHeight));
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  const findScrollableContainer = (el) => {
+    let cur = el?.parentElement;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (cur.scrollHeight > cur.clientHeight + 1 && /(auto|scroll|overlay)/.test(getComputedStyle(cur).overflowY)) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    const docEl = document.scrollingElement || document.documentElement;
+    if (docEl && docEl.scrollHeight > window.innerHeight + 1) return null;
+    let best = null;
+    let bestSpan = 0;
+    for (const node of document.querySelectorAll('*')) {
+      if (node.scrollHeight <= node.clientHeight + 1 || node.clientHeight < 60) continue;
+      if (!/(auto|scroll|overlay)/.test(getComputedStyle(node).overflowY)) continue;
+      const span = node.scrollHeight - node.clientHeight;
+      if (span > bestSpan) {
+        bestSpan = span;
+        best = node;
+      }
+    }
+    return best;
+  };
+
+  let targetEl = null;
+  if (to !== 'top' && to !== 'bottom') {
+    targetEl = to.startsWith('@e') ? window.__tabbeamRefs?.get(to) : findDeep(document, to);
+    if (!targetEl) return { found: false };
+    if (!targetEl.isConnected) return { found: false, stale: true, error: `Stale ref (element detached from DOM): ${to}` };
+  }
+
+  const container = findScrollableContainer(targetEl);
+  const docEl = document.scrollingElement || document.documentElement;
+  const initialScrollY = Math.round(container ? container.scrollTop : (window.scrollY || docEl.scrollTop || 0));
+  const initialContentHeight = Math.round(container ? container.scrollHeight : (docEl.scrollHeight || 0));
+  const maxScrollY = container
+    ? Math.max(0, Math.round(container.scrollHeight - container.clientHeight))
+    : Math.max(0, Math.round((docEl.scrollHeight || 0) - window.innerHeight));
+
   let targetY;
   if (to === 'top') {
     targetY = 0;
   } else if (to === 'bottom') {
     targetY = maxScrollY;
+  } else if (container) {
+    const cr = container.getBoundingClientRect();
+    const er = targetEl.getBoundingClientRect();
+    targetY = Math.max(0, Math.min(maxScrollY, Math.round(container.scrollTop + (er.top - cr.top) - Math.max(0, (container.clientHeight - er.height) / 2))));
   } else {
-    const el = to.startsWith('@e') ? window.__tabbeamRefs?.get(to) : document.querySelector(to);
-    if (!el) return { found: false };
-    const r = el.getBoundingClientRect();
+    const r = targetEl.getBoundingClientRect();
     targetY = Math.max(0, Math.min(maxScrollY, Math.round(r.top + (window.scrollY || 0) - Math.max(0, (window.innerHeight - r.height) / 2))));
   }
-  window.scrollTo({ top: targetY, behavior: 'smooth' });
+
+  const readY = () => (container ? container.scrollTop : (window.scrollY || docEl.scrollTop || 0));
+  const jumpInstant = () => {
+    if (container) {
+      container.scrollTo({ top: targetY, behavior: 'instant' });
+      if (Math.abs(container.scrollTop - targetY) > 2) container.scrollTop = targetY;
+      void container.offsetHeight;
+      container.dispatchEvent(new Event('scroll'));
+    } else {
+      window.scrollTo({ top: targetY, behavior: 'instant' });
+      if (Math.abs(readY() - targetY) > 2) docEl.scrollTop = targetY;
+      void docEl.offsetHeight;
+      window.dispatchEvent(new Event('scroll'));
+    }
+  };
+  const readResult = () => {
+    const scrollY = Math.round(readY());
+    const maxY = container
+      ? Math.max(0, Math.round(container.scrollHeight - container.clientHeight))
+      : Math.max(0, Math.round((docEl.scrollHeight || 0) - window.innerHeight));
+    const scrollPercent = maxY > 0 ? Number(((scrollY / maxY) * 100).toFixed(2)) : 0;
+    const contentHeight = Math.round(container ? container.scrollHeight : (docEl.scrollHeight || 0));
+    return {
+      found: true,
+      scrollY,
+      maxScrollY: maxY,
+      scrollPercent,
+      scrollDelta: scrollY - initialScrollY,
+      contentHeight,
+      contentHeightDelta: contentHeight - initialContentHeight,
+    };
+  };
+
+  if (document.hidden) {
+    // Background tabs throttle requestAnimationFrame/smooth-scroll animations; jump immediately
+    // and dispatch scroll so lazy-load listeners run even while hidden.
+    jumpInstant();
+    return new Promise((resolve) => {
+      setTimeout(() => resolve(readResult()), 40);
+    });
+  }
+
+  if (container) container.scrollTo({ top: targetY, behavior: 'smooth' });
+  else window.scrollTo({ top: targetY, behavior: 'smooth' });
+
   return new Promise((resolve) => {
-    let lastY = window.scrollY;
+    let lastY = readY();
     let stableFrames = 0;
     const deadline = performance.now() + 1200;
     const finish = () => {
-      const scrollY = Math.round(window.scrollY || document.documentElement.scrollTop || 0);
-      const maxY = Math.max(0, Math.round((document.documentElement.scrollHeight || 0) - window.innerHeight));
-      const scrollPercent = maxY > 0 ? Number(((scrollY / maxY) * 100).toFixed(2)) : 0;
-      resolve({ found: true, scrollY, maxScrollY: maxY, scrollPercent });
+      if (Math.abs(readY() - targetY) > 2) jumpInstant();
+      resolve(readResult());
     };
-    if (document.hidden) {
-      setTimeout(finish, 150);
-      return;
-    }
     const tick = () => {
-      const y = window.scrollY;
+      const y = readY();
       if (Math.abs(y - targetY) <= 1) {
         finish();
         return;
@@ -802,8 +2495,9 @@ function armMotionProbe(opts) {
     const { scrollY, scrollPercent } = getScrollInfo();
     for (const anim of list) {
       const eff = anim.effect;
-      const timing = eff && typeof eff.getTiming === 'function' ? eff.getTiming() : {};
       const targetEl = eff?.target;
+      if (targetEl?.closest?.('[data-tabbeam-ui]')) continue;
+      const timing = eff && typeof eff.getTiming === 'function' ? eff.getTiming() : {};
       const kind = anim.animationName ? 'css-animation' : (anim.transitionProperty ? 'css-transition' : 'waapi');
       const name = anim.animationName || anim.transitionProperty || anim.id || 'anonymous';
       const key = `${kind}:${name}:${describeEl(targetEl)}:${timing.duration}:${timing.easing}`;
@@ -1061,14 +2755,464 @@ function pageEval(codeStr) {
   }
 }
 
+const NAMED_KEY_SPECS = (() => {
+  const specs = {
+    enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
+    return: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
+    escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
+    esc: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
+    tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
+    backspace: { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 },
+    delete: { key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 },
+    del: { key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 },
+    insert: { key: 'Insert', code: 'Insert', windowsVirtualKeyCode: 45 },
+    home: { key: 'Home', code: 'Home', windowsVirtualKeyCode: 36 },
+    end: { key: 'End', code: 'End', windowsVirtualKeyCode: 35 },
+    pageup: { key: 'PageUp', code: 'PageUp', windowsVirtualKeyCode: 33 },
+    pagedown: { key: 'PageDown', code: 'PageDown', windowsVirtualKeyCode: 34 },
+    arrowleft: { key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 },
+    arrowup: { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 },
+    arrowright: { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 },
+    arrowdown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
+    space: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' },
+    spacebar: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' },
+  };
+  for (let i = 1; i <= 12; i += 1) {
+    specs[`f${i}`] = { key: `F${i}`, code: `F${i}`, windowsVirtualKeyCode: 111 + i };
+  }
+  return specs;
+})();
+
+const PUNCTUATION_KEY_SPECS = {
+  '-': { code: 'Minus', windowsVirtualKeyCode: 189, base: '-' },
+  _: { code: 'Minus', windowsVirtualKeyCode: 189, base: '-', shift: true },
+  '=': { code: 'Equal', windowsVirtualKeyCode: 187, base: '=' },
+  '+': { code: 'Equal', windowsVirtualKeyCode: 187, base: '=', shift: true },
+  '[': { code: 'BracketLeft', windowsVirtualKeyCode: 219, base: '[' },
+  '{': { code: 'BracketLeft', windowsVirtualKeyCode: 219, base: '[', shift: true },
+  ']': { code: 'BracketRight', windowsVirtualKeyCode: 221, base: ']' },
+  '}': { code: 'BracketRight', windowsVirtualKeyCode: 221, base: ']', shift: true },
+  '\\': { code: 'Backslash', windowsVirtualKeyCode: 220, base: '\\' },
+  '|': { code: 'Backslash', windowsVirtualKeyCode: 220, base: '\\', shift: true },
+  ';': { code: 'Semicolon', windowsVirtualKeyCode: 186, base: ';' },
+  ':': { code: 'Semicolon', windowsVirtualKeyCode: 186, base: ';', shift: true },
+  "'": { code: 'Quote', windowsVirtualKeyCode: 222, base: "'" },
+  '"': { code: 'Quote', windowsVirtualKeyCode: 222, base: "'", shift: true },
+  ',': { code: 'Comma', windowsVirtualKeyCode: 188, base: ',' },
+  '<': { code: 'Comma', windowsVirtualKeyCode: 188, base: ',', shift: true },
+  '.': { code: 'Period', windowsVirtualKeyCode: 190, base: '.' },
+  '>': { code: 'Period', windowsVirtualKeyCode: 190, base: '.', shift: true },
+  '/': { code: 'Slash', windowsVirtualKeyCode: 191, base: '/' },
+  '?': { code: 'Slash', windowsVirtualKeyCode: 191, base: '/', shift: true },
+  '`': { code: 'Backquote', windowsVirtualKeyCode: 192, base: '`' },
+  '~': { code: 'Backquote', windowsVirtualKeyCode: 192, base: '`', shift: true },
+  '!': { code: 'Digit1', windowsVirtualKeyCode: 49, base: '1', shift: true },
+  '@': { code: 'Digit2', windowsVirtualKeyCode: 50, base: '2', shift: true },
+  '#': { code: 'Digit3', windowsVirtualKeyCode: 51, base: '3', shift: true },
+  $: { code: 'Digit4', windowsVirtualKeyCode: 52, base: '4', shift: true },
+  '%': { code: 'Digit5', windowsVirtualKeyCode: 53, base: '5', shift: true },
+  '^': { code: 'Digit6', windowsVirtualKeyCode: 54, base: '6', shift: true },
+  '&': { code: 'Digit7', windowsVirtualKeyCode: 55, base: '7', shift: true },
+  '*': { code: 'Digit8', windowsVirtualKeyCode: 56, base: '8', shift: true },
+  '(': { code: 'Digit9', windowsVirtualKeyCode: 57, base: '9', shift: true },
+  ')': { code: 'Digit0', windowsVirtualKeyCode: 48, base: '0', shift: true },
+};
+
+function resolveKeySpec(rawKeys, userAgent = '') {
+  const raw = String(rawKeys ?? '');
+  const isMac = /mac/i.test(userAgent);
+  const os = isMac ? 'mac' : (/win/i.test(userAgent) ? 'win' : 'linux');
+
+  let modifierTokens = [];
+  let mainKey = raw;
+  if (raw === ' ' || raw === '+') {
+    mainKey = raw;
+  } else if (raw.endsWith('++')) {
+    modifierTokens = raw.slice(0, -2).split('+').map((s) => s.trim()).filter(Boolean);
+    mainKey = '+';
+  } else {
+    const parts = raw.split('+').map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 0) {
+      modifierTokens = parts.slice(0, -1);
+      mainKey = parts[parts.length - 1];
+    }
+  }
+
+  let modifiers = 0;
+  for (const token of modifierTokens) {
+    const lower = token.toLowerCase();
+    if (lower === 'alt' || lower === 'option') modifiers |= 1;
+    else if (lower === 'ctrl' || lower === 'control') modifiers |= 2;
+    else if (lower === 'meta' || lower === 'cmd' || lower === 'command') modifiers |= 4;
+    else if (lower === 'mod') modifiers |= isMac ? 4 : 2;
+    else if (lower === 'shift') modifiers |= 8;
+  }
+
+  const hasNonShiftModifier = (modifiers & (1 | 2 | 4)) !== 0;
+  const named = mainKey === ' ' ? NAMED_KEY_SPECS.space : NAMED_KEY_SPECS[mainKey.toLowerCase()];
+  if (named) {
+    const base = { key: named.key, code: named.code, windowsVirtualKeyCode: named.windowsVirtualKeyCode };
+    const keyDown = !hasNonShiftModifier && named.text
+      ? { ...base, text: named.text, unmodifiedText: named.text }
+      : base;
+    return { modifiers, keyDown, keyUp: base, os };
+  }
+
+  if (mainKey.length === 1) {
+    if (/^[a-zA-Z]$/.test(mainKey)) {
+      const upper = mainKey.toUpperCase();
+      const lower = mainKey.toLowerCase();
+      const effectiveKey = hasNonShiftModifier
+        ? ((modifiers & 8) ? upper : lower)
+        : ((modifiers & 8) || mainKey === upper ? upper : lower);
+      if (!hasNonShiftModifier && mainKey === upper && mainKey !== lower) modifiers |= 8;
+      const base = { key: effectiveKey, code: `Key${upper}`, windowsVirtualKeyCode: upper.charCodeAt(0) };
+      const keyDown = !hasNonShiftModifier
+        ? { ...base, text: effectiveKey, unmodifiedText: lower }
+        : base;
+      return { modifiers, keyDown, keyUp: base, os };
+    }
+    if (/^[0-9]$/.test(mainKey)) {
+      const base = { key: mainKey, code: `Digit${mainKey}`, windowsVirtualKeyCode: mainKey.charCodeAt(0) };
+      const keyDown = !hasNonShiftModifier
+        ? { ...base, text: mainKey, unmodifiedText: mainKey }
+        : base;
+      return { modifiers, keyDown, keyUp: base, os };
+    }
+    const punct = PUNCTUATION_KEY_SPECS[mainKey];
+    if (punct) {
+      if (punct.shift) modifiers |= 8;
+      const base = { key: mainKey, code: punct.code, windowsVirtualKeyCode: punct.windowsVirtualKeyCode };
+      const keyDown = !hasNonShiftModifier
+        ? { ...base, text: mainKey, unmodifiedText: punct.base }
+        : base;
+      return { modifiers, keyDown, keyUp: base, os };
+    }
+    const base = { key: mainKey, code: '', windowsVirtualKeyCode: 0 };
+    const keyDown = !hasNonShiftModifier
+      ? { ...base, text: mainKey, unmodifiedText: mainKey }
+      : base;
+    return { modifiers, keyDown, keyUp: base, os };
+  }
+
+  const base = { key: mainKey, code: mainKey, windowsVirtualKeyCode: 0 };
+  return { modifiers, keyDown: base, keyUp: base, os };
+}
+
+function normalizeDialogOption(args) {
+  if (!args || typeof args !== 'object') return null;
+  if (args.dialog !== undefined && args.dialog !== null) {
+    if (typeof args.dialog === 'string') {
+      const act = args.dialog.trim().toLowerCase();
+      if (act === 'accept' || act === 'ok' || act === 'true') {
+        return { accept: true, promptText: args.promptText ?? args.prompt_text ?? args.text };
+      }
+      if (act === 'dismiss' || act === 'cancel' || act === 'false') {
+        return { accept: false };
+      }
+    } else if (typeof args.dialog === 'object') {
+      const act = String(args.dialog.action || (args.dialog.accept === false ? 'dismiss' : 'accept')).toLowerCase();
+      return {
+        accept: act !== 'dismiss' && act !== 'cancel' && args.dialog.accept !== false,
+        promptText: args.dialog.promptText ?? args.dialog.prompt_text ?? args.dialog.text ?? args.promptText ?? args.prompt_text,
+      };
+    } else if (typeof args.dialog === 'boolean') {
+      return { accept: args.dialog, promptText: args.promptText ?? args.prompt_text };
+    }
+  }
+  if (typeof args.accept_dialog === 'boolean') {
+    return { accept: args.accept_dialog, promptText: args.promptText ?? args.prompt_text };
+  }
+  if (typeof args.acceptDialog === 'boolean') {
+    return { accept: args.acceptDialog, promptText: args.promptText ?? args.prompt_text };
+  }
+  if (typeof args.dialog_action === 'string') {
+    const act = args.dialog_action.trim().toLowerCase();
+    return { accept: act !== 'dismiss' && act !== 'cancel', promptText: args.promptText ?? args.prompt_text };
+  }
+  return null;
+}
+
+async function withOptionalDialogHandler(tabId, dialogSpec, fn) {
+  if (!dialogSpec) return await fn();
+  const wasAttached = attachedDebuggers.has(tabId);
+  const entry = {
+    accept: dialogSpec.accept,
+    promptText: dialogSpec.promptText,
+    handled: [],
+  };
+  armedDialogHandlers.set(tabId, entry);
+  try {
+    await cdpSend(tabId, 'Page.enable', {}, 5000);
+    const result = await fn();
+    if (!entry.handled.length) {
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    if (result && typeof result === 'object') {
+      return {
+        ...result,
+        dialog_handled: entry.handled.length > 0,
+        ...(entry.handled.length ? { dialog: entry.handled[0], dialogs: entry.handled } : {}),
+      };
+    }
+    return result;
+  } finally {
+    armedDialogHandlers.delete(tabId);
+    if (!wasAttached && !networkCaptures.get(tabId)?.active) {
+      await detachDebugger(tabId);
+    }
+  }
+}
+
+function parseFrameArg(frameArg) {
+  if (Number.isInteger(frameArg)) return frameArg;
+  if (typeof frameArg === 'string') {
+    const m = /^frameId:(-?\d+)$/i.exec(frameArg.trim());
+    if (m) return Number(m[1]);
+    if (/^-?\d+$/.test(frameArg.trim())) return Number(frameArg.trim());
+  }
+  return null;
+}
+
+async function runOnTargetElement(tabId, selector, func, extraArgs = [], { frame = null, timeoutMs = 15000 } = {}) {
+  const parsed = parseRefSelector(selector);
+  if (parsed.isRef) {
+    const res = await runInPage(tabId, func, [parsed.localSelector, ...extraArgs], 'ISOLATED', {
+      timeoutMs,
+      frameId: parsed.frameId,
+    });
+    return { frameId: parsed.frameId, selector: parsed.localSelector, res };
+  }
+  const explicitFrameId = parseFrameArg(frame);
+  if (explicitFrameId !== null) {
+    const res = await runInPage(tabId, func, [selector, ...extraArgs], 'ISOLATED', {
+      timeoutMs,
+      frameId: explicitFrameId,
+    });
+    return { frameId: explicitFrameId, selector, res };
+  }
+  const mainRes = await runInPage(tabId, func, [selector, ...extraArgs], 'ISOLATED', {
+    timeoutMs,
+    frameId: 0,
+  });
+  if (!mainRes?.notFound && mainRes?.found !== false) {
+    return { frameId: 0, selector, res: mainRes };
+  }
+  const probes = await runInFrames(tabId, pageHasElement, [selector], 'ISOLATED', {
+    timeoutMs: Math.min(timeoutMs, 8000),
+  }).catch(() => []);
+  const hit = probes.find((p) => p.frameId !== 0 && p.result === true);
+  if (hit) {
+    const subRes = await runInPage(tabId, func, [selector, ...extraArgs], 'ISOLATED', {
+      timeoutMs,
+      frameId: hit.frameId,
+    });
+    return { frameId: hit.frameId, selector, res: subRes };
+  }
+  const hint = await runInPage(tabId, pageResolveIframeHint, [selector], 'ISOLATED', {
+    timeoutMs: 4000,
+    frameId: 0,
+  }).catch(() => null);
+  for (const candidateSel of [hint?.innerSelector, hint?.leafSelector].filter(Boolean)) {
+    const innerProbes = await runInFrames(tabId, pageHasElement, [candidateSel], 'ISOLATED', {
+      timeoutMs: Math.min(timeoutMs, 8000),
+    }).catch(() => []);
+    const innerHit = innerProbes.find((p) => p.frameId !== 0 && p.result === true);
+    if (innerHit) {
+      const subRes = await runInPage(tabId, func, [candidateSel, ...extraArgs], 'ISOLATED', {
+        timeoutMs,
+        frameId: innerHit.frameId,
+      });
+      return { frameId: innerHit.frameId, selector: candidateSel, res: subRes };
+    }
+  }
+  return { frameId: 0, selector, res: mainRes };
+}
+
+async function withForegroundForInput(tabId, fn) {
+  const tab = await ensureTabExists(tabId);
+  let prevTabId = null;
+  if (!tab.active) {
+    try {
+      const [prev] = await chrome.tabs.query({ windowId: tab.windowId, active: true });
+      if (prev && prev.id !== tabId) prevTabId = prev.id;
+      await chrome.tabs.update(tabId, { active: true });
+      await new Promise((r) => setTimeout(r, 85));
+    } catch {}
+  }
+  try {
+    return await fn();
+  } finally {
+    if (prevTabId != null) {
+      await chrome.tabs.update(prevTabId, { active: true }).catch(() => {});
+    }
+  }
+}
+
+async function waitAcrossFrames(tabId, args) {
+  const timeout = Math.min(60000, Math.max(200, Number(args.timeout_ms) || 10000));
+  const waitBudgetMs = Math.min(70000, timeout + 5000);
+  if (args.selector) {
+    const parsed = parseRefSelector(args.selector);
+    if (parsed.isRef) {
+      const localArgs = { ...args, selector: parsed.localSelector };
+      const res = await runInPage(tabId, pageWaitCondition, [localArgs], 'ISOLATED', {
+        timeoutMs: waitBudgetMs,
+        frameId: parsed.frameId,
+      });
+      return { ...res, frameId: parsed.frameId };
+    }
+  }
+  if (args.frame === 0 || args.frame === '0') {
+    return await runInPage(tabId, pageWaitCondition, [args], 'ISOLATED', {
+      timeoutMs: waitBudgetMs,
+      frameId: 0,
+    });
+  }
+  const initialFrames = await runInFrames(tabId, pageCheckWaitOnce, [args], 'ISOLATED', {
+    timeoutMs: 8000,
+  });
+  if (args.text_gone && !args.selector && !args.text) {
+    if (initialFrames.length > 0 && initialFrames.every((f) => f.result?.matched === 'text_gone')) {
+      return { timedOut: false, matched: 'text_gone' };
+    }
+  } else {
+    const firstHit = initialFrames.find((f) => f.result?.matched);
+    if (firstHit) {
+      return { timedOut: false, ...firstHit.result, ...(firstHit.frameId ? { frameId: firstHit.frameId } : {}) };
+    }
+  }
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 75));
+    const frameChecks = await runInFrames(tabId, pageCheckWaitOnce, [args], 'ISOLATED', {
+      timeoutMs: 5000,
+    });
+    if (args.text_gone && !args.selector && !args.text) {
+      if (frameChecks.length > 0 && frameChecks.every((f) => f.result?.matched === 'text_gone')) {
+        return { timedOut: false, matched: 'text_gone' };
+      }
+    } else {
+      const hit = frameChecks.find((f) => f.result?.matched);
+      if (hit) {
+        return { timedOut: false, ...hit.result, ...(hit.frameId ? { frameId: hit.frameId } : {}) };
+      }
+    }
+  }
+  return { timedOut: true };
+}
+
+async function typeTextViaCdp(tabId, text, delayMs = 0, pressEnter = false) {
+  const str = String(text ?? '');
+  for (const ch of str) {
+    if (ch === '\n' || ch === '\r') {
+      await cdpSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      await cdpSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    } else if (/^[\x20-\x7e]$/.test(ch)) {
+      const vk = ch.toUpperCase().charCodeAt(0);
+      await cdpSend(tabId, 'Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        text: ch,
+        unmodifiedText: ch,
+        key: ch,
+        windowsVirtualKeyCode: vk,
+      });
+      await cdpSend(tabId, 'Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key: ch,
+        windowsVirtualKeyCode: vk,
+      });
+    } else {
+      await cdpSend(tabId, 'Input.insertText', { text: ch });
+    }
+    if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
+  }
+  if (pressEnter) {
+    await cdpSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await cdpSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  }
+}
+
+function computeSnapshotDelta(sessionName, tabId, optKey, snap, ariaMode) {
+  const cacheKey = `${sessionName}:${tabId}:${optKey}`;
+  const prev = snapshotBaselines.get(cacheKey);
+  const currLines = ariaMode
+    ? String(snap.tree_text || '').split('\n').filter(Boolean)
+    : (Array.isArray(snap.tree) ? snap.tree.map((n) => JSON.stringify(n)) : []);
+  snapshotBaselines.set(cacheKey, { tabId, url: snap.url, lines: currLines, tree: snap.tree || null });
+  if (snapshotBaselines.size > 64) {
+    snapshotBaselines.delete(snapshotBaselines.keys().next().value);
+  }
+  if (!prev || prev.url !== snap.url) {
+    return { ...snap, delta: false };
+  }
+  const prevSet = new Set(prev.lines);
+  const currSet = new Set(currLines);
+  const addedOrChanged = currLines.filter((l) => !prevSet.has(l));
+  const removedCount = prev.lines.filter((l) => !currSet.has(l)).length;
+  if (addedOrChanged.length === 0 && removedCount === 0) {
+    return { url: snap.url, title: snap.title, delta: true, unchanged: true };
+  }
+  if (addedOrChanged.length > currLines.length * 0.7) {
+    return { ...snap, delta: false };
+  }
+  return ariaMode
+    ? {
+        url: snap.url,
+        title: snap.title,
+        delta: true,
+        unchanged: false,
+        changed_text: addedOrChanged.join('\n'),
+        removed_count: removedCount,
+      }
+    : {
+        url: snap.url,
+        title: snap.title,
+        delta: true,
+        unchanged: false,
+        changed_nodes: addedOrChanged.map((s) => JSON.parse(s)),
+        removed_count: removedCount,
+      };
+}
+
+function commandTimeoutMs(action, args) {
+  const req = Number(args?.timeout_ms);
+  if (action === 'wait' || action === 'wait_for_download') return Math.min(70000, Math.max(5000, (req > 0 ? req : 15000) + 5000));
+  if (action === 'click' && args?.wait_for) return Math.min(70000, Math.max(15000, (req > 0 ? req : 10000) + 8000));
+  if (action === 'motion_observe' || action === 'motion_test') return 40000;
+  if (action === 'evaluate') return req > 0 ? Math.min(60000, req + 2000) : 10000;
+  if (action === 'fill_form') return 35000;
+  return req > 0 ? Math.min(70000, req + 5000) : 20000;
+}
+
 // --- Command Handlers ---
+
+async function maybeRenderAiCursor(tabId, args, sessionName, actionLabel, extra = {}) {
+  const cfg = resolveCursorConfig(args, sessionName);
+  if (!cfg) return null;
+  try {
+    return await runInPage(tabId, pageRenderAiCursor, [{
+      id: cfg.id,
+      label: cfg.label,
+      color: cfg.color,
+      sound: Boolean(cfg.sound),
+      actionLabel,
+      selector: extra.selector ?? args?.selector ?? null,
+      x: extra.x,
+      y: extra.y,
+      ripple: Boolean(extra.ripple),
+    }], 'ISOLATED', {
+      frameId: Number.isInteger(extra.frameId) ? extra.frameId : 0,
+      timeoutMs: 2500,
+    });
+  } catch {
+    return null;
+  }
+}
 
 async function handleCommand(action, args, sessionName) {
   await sessionsReady;
   const tabId = operationTabId(sessionName, args);
-  const sessionTabIds = (action === 'close_session' || action === 'finish_browser_work')
-    ? Array.from(sessions.get(sessionName)?.tabs.keys() || [])
-    : [];
   const run = async () => {
     if (action === 'navigate' && Number.isInteger(args?.tabId)) {
       const state = getSessionState(sessionName);
@@ -1088,8 +3232,18 @@ async function handleCommand(action, args, sessionName) {
       if (sessionActions.has(action)) await saveSessions();
     }
   };
-  if (sessionTabIds.length) return withTabQueues(sessionTabIds, run);
-  return tabId !== null && tabQueuedActions.has(action) ? withTabQueue(tabId, run) : run();
+  if (queueBypassActions.has(action)) {
+    return await withTimeout(run(), 15000, `Command '${action}' timed out`);
+  }
+  const cmdTimeout = commandTimeoutMs(action, args);
+  if (tabId !== null && tabQueuedActions.has(action)) {
+    return withTabQueue(
+      tabId,
+      () => withTimeout(run(), cmdTimeout, `Command '${action}' timed out after ${cmdTimeout}ms`),
+      Math.max(30000, cmdTimeout),
+    );
+  }
+  return await withTimeout(run(), cmdTimeout, `Command '${action}' timed out after ${cmdTimeout}ms`);
 }
 
 async function executeCommand(action, args, sessionName) {
@@ -1165,10 +3319,35 @@ async function executeCommand(action, args, sessionName) {
     }
 
     case 'list_browser_tabs': {
-      const all = await chrome.tabs.query({});
+      const queryOpts = args?.current_window_only ? { lastFocusedWindow: true } : {};
+      let all = await chrome.tabs.query(queryOpts);
+      const q = String(args?.query || '').trim().toLowerCase();
+      const urlSub = String(args?.url_contains || '').trim().toLowerCase();
+      const titleSub = String(args?.title_contains || '').trim().toLowerCase();
+      if (q || urlSub || titleSub) {
+        all = all.filter((t) => {
+          const u = String(t.url || '').toLowerCase();
+          const ttl = String(t.title || '').toLowerCase();
+          if (q && !u.includes(q) && !ttl.includes(q)) return false;
+          if (urlSub && !u.includes(urlSub)) return false;
+          if (titleSub && !ttl.includes(titleSub)) return false;
+          return true;
+        });
+      }
+      // Put active tab first, then newest tabId first so newly opened tabs always appear in default limit.
+      all.sort((a, b) => (Number(Boolean(b.active)) - Number(Boolean(a.active))) || ((b.id || 0) - (a.id || 0)));
+      const totalCount = all.length;
+      const offset = Math.max(0, Number(args?.offset) || 0);
+      const limit = args?.limit != null
+        ? Math.min(100, Math.max(1, Number(args.limit) || 20))
+        : 20;
+      const sliced = all.slice(offset, offset + limit);
       return {
         success: true,
-        tabs: all.map((t) => ({
+        totalCount,
+        returnedCount: sliced.length,
+        truncated: offset + sliced.length < totalCount,
+        tabs: sliced.map((t) => ({
           tabId: t.id,
           windowId: t.windowId,
           url: t.url || '',
@@ -1236,7 +3415,8 @@ async function executeCommand(action, args, sessionName) {
     case 'close_tab': {
       const tabId = getTargetTabId(sessionName, args);
       await detachDebugger(tabId);
-      await chrome.tabs.remove(tabId);
+      await withTimeout(chrome.tabs.remove(tabId), 4000, `Closing tab ${tabId} timed out`);
+      clearTabRuntimeState(tabId);
       st.tabs.delete(tabId);
       if (st.currentTabId === tabId) st.currentTabId = null;
       cleanupEmptySession(sessionName, st);
@@ -1260,7 +3440,8 @@ async function executeCommand(action, args, sessionName) {
         }
         try {
           await detachDebugger(tid);
-          await chrome.tabs.remove(tid);
+          await withTimeout(chrome.tabs.remove(tid), 4000, `Closing tab ${tid} timed out`);
+          clearTabRuntimeState(tid);
           st.tabs.delete(tid);
           closedTabIds.push(tid);
         } catch (err) {
@@ -1270,6 +3451,9 @@ async function executeCommand(action, args, sessionName) {
       // Session-scoped observation state must not outlive the work.
       for (const [cursorId, cached] of snapshotCursors) {
         if (cached.session === sessionName) snapshotCursors.delete(cursorId);
+      }
+      for (const baseKey of Array.from(snapshotBaselines.keys())) {
+        if (baseKey.startsWith(`${sessionName}:`)) snapshotBaselines.delete(baseKey);
       }
       const groupIdBefore = st.groupId;
       const keepGroup = args.keep_group === true && groupIdBefore != null;
@@ -1320,8 +3504,103 @@ async function executeCommand(action, args, sessionName) {
           ...(truncated ? { next_cursor: args.cursor } : {}),
         };
       }
-      const ariaMode = args.format === 'aria';
-      const snap = await runInPage(tabId, pageSnapshot, [args.ref || null, ariaMode], 'ISOLATED');
+      const ariaMode = args.format !== 'tree';
+      const snapOpts = {
+        interactive: Boolean(args.interactive),
+        viewportOnly: Boolean(args.viewport_only),
+        collapseRepeats: Boolean(args.collapse_repeats),
+        ...(Number.isInteger(args.depth) && args.depth >= 0 ? { depth: args.depth } : {}),
+      };
+      const scopeSelector = args.selector ? String(args.selector) : null;
+      let snap;
+      if (args.ref) {
+        const parsed = parseRefSelector(args.ref);
+        const single = await runInPage(tabId, pageSnapshot, [parsed.localSelector, ariaMode, scopeSelector, snapOpts], 'ISOLATED', {
+          frameId: parsed.frameId ?? 0,
+        });
+        if (parsed.frameId && single) {
+          if (Array.isArray(single.tree)) {
+            single.tree = single.tree.map((n) => ({ ...n, ref: rewriteRef(n.ref, parsed.frameId), frameId: parsed.frameId }));
+          }
+          if (typeof single.tree_text === 'string') {
+            single.tree_text = single.tree_text.replace(/(^|\n)@e(\d+)(?= )/g, `$1@ef${parsed.frameId}-$2`);
+          }
+        }
+        snap = single;
+      } else {
+        const frameResults = await runInFrames(tabId, pageSnapshot, [null, ariaMode, scopeSelector, snapOpts], 'ISOLATED', { timeoutMs: 15000 });
+        frameResults.sort((a, b) => a.frameId - b.frameId);
+        const main = frameResults.find((f) => f.frameId === 0)?.result || frameResults[0]?.result || { url: '', title: '', tree: [], frames: [] };
+        const subFrames = frameResults.filter((f) => f.frameId !== 0 && f.result);
+        const NODE_LIMIT = 400;
+        if (!subFrames.length) {
+          snap = main;
+        } else if (ariaMode) {
+          const textParts = main.tree_text ? [main.tree_text] : [];
+          let totalNodes = main.tree_text ? main.tree_text.split('\n').filter(Boolean).length : 0;
+          let totalCandidates = Number(main.candidates_total || totalNodes);
+          let truncatedNodes = Boolean(main.nodes_truncated);
+          for (const sub of subFrames) {
+            const rawText = String(sub.result.tree_text || '').trim();
+            if (!rawText) continue;
+            const rewritten = rawText.replace(/(^|\n)@e(\d+)(?= )/g, `$1@ef${sub.frameId}-$2`);
+            const lines = rewritten.split('\n');
+            totalCandidates += Number(sub.result.candidates_total || lines.length);
+            const remaining = Math.max(0, NODE_LIMIT - totalNodes);
+            if (remaining <= 0) {
+              truncatedNodes = true;
+              continue;
+            }
+            const kept = lines.slice(0, remaining);
+            if (lines.length > remaining || sub.result.nodes_truncated) truncatedNodes = true;
+            totalNodes += kept.length;
+            textParts.push(`--- iframe frameId=${sub.frameId} (${sub.result.url || ''}) ---\n${kept.join('\n')}`);
+          }
+          snap = {
+            url: main.url,
+            title: main.title,
+            tree_text: textParts.join('\n'),
+            frames: [
+              ...(Array.isArray(main.frames) ? main.frames : []),
+              ...subFrames.map((s) => ({ frameId: s.frameId, url: s.result.url || '', title: s.result.title || '' })),
+            ],
+            ...(truncatedNodes ? { nodes_truncated: true, node_limit: NODE_LIMIT, candidates_total: totalCandidates } : {}),
+          };
+        } else {
+          const mergedTree = Array.isArray(main.tree) ? [...main.tree] : [];
+          let totalCandidates = Number(main.candidates_total || mergedTree.length);
+          let truncatedNodes = Boolean(main.nodes_truncated);
+          for (const sub of subFrames) {
+            const subNodes = Array.isArray(sub.result.tree) ? sub.result.tree : [];
+            totalCandidates += Number(sub.result.candidates_total || subNodes.length);
+            if (!subNodes.length) continue;
+            for (const n of subNodes) {
+              if (mergedTree.length >= NODE_LIMIT) {
+                truncatedNodes = true;
+                break;
+              }
+              mergedTree.push({ ...n, ref: rewriteRef(n.ref, sub.frameId), frameId: sub.frameId });
+            }
+            if (sub.result.nodes_truncated) truncatedNodes = true;
+          }
+          snap = {
+            url: main.url,
+            title: main.title,
+            tree: mergedTree,
+            frames: [
+              ...(Array.isArray(main.frames) ? main.frames : []),
+              ...subFrames.map((s) => ({ frameId: s.frameId, url: s.result.url || '', title: s.result.title || '' })),
+            ],
+            ...(truncatedNodes ? { nodes_truncated: true, node_limit: NODE_LIMIT, candidates_total: totalCandidates } : {}),
+          };
+        }
+      }
+      if (args.delta && snap) {
+        const optKey = `${ariaMode ? 'compact' : 'tree'}:${Boolean(snapOpts.interactive)}:${Boolean(snapOpts.viewportOnly)}:${snapOpts.depth ?? ''}:${scopeSelector || ''}:${args.ref || ''}`;
+        const deltaResult = computeSnapshotDelta(sessionName, tabId, optKey, snap, ariaMode);
+        if (deltaResult.delta) return deltaResult;
+        snap = deltaResult;
+      }
       if (ariaMode && snap?.tree_text) {
         const maxChars = Math.min(60000, Math.max(500, Number(args.max_chars) || 60000));
         if (snap.tree_text.length > maxChars) {
@@ -1353,22 +3632,104 @@ async function executeCommand(action, args, sessionName) {
     case 'find': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
-      return await runInPage(tabId, pageFind, [args.query || ''], 'ISOLATED');
+      const frameResults = await runInFrames(tabId, pageFind, [args.query || ''], 'ISOLATED', { timeoutMs: 12000 });
+      frameResults.sort((a, b) => a.frameId - b.frameId);
+      const matches = [];
+      for (const fr of frameResults) {
+        for (const item of fr.result?.matches || []) {
+          if (matches.length >= 40) break;
+          matches.push(fr.frameId ? { ...item, ref: rewriteRef(item.ref, fr.frameId), frameId: fr.frameId } : item);
+        }
+        if (matches.length >= 40) break;
+      }
+      return { matches, totalMatches: matches.length };
     }
 
     case 'read_page': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
-      return await runInPage(tabId, pageRead, [args.max_chars || 20000, args.start || 0, args.frame || null], 'ISOLATED');
+      const maxChars = Number(args.max_chars) || 20000;
+      const start = Number(args.start) || 0;
+      const readMode = args.mode === 'structured' ? 'structured' : 'text';
+      if (readMode === 'structured') {
+        const explicitFid = args.frame ? parseFrameArg(args.frame) : 0;
+        const fid = explicitFid !== null ? explicitFid : 0;
+        return await runInPage(tabId, pageRead, [maxChars, start, args.frame || null, 'structured'], 'ISOLATED', { frameId: fid });
+      }
+      if (args.frame) {
+        const explicitFid = parseFrameArg(args.frame);
+        if (explicitFid !== null) {
+          const res = await runInPage(tabId, pageRead, [maxChars, start, null], 'ISOLATED', { frameId: explicitFid });
+          return { ...res, frame: args.frame };
+        }
+        const mainTry = await runInPage(tabId, pageRead, [maxChars, start, args.frame], 'ISOLATED', { frameId: 0 });
+        if (mainTry?.frame) return mainTry;
+        const frameResults = await runInFrames(tabId, pageRead, [60000, 0, null], 'ISOLATED', { timeoutMs: 12000 });
+        frameResults.sort((a, b) => a.frameId - b.frameId);
+        const subFrames = frameResults.filter((f) => f.frameId !== 0 && f.result);
+        let picked = null;
+        if (/^#f\d+$/.test(args.frame)) {
+          const idx = Number(args.frame.slice(2)) - 1;
+          picked = subFrames[idx] || null;
+        } else {
+          const q = String(args.frame).toLowerCase();
+          picked = subFrames.find((f) => String(f.result.url || '').toLowerCase().includes(q));
+        }
+        if (picked) {
+          const fullText = String(picked.result.text || '');
+          const offset = Math.max(0, start);
+          const limit = Math.min(60000, Math.max(200, maxChars));
+          const slice = fullText.slice(offset, offset + limit);
+          const complete = offset + slice.length >= fullText.length;
+          return {
+            url: picked.result.url,
+            title: picked.result.title,
+            text: slice,
+            complete,
+            totalLength: fullText.length,
+            ...(complete ? {} : { nextStart: offset + slice.length }),
+            frame: args.frame,
+            frameId: picked.frameId,
+          };
+        }
+        return mainTry;
+      }
+
+      const frameResults = await runInFrames(tabId, pageRead, [60000, 0, null], 'ISOLATED', { timeoutMs: 12000 });
+      frameResults.sort((a, b) => a.frameId - b.frameId);
+      const main = frameResults.find((f) => f.frameId === 0)?.result || frameResults[0]?.result;
+      if (!main) return { url: '', title: '', text: '', complete: true, totalLength: 0 };
+      const subChunks = [];
+      for (const fr of frameResults) {
+        if (fr.frameId === 0) continue;
+        const subText = String(fr.result?.text || '').trim();
+        if (subText) subChunks.push(`[iframe frameId=${fr.frameId} ${fr.result?.url || ''}]\n${subText}`);
+      }
+      if (!subChunks.length && start === 0 && main.totalLength <= maxChars) {
+        return main;
+      }
+      const combined = subChunks.length ? [main.text, ...subChunks].filter(Boolean).join('\n\n') : main.text;
+      const offset = Math.max(0, start);
+      const limit = Math.min(60000, Math.max(200, maxChars));
+      const slice = combined.slice(offset, offset + limit);
+      const complete = offset + slice.length >= combined.length;
+      return {
+        url: main.url,
+        title: main.title,
+        text: slice,
+        complete,
+        totalLength: combined.length,
+        ...(complete ? {} : { nextStart: offset + slice.length }),
+      };
     }
 
     case 'wait': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
-      const waitRes = await runInPage(tabId, pageWaitCondition, [args], 'ISOLATED');
+      const waitRes = await waitAcrossFrames(tabId, args);
       if (args.snapshot) {
         try {
-          waitRes.observation = await runInPage(tabId, pageSnapshot, [null, false], 'ISOLATED');
+          waitRes.observation = await executeCommand('snapshot', { tabId }, sessionName);
         } catch (err) {
           waitRes.page_snapshot_error = err?.message || String(err);
         }
@@ -1379,83 +3740,460 @@ async function executeCommand(action, args, sessionName) {
     case 'click': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
-      const res = await runInPage(tabId, pageResolveClick, [args.selector], 'ISOLATED');
-      if (!res?.success) throw new Error(res?.error || 'Click failed');
-      if (!args.wait_for) return res;
+      const dialogSpec = normalizeDialogOption(args);
+      const clickOpts = { force: Boolean(args.force) };
+      const clickOutcome = await withOptionalDialogHandler(tabId, dialogSpec, async () => {
+        await maybeRenderAiCursor(tabId, args, sessionName, 'Clicking...', { ripple: true });
+        const target = await runOnTargetElement(tabId, args.selector, pageResolveClick, [clickOpts], {
+          frame: args.frame,
+          timeoutMs: 12000,
+        });
+        if (!target.res?.success) throw new Error(target.res?.error || 'Click failed');
+        return {
+          ...target.res,
+          ...(target.frameId ? { frameId: target.frameId } : {}),
+        };
+      });
+      if (!args.wait_for) {
+        if (args.snapshot) {
+          try {
+            clickOutcome.observation = await executeCommand('snapshot', { tabId, interactive: true }, sessionName);
+          } catch {}
+        }
+        return clickOutcome;
+      }
       // The click has happened. Observation errors must not invite a second click.
       try {
-        const wait = await runInPage(tabId, pageWaitCondition, [{
-          selector: args.wait_for, timeout_ms: args.timeout_ms, visible: true,
-        }], 'ISOLATED');
-        if (wait.timedOut) return { ...res, wait };
-        const observation = await runInPage(tabId, pageSnapshot, [null, false, args.wait_for], 'ISOLATED');
-        return { ...res, wait, observation };
+        const wait = await waitAcrossFrames(tabId, {
+          selector: args.wait_for,
+          timeout_ms: args.timeout_ms,
+          visible: true,
+        });
+        if (wait.timedOut) return { ...clickOutcome, wait };
+        const obsFrameId = Number.isInteger(wait.frameId) ? wait.frameId : 0;
+        const observation = await runInPage(tabId, pageSnapshot, [null, false, args.wait_for], 'ISOLATED', {
+          frameId: obsFrameId,
+        });
+        return { ...clickOutcome, wait, observation };
       } catch (error) {
-        return { ...res, observation_error: error.message };
+        return { ...clickOutcome, observation_error: error.message };
       }
     }
 
     case 'fill': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
-      const res = await runInPage(tabId, pageResolveFill, [args.selector, String(args.value ?? '')], 'ISOLATED');
-      if (!res?.success) throw new Error(res?.error || 'Fill failed');
-      return res;
+      await maybeRenderAiCursor(tabId, args, sessionName, 'Filling...');
+      const valStr = String(args.value ?? '');
+      let fillOutcome;
+      if (args.type === true || args.mode === 'type') {
+        const clearFirst = args.clear !== false;
+        let prep = null;
+        await withForegroundForInput(tabId, async () => {
+          const wasAttached = attachedDebuggers.has(tabId);
+          try {
+            await ensureDebugger(tabId, 5000);
+            await cdpSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
+            await new Promise((r) => setTimeout(r, 20));
+            prep = await runOnTargetElement(tabId, args.selector, pagePrepareTypeFocus, [clearFirst], {
+              frame: args.frame,
+              timeoutMs: 12000,
+            });
+            if (!prep.res?.success) throw new Error(prep.res?.error || 'Fill target not found');
+            if (prep.res.tag === 'select') {
+              const selected = await runOnTargetElement(tabId, args.selector, pageResolveFill, [valStr], {
+                frame: args.frame,
+                timeoutMs: 12000,
+              });
+              if (!selected.res?.success) throw new Error(selected.res?.error || 'Select fill failed');
+              prep.res = { ...prep.res, ...selected.res };
+              return;
+            }
+            const delayMs = args.delay_ms != null
+              ? Math.min(100, Math.max(0, Number(args.delay_ms) || 0))
+              : 8;
+            await typeTextViaCdp(tabId, valStr, delayMs, Boolean(args.press_enter));
+          } finally {
+            if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
+          }
+        });
+        fillOutcome = {
+          success: true,
+          tag: prep.res.tag,
+          mode: prep.res.tag === 'select' ? 'select' : 'type',
+          typedLength: valStr.length,
+          ...(prep.frameId ? { frameId: prep.frameId } : {}),
+        };
+      } else {
+        const target = await runOnTargetElement(tabId, args.selector, pageResolveFill, [valStr], {
+          frame: args.frame,
+          timeoutMs: 12000,
+        });
+        if (!target.res?.success) throw new Error(target.res?.error || 'Fill failed');
+        if (args.press_enter) {
+          await withForegroundForInput(tabId, async () => {
+            const wasAttached = attachedDebuggers.has(tabId);
+            try {
+              await cdpSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+              await cdpSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+            } finally {
+              if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
+            }
+          });
+        }
+        fillOutcome = {
+          ...target.res,
+          ...(target.frameId ? { frameId: target.frameId } : {}),
+        };
+      }
+      if (args.snapshot) {
+        try {
+          fillOutcome.observation = await executeCommand('snapshot', { tabId, interactive: true }, sessionName);
+        } catch {}
+      }
+      return fillOutcome;
+    }
+
+    case 'fill_form': {
+      const tabId = getTargetTabId(sessionName, args);
+      await ensureTabExists(tabId);
+      const rawFields = Array.isArray(args.fields) ? args.fields : (Array.isArray(args.elements) ? args.elements : []);
+      if (!rawFields.length) throw new Error('fill_form requires a non-empty fields array');
+      await maybeRenderAiCursor(tabId, args, sessionName, 'Filling...', { selector: rawFields[0]?.selector });
+      const stopOnError = args.stop_on_error !== false;
+      const canFastSingleCall = rawFields.every((f) => {
+        if (!f || f.type === true || f.frame != null) return false;
+        const parsed = parseRefSelector(String(f.selector || ''));
+        return !parsed.isRef || parsed.frameId === 0;
+      });
+
+      let results = [];
+      let failed = null;
+      if (canFastSingleCall) {
+        const localRes = await runInPage(tabId, pageFillFormLocal, [rawFields, stopOnError], 'ISOLATED', {
+          timeoutMs: 15000,
+          frameId: 0,
+        });
+        if (localRes?.ok) {
+          results = localRes.results || [];
+        } else if (localRes?.failed?.notFound) {
+          // Some selector wasn't in frame 0 (e.g. iframe); fall back to multi-frame resolution
+          // for remaining fields starting at the failed index.
+          results = (localRes.results || []).filter((r) => r.ok);
+          for (let i = results.length; i < rawFields.length; i++) {
+            const f = rawFields[i];
+            try {
+              const r = await executeCommand('fill', {
+                tabId,
+                selector: f.selector,
+                value: String(f.value ?? ''),
+                type: Boolean(f.type),
+                frame: f.frame,
+              }, sessionName);
+              results.push({ index: i, selector: f.selector, ok: true, mode: r.mode });
+            } catch (err) {
+              failed = { index: i, selector: f.selector, ok: false, error: err?.message || String(err) };
+              results.push(failed);
+              if (stopOnError) break;
+            }
+          }
+        } else {
+          results = localRes?.results || [];
+          failed = localRes?.failed || { error: 'fill_form failed' };
+        }
+      } else {
+        for (let i = 0; i < rawFields.length; i++) {
+          const f = rawFields[i];
+          try {
+            const r = await executeCommand('fill', {
+              tabId,
+              selector: f.selector,
+              value: String(f.value ?? ''),
+              type: Boolean(f.type),
+              frame: f.frame,
+            }, sessionName);
+            results.push({ index: i, selector: f.selector, ok: true, mode: r.mode });
+          } catch (err) {
+            failed = { index: i, selector: f.selector, ok: false, error: err?.message || String(err) };
+            results.push(failed);
+            if (stopOnError) break;
+          }
+        }
+      }
+
+      if (failed && stopOnError) {
+        throw new Error(`fill_form failed at [${failed.index}] ${failed.selector}: ${failed.error}`);
+      }
+
+      let submitResult = null;
+      if (args.submit) {
+        submitResult = await executeCommand('click', {
+          tabId,
+          selector: args.submit,
+          dialog: args.dialog,
+        }, sessionName);
+      }
+      const out = {
+        success: !failed,
+        completed: results.filter((r) => r.ok).length,
+        total: rawFields.length,
+        ...(failed ? { failed } : {}),
+        ...(submitResult ? { submit: submitResult } : {}),
+      };
+      if (args.snapshot) {
+        try {
+          out.observation = await executeCommand('snapshot', { tabId, interactive: true }, sessionName);
+        } catch {}
+      }
+      return out;
+    }
+
+    case 'drag': {
+      const tabId = getTargetTabId(sessionName, args);
+      await ensureTabExists(tabId);
+      const sourceSel = args.source || args.from || args.selector;
+      if (!sourceSel) throw new Error('Specify source selector for drag');
+      const srcTarget = await runOnTargetElement(tabId, sourceSel, pageLocateRect, [], {
+        frame: args.frame,
+        timeoutMs: 10000,
+      });
+      const srcRect = srcTarget.res;
+      if (!srcRect?.found) throw new Error(`Source element not found: ${sourceSel}`);
+
+      let endX;
+      let endY;
+      const targetSel = args.target || args.to || args.target_selector;
+      if (targetSel) {
+        const dstTarget = await runOnTargetElement(tabId, targetSel, pageLocateRect, [], {
+          frame: args.frame,
+          timeoutMs: 10000,
+        });
+        const dstRect = dstTarget.res;
+        if (!dstRect?.found) throw new Error(`Target element not found: ${targetSel}`);
+        endX = dstRect.x;
+        endY = dstRect.y;
+      } else if (args.delta_x != null || args.delta_y != null) {
+        endX = srcRect.x + (Number(args.delta_x) || 0);
+        endY = srcRect.y + (Number(args.delta_y) || 0);
+      } else if (Number.isFinite(Number(args.target_x)) && Number.isFinite(Number(args.target_y))) {
+        endX = Number(args.target_x);
+        endY = Number(args.target_y);
+      } else {
+        throw new Error('Specify target selector, delta_x/delta_y, or target_x/target_y for drag');
+      }
+
+      const steps = Math.min(40, Math.max(2, Math.round(Number(args.steps) || 12)));
+      await maybeRenderAiCursor(tabId, args, sessionName, 'Dragging...', { x: endX, y: endY });
+      await withForegroundForInput(tabId, async () => {
+        const wasAttached = attachedDebuggers.has(tabId);
+        try {
+          await ensureDebugger(tabId, 5000);
+          await cdpSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
+          await cdpSend(tabId, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: srcRect.x, y: srcRect.y });
+          await cdpSend(tabId, 'Input.dispatchMouseEvent', { type: 'mousePressed', x: srcRect.x, y: srcRect.y, button: 'left', clickCount: 1 });
+          for (let i = 1; i <= steps; i++) {
+            const t = i / steps;
+            const curX = srcRect.x + (endX - srcRect.x) * t;
+            const curY = srcRect.y + (endY - srcRect.y) * t;
+            await cdpSend(tabId, 'Input.dispatchMouseEvent', {
+              type: 'mouseMoved',
+              x: curX,
+              y: curY,
+              button: 'left',
+              buttons: 1,
+            });
+            await new Promise((r) => setTimeout(r, 12));
+          }
+          await cdpSend(tabId, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x: endX, y: endY, button: 'left', clickCount: 1 });
+        } finally {
+          if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
+        }
+      });
+      const dragOut = {
+        success: true,
+        from: { x: srcRect.x, y: srcRect.y },
+        to: { x: endX, y: endY },
+        steps,
+      };
+      if (args.snapshot) {
+        try {
+          dragOut.observation = await executeCommand('snapshot', { tabId, interactive: true }, sessionName);
+        } catch {}
+      }
+      return dragOut;
+    }
+
+    case 'list_downloads': {
+      if (!chrome.downloads?.search) throw new Error('chrome.downloads permission is unavailable');
+      const items = await chrome.downloads.search({ orderBy: ['-startTime'], limit: Math.min(50, Math.max(1, Number(args.limit) || 10)) });
+      return {
+        success: true,
+        downloads: items.map((d) => ({
+          id: d.id,
+          filename: d.filename || '',
+          url: d.url || '',
+          finalUrl: d.finalUrl || d.url || '',
+          mime: d.mime || '',
+          state: d.state || 'in_progress',
+          bytesReceived: d.bytesReceived ?? 0,
+          totalBytes: d.totalBytes ?? -1,
+          startTime: d.startTime || '',
+        })),
+      };
+    }
+
+    case 'wait_for_download': {
+      if (!chrome.downloads?.search) throw new Error('chrome.downloads permission is unavailable');
+      const timeoutMs = Math.min(60000, Math.max(500, Number(args.timeout_ms) || 15000));
+      const deadline = Date.now() + timeoutMs;
+      const sinceMs = args.include_existing === true
+        ? 0
+        : (Number.isFinite(Number(args.since_ms)) ? Number(args.since_ms) : Date.now() - 15000);
+      const nameFilter = String(args.filename_includes || args.filename || '').toLowerCase();
+      const urlFilter = String(args.url_includes || '').toLowerCase();
+
+      const matchItem = (d) => {
+        if (!d) return false;
+        const startMs = d.startTime ? Date.parse(d.startTime) : (d.createdAtMs || 0);
+        if (sinceMs > 0 && Number.isFinite(startMs) && startMs < sinceMs) return false;
+        if (nameFilter && !String(d.filename || '').toLowerCase().includes(nameFilter)) return false;
+        if (urlFilter && !String(d.url || d.finalUrl || '').toLowerCase().includes(urlFilter)) return false;
+        return true;
+      };
+
+      while (Date.now() < deadline) {
+        const searched = await chrome.downloads.search({ orderBy: ['-startTime'], limit: 20 });
+        const merged = [...searched];
+        for (const tracked of recentDownloads.values()) {
+          if (!merged.some((m) => m.id === tracked.id)) merged.push(tracked);
+        }
+        const hit = merged.find(matchItem);
+        if (hit) {
+          if (hit.state === 'interrupted') {
+            throw new Error(`Download interrupted: ${hit.error || 'unknown'}`);
+          }
+          if (hit.state === 'complete' && hit.filename) {
+            return {
+              success: true,
+              id: hit.id,
+              filename: hit.filename,
+              url: hit.url || '',
+              finalUrl: hit.finalUrl || hit.url || '',
+              mime: hit.mime || '',
+              bytesReceived: hit.bytesReceived ?? 0,
+              totalBytes: hit.totalBytes ?? -1,
+              state: 'complete',
+            };
+          }
+        }
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      throw new Error(`Timed out waiting for download after ${timeoutMs}ms`);
+    }
+
+    case 'handle_dialog': {
+      const tabId = getTargetTabId(sessionName, args);
+      await ensureTabExists(tabId);
+      const actionStr = String(args.action || (args.accept === false ? 'dismiss' : 'accept')).toLowerCase();
+      const accept = actionStr !== 'dismiss' && actionStr !== 'cancel' && args.accept !== false;
+      const promptText = args.promptText ?? args.prompt_text ?? args.text;
+      const params = { accept };
+      if (promptText !== undefined && promptText !== null) params.promptText = String(promptText);
+      const wasAttached = attachedDebuggers.has(tabId);
+      try {
+        await cdpSend(tabId, 'Page.enable', {}, 5000);
+        await cdpSend(tabId, 'Page.handleJavaScriptDialog', params, 5000);
+        return {
+          success: true,
+          action: accept ? 'accept' : 'dismiss',
+          detached: !wasAttached && !networkCaptures.get(tabId)?.active,
+        };
+      } finally {
+        if (!wasAttached && !networkCaptures.get(tabId)?.active) {
+          await detachDebugger(tabId);
+        }
+      }
     }
 
     case 'evaluate': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
-      const res = await runInPage(tabId, pageEval, [args.code], 'MAIN');
-      if (res?.cspBlocked) {
-        // Strict page CSP / Trusted Types forbids string eval. Fall back to the debugger
-        // (V8 inspector is not subject to page CSP) and detach right away if we attached it.
-        const wasAttached = attachedDebuggers.has(tabId);
-        try {
-          const code = String(args.code);
-          let out = await cdpSend(tabId, 'Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true, userGesture: true });
-          if (out?.exceptionDetails?.exception?.className === 'SyntaxError') {
-            out = await cdpSend(tabId, 'Runtime.evaluate', { expression: `(function(){ ${code}\n})()`, awaitPromise: true, returnByValue: true, userGesture: true });
+      const evalTimeout = Number(args.timeout_ms) > 0 ? Math.min(60000, Number(args.timeout_ms)) : 10000;
+      const frameId = parseFrameArg(args.frame) ?? 0;
+      const dialogSpec = normalizeDialogOption(args);
+      return await withOptionalDialogHandler(tabId, dialogSpec, async () => {
+        const res = await runInPage(tabId, pageEval, [args.code], 'MAIN', { timeoutMs: evalTimeout, frameId });
+        if (res?.cspBlocked) {
+          // Strict page CSP / Trusted Types forbids string eval. Fall back to the debugger
+          // (V8 inspector is not subject to page CSP) and detach right away if we attached it.
+          const wasAttached = attachedDebuggers.has(tabId);
+          try {
+            const code = String(args.code);
+            let out = await cdpSend(tabId, 'Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true, userGesture: true }, evalTimeout);
+            if (out?.exceptionDetails?.exception?.className === 'SyntaxError') {
+              out = await cdpSend(tabId, 'Runtime.evaluate', { expression: `(function(){ ${code}\n})()`, awaitPromise: true, returnByValue: true, userGesture: true }, evalTimeout);
+            }
+            if (out?.exceptionDetails) {
+              throw new Error(out.exceptionDetails.exception?.description || out.exceptionDetails.text || 'Evaluate failed');
+            }
+            const value = out?.result?.value;
+            return { type: typeof value, value, via: 'cdp' };
+          } finally {
+            if (!wasAttached && !networkCaptures.get(tabId)?.active && !dialogSpec) await detachDebugger(tabId);
           }
-          if (out?.exceptionDetails) {
-            throw new Error(out.exceptionDetails.exception?.description || out.exceptionDetails.text || 'Evaluate failed');
-          }
-          const value = out?.result?.value;
-          return { type: typeof value, value, via: 'cdp' };
-        } finally {
-          if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
         }
-      }
-      if (!res?.ok) throw new Error(res?.error || 'Evaluate failed');
-      return { type: typeof res.value, value: res.value };
+        if (!res?.ok) throw new Error(res?.error || 'Evaluate failed');
+        return { type: typeof res.value, value: res.value };
+      });
     }
 
     case 'hover': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
       if (!args.selector) throw new Error('Specify selector for hover');
-      const rect = await runInPage(tabId, pageLocateRect, [args.selector], 'ISOLATED');
+      const target = await runOnTargetElement(tabId, args.selector, pageLocateRect, [], {
+        frame: args.frame,
+        timeoutMs: 10000,
+      });
+      const rect = target.res;
       if (!rect?.found) throw new Error(`Element not found: ${args.selector}`);
-      await cdpSend(tabId, 'Input.dispatchMouseEvent', {
-        type: 'mouseMoved',
-        x: rect.x,
-        y: rect.y,
+      await maybeRenderAiCursor(tabId, args, sessionName, 'Hovering...', { x: rect.x, y: rect.y });
+      await withForegroundForInput(tabId, async () => {
+        await cdpSend(tabId, 'Input.dispatchMouseEvent', {
+          type: 'mouseMoved',
+          x: rect.x,
+          y: rect.y,
+        });
       });
       return { success: true, selector: args.selector, x: rect.x, y: rect.y };
     }
 
     case 'scroll': {
       const tabId = getTargetTabId(sessionName, args);
-      await ensureTabExists(tabId);
+      const tab = await ensureTabExists(tabId);
       if (args.to !== undefined && args.to !== null && String(args.to).trim() !== '') {
         const to = String(args.to).trim();
-        const res = await runInPage(tabId, pageScrollToTarget, [to], 'ISOLATED');
-        if (!res?.found) throw new Error(`Element not found: ${to}`);
+        if (to === 'top' || to === 'bottom') {
+          const frameId = parseFrameArg(args.frame) ?? 0;
+          const res = await runInPage(tabId, pageScrollToTarget, [to], 'ISOLATED', { timeoutMs: 10000, frameId });
+          if (!res?.found) throw new Error(`Element not found: ${to}`);
+          return {
+            success: true,
+            scrollY: res.scrollY,
+            maxScrollY: res.maxScrollY,
+            scrollPercent: res.scrollPercent,
+          };
+        }
+        const target = await runOnTargetElement(tabId, to, pageScrollToTarget, [], {
+          frame: args.frame,
+          timeoutMs: 10000,
+        });
+        if (!target.res?.found) throw new Error(`Element not found: ${to}`);
         return {
           success: true,
-          scrollY: res.scrollY,
-          maxScrollY: res.maxScrollY,
-          scrollPercent: res.scrollPercent,
+          scrollY: target.res.scrollY,
+          maxScrollY: target.res.maxScrollY,
+          scrollPercent: target.res.scrollPercent,
         };
       }
       const rawDelta = args.delta_y !== undefined && args.delta_y !== null ? Number(args.delta_y) : 400;
@@ -1463,6 +4201,19 @@ async function executeCommand(action, args, sessionName) {
       const steps = Math.min(100, Math.max(1, Math.round(Number(args.steps) || 1)));
       const rawInterval = args.interval_ms !== undefined && args.interval_ms !== null ? Number(args.interval_ms) : 35;
       const intervalMs = Math.min(200, Math.max(0, Number.isFinite(rawInterval) ? rawInterval : 35));
+      if (!tab.active && !attachedDebuggers.has(tabId)) {
+        const frameId = parseFrameArg(args.frame) ?? 0;
+        const metrics = await runInPage(tabId, pageScrollByDelta, [deltaY, steps, intervalMs], 'ISOLATED', {
+          timeoutMs: Math.max(10000, steps * intervalMs + 5000),
+          frameId,
+        });
+        return {
+          success: true,
+          scrollY: metrics.scrollY,
+          maxScrollY: metrics.maxScrollY,
+          scrollPercent: metrics.scrollPercent,
+        };
+      }
       let dispatched = 0;
       for (let i = 0; i < steps; i += 1) {
         const stepDelta = i === steps - 1 ? deltaY - dispatched : deltaY / steps;
@@ -1478,7 +4229,7 @@ async function executeCommand(action, args, sessionName) {
           await new Promise((r) => setTimeout(r, intervalMs));
         }
       }
-      const metrics = await runInPage(tabId, pageScrollMetrics, [], 'ISOLATED');
+      const metrics = await runInPage(tabId, pageScrollMetrics, [], 'ISOLATED', { timeoutMs: 8000 });
       return {
         success: true,
         scrollY: metrics.scrollY,
@@ -1576,7 +4327,7 @@ async function executeCommand(action, args, sessionName) {
         if (capture && await runInPage(tabId, motionProbeResult, [id, 'changed'], 'ISOLATED')) {
           await capturePhase('after_first_change');
         }
-        const result = await runInPage(tabId, motionProbeResult, [id, 'done'], 'ISOLATED');
+        const result = await runInPage(tabId, motionProbeResult, [id, 'done'], 'ISOLATED', { timeoutMs: duration + 5000 });
         await capturePhase('after_observation');
         return { ...result, duration_ms: duration, settle_ms: settle, screenshots, capture_errors: errors };
       } catch (error) {
@@ -1590,80 +4341,93 @@ async function executeCommand(action, args, sessionName) {
     case 'mouse_click': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
-      const rect = await runInPage(tabId, pageLocateRect, [args.selector], 'ISOLATED');
+      const target = await runOnTargetElement(tabId, args.selector, pageLocateRect, [], {
+        frame: args.frame,
+        timeoutMs: 10000,
+      });
+      const rect = target.res;
       if (!rect?.found) throw new Error(`Element not found: ${args.selector}`);
-      if (args.focus_emulation) {
-        await cdpSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true });
-      }
-      await cdpSend(tabId, 'Input.dispatchMouseEvent', {
-        type: 'mouseMoved',
-        x: rect.x,
-        y: rect.y,
+      const dialogSpec = normalizeDialogOption(args);
+      return await withForegroundForInput(tabId, async () => {
+        return await withOptionalDialogHandler(tabId, dialogSpec, async () => {
+          if (args.focus_emulation) {
+            await cdpSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true });
+          }
+          await cdpSend(tabId, 'Input.dispatchMouseEvent', {
+            type: 'mouseMoved',
+            x: rect.x,
+            y: rect.y,
+          });
+          await cdpSend(tabId, 'Input.dispatchMouseEvent', {
+            type: 'mousePressed',
+            x: rect.x,
+            y: rect.y,
+            button: 'left',
+            clickCount: 1,
+          });
+          await cdpSend(tabId, 'Input.dispatchMouseEvent', {
+            type: 'mouseReleased',
+            x: rect.x,
+            y: rect.y,
+            button: 'left',
+            clickCount: 1,
+          });
+          return { success: true, tag: rect.tag, text: rect.text, x: rect.x, y: rect.y };
+        });
       });
-      await cdpSend(tabId, 'Input.dispatchMouseEvent', {
-        type: 'mousePressed',
-        x: rect.x,
-        y: rect.y,
-        button: 'left',
-        clickCount: 1,
-      });
-      await cdpSend(tabId, 'Input.dispatchMouseEvent', {
-        type: 'mouseReleased',
-        x: rect.x,
-        y: rect.y,
-        button: 'left',
-        clickCount: 1,
-      });
-      return { success: true, tag: rect.tag, text: rect.text, x: rect.x, y: rect.y };
     }
 
     case 'send_keys': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
-      if (args.focus_emulation) {
-        await cdpSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true });
-      }
-      const raw = String(args.keys || '');
-      const parts = raw.split('+').map((s) => s.trim()).filter(Boolean);
-      const mainKey = parts[parts.length - 1] || raw;
-      const isMac = /mac/i.test(navigator.userAgent || '');
-      let modifiers = 0;
-      for (const p of parts.slice(0, -1)) {
-        const lower = p.toLowerCase();
-        if (lower === 'alt' || lower === 'option') modifiers |= 1;
-        else if (lower === 'ctrl' || lower === 'control') modifiers |= 2;
-        else if (lower === 'meta' || lower === 'cmd' || lower === 'command') modifiers |= 4;
-        else if (lower === 'mod') modifiers |= isMac ? 4 : 2;
-        else if (lower === 'shift') modifiers |= 8;
-      }
-      const keyMap = {
-        Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 },
-        Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
-        Tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
-        Backspace: { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 },
-        ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
-        ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 },
-        Space: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 },
-      };
-      const spec = keyMap[mainKey] || {
-        key: mainKey,
-        code: mainKey.length === 1 ? `Key${mainKey.toUpperCase()}` : mainKey,
-        windowsVirtualKeyCode: mainKey.length === 1 ? mainKey.toUpperCase().charCodeAt(0) : 0,
-      };
-      const repeat = Math.min(20, Math.max(1, Number(args.repeat) || 1));
-      for (let i = 0; i < repeat; i++) {
-        await cdpSend(tabId, 'Input.dispatchKeyEvent', {
-          type: 'keyDown',
-          modifiers,
-          ...spec,
-        });
-        await cdpSend(tabId, 'Input.dispatchKeyEvent', {
-          type: 'keyUp',
-          modifiers,
-          ...spec,
-        });
-      }
-      return { success: true, dispatched: raw, repeat, os: isMac ? 'mac' : (/win/i.test(navigator.userAgent || '') ? 'win' : 'linux') };
+      const dialogSpec = normalizeDialogOption(args);
+      const wasAttached = attachedDebuggers.has(tabId);
+      return await withForegroundForInput(tabId, async () => {
+        try {
+          return await withOptionalDialogHandler(tabId, dialogSpec, async () => {
+            if (args.focus_emulation || typeof args.text === 'string') {
+              await ensureDebugger(tabId, 5000);
+              await cdpSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
+            }
+            if (args.selector) {
+              const focused = await runOnTargetElement(tabId, args.selector, pagePrepareTypeFocus, [false], {
+                frame: args.frame,
+                timeoutMs: 8000,
+              });
+              if (!focused.res?.success) throw new Error(focused.res?.error || `Element not found: ${args.selector}`);
+            }
+            const repeat = Math.min(20, Math.max(1, Number(args.repeat) || 1));
+            const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+            const os = /mac/i.test(ua) ? 'mac' : (/win/i.test(ua) ? 'win' : 'linux');
+            if (typeof args.text === 'string' && args.text.length > 0 && !args.keys) {
+              for (let i = 0; i < repeat; i += 1) {
+                await cdpSend(tabId, 'Input.insertText', { text: args.text });
+              }
+              return { success: true, dispatched: args.text, mode: 'insertText', repeat, os };
+            }
+            const raw = String(args.keys ?? '');
+            if (!raw) throw new Error('Specify keys or text for send_keys');
+            const resolved = resolveKeySpec(raw, ua);
+            for (let i = 0; i < repeat; i += 1) {
+              await cdpSend(tabId, 'Input.dispatchKeyEvent', {
+                type: 'keyDown',
+                modifiers: resolved.modifiers,
+                ...resolved.keyDown,
+              });
+              await cdpSend(tabId, 'Input.dispatchKeyEvent', {
+                type: 'keyUp',
+                modifiers: resolved.modifiers,
+                ...resolved.keyUp,
+              });
+            }
+            return { success: true, dispatched: raw, repeat, os: resolved.os };
+          });
+        } finally {
+          if (!wasAttached && !networkCaptures.get(tabId)?.active && !dialogSpec) {
+            await detachDebugger(tabId);
+          }
+        }
+      });
     }
 
     case 'screenshot': {
@@ -1671,39 +4435,92 @@ async function executeCommand(action, args, sessionName) {
       const tab = await ensureTabExists(tabId);
       const format = args.format === 'jpeg' ? 'jpeg' : 'png';
       const quality = format === 'jpeg' ? Math.min(100, Math.max(1, Number(args.quality) || 80)) : undefined;
+      const fullPage = args.full_page === true;
+      const hideUiForShot = args.include_cursor !== true;
+      let uiHiddenCount = 0;
 
-      // Use debugger for element-scoped or background capture; fast captureVisibleTab if active & full viewport
-      if (args.selector) {
-        const rect = await runInPage(tabId, pageLocateRect, [args.selector], 'ISOLATED');
-        if (!rect?.found) throw new Error(`Element not found: ${args.selector}`);
-        const res = await cdpSend(tabId, 'Page.captureScreenshot', {
-          format,
-          ...(quality ? { quality } : {}),
-          clip: {
-            x: Math.max(0, rect.x - rect.width / 2),
-            y: Math.max(0, rect.y - rect.height / 2),
-            width: Math.max(1, rect.width),
-            height: Math.max(1, rect.height),
-            scale: 1,
-          },
-        });
-        return { base64: res.data, format, pageTitle: tab.title || 'element' };
+      if (hideUiForShot) {
+        try {
+          uiHiddenCount = await runInPage(tabId, () => {
+            const els = document.querySelectorAll('[data-tabbeam-ui]');
+            if (!els.length) return 0;
+            for (const el of els) {
+              el.dataset.tabbeamPrevVis = el.style.visibility || '';
+              el.style.visibility = 'hidden';
+            }
+            return els.length;
+          }, [], 'ISOLATED', { frameId: 0, timeoutMs: 2000 }) || 0;
+        } catch {}
       }
 
-      if (tab.active && !attachedDebuggers.has(tabId)) {
-        const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {
-          format,
-          ...(quality ? { quality } : {}),
-        });
-        const base64 = dataUrl.split(',')[1] || '';
-        return { base64, format, pageTitle: tab.title || 'screenshot' };
-      }
+      try {
+        if (args.selector) {
+          const target = await runOnTargetElement(tabId, args.selector, pageLocateRect, [], {
+            frame: args.frame,
+            timeoutMs: 10000,
+          });
+          const rect = target.res;
+          if (!rect?.found) throw new Error(`Element not found: ${args.selector}`);
+          const wasAttached = attachedDebuggers.has(tabId);
+          try {
+            const res = await cdpSend(tabId, 'Page.captureScreenshot', {
+              format,
+              ...(quality ? { quality } : {}),
+              clip: {
+                x: Math.max(0, rect.x - rect.width / 2),
+                y: Math.max(0, rect.y - rect.height / 2),
+                width: Math.max(1, rect.width),
+                height: Math.max(1, rect.height),
+                scale: 1,
+              },
+            });
+            return { base64: res.data, format, pageTitle: tab.title || 'element' };
+          } finally {
+            if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
+          }
+        }
 
-      const res = await cdpSend(tabId, 'Page.captureScreenshot', {
-        format,
-        ...(quality ? { quality } : {}),
-      });
-      return { base64: res.data, format, pageTitle: tab.title || 'screenshot' };
+        if (!fullPage && tab.active && !attachedDebuggers.has(tabId)) {
+          try {
+            const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {
+              format,
+              ...(quality ? { quality } : {}),
+            });
+            const base64 = dataUrl.split(',')[1] || '';
+            if (base64) return { base64, format, pageTitle: tab.title || 'screenshot' };
+          } catch {
+            // Fall back to CDP when the window is minimized, occluded, or captureVisibleTab fails.
+          }
+        }
+
+        const wasAttached = attachedDebuggers.has(tabId);
+        try {
+          const res = await cdpSend(tabId, 'Page.captureScreenshot', {
+            format,
+            ...(quality ? { quality } : {}),
+            ...(fullPage ? { captureBeyondViewport: true } : {}),
+          });
+          return {
+            base64: res.data,
+            format,
+            pageTitle: tab.title || 'screenshot',
+            ...(fullPage ? { full_page: true } : {}),
+          };
+        } finally {
+          if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
+        }
+      } finally {
+        if (uiHiddenCount > 0) {
+          try {
+            await runInPage(tabId, () => {
+              for (const el of document.querySelectorAll('[data-tabbeam-ui]')) {
+                el.style.visibility = el.dataset.tabbeamPrevVis || '';
+                delete el.dataset.tabbeamPrevVis;
+              }
+            }, [], 'ISOLATED', { frameId: 0, timeoutMs: 2000 });
+          } catch {}
+        }
+      }
     }
 
     case 'save_as_pdf': {
@@ -1790,33 +4607,120 @@ async function executeCommand(action, args, sessionName) {
       // other's element, and cleanup always runs even when a CDP step throws.
       const marker = crypto.randomUUID();
       const markerSelector = `[data-tabbeam-upload-target="${marker}"]`;
+      let targetFrameId = 0;
       let node;
       try {
-        const tagged = await runInPage(
+        const taggedRes = await runOnTargetElement(
           tabId,
+          args.selector,
           (sel, token) => {
-            const el = sel.startsWith('@e') ? window.__tabbeamRefs?.get(sel) : document.querySelector(sel);
-            if (!el) return false;
+            const getShadowRoot = (el) => {
+              if (!el || el.nodeType !== 1) return null;
+              if (el.shadowRoot) return el.shadowRoot;
+              try {
+                if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+                  return chrome.dom.openOrClosedShadowRoot(el) || null;
+                }
+              } catch {}
+              return null;
+            };
+            const findDeep = (rootNode, s) => {
+              if (!rootNode || !s) return null;
+              if (typeof rootNode.querySelector === 'function') {
+                try {
+                  const direct = rootNode.querySelector(s);
+                  if (direct) return direct;
+                } catch {}
+              }
+              const queue = [];
+              const rootSr = getShadowRoot(rootNode);
+              if (rootSr) queue.push(rootSr);
+              if (typeof rootNode.querySelectorAll === 'function') {
+                const all = rootNode.querySelectorAll('*');
+                for (let i = 0; i < all.length; i++) {
+                  const sr = getShadowRoot(all[i]);
+                  if (sr) queue.push(sr);
+                }
+              }
+              for (let i = 0; i < queue.length; i++) {
+                const sr = queue[i];
+                try {
+                  const hit = sr.querySelector(s);
+                  if (hit) return hit;
+                } catch {}
+                const nested = sr.querySelectorAll('*');
+                for (let j = 0; j < nested.length; j++) {
+                  const sr2 = getShadowRoot(nested[j]);
+                  if (sr2) queue.push(sr2);
+                }
+              }
+              return null;
+            };
+            const el = sel.startsWith('@e') ? window.__tabbeamRefs?.get(sel) : findDeep(document, sel);
+            if (!el) return { notFound: true };
             el.setAttribute('data-tabbeam-upload-target', token);
-            return true;
+            return { tagged: true };
           },
-          [args.selector, marker],
-          'ISOLATED',
+          [marker],
+          { frame: args.frame, timeoutMs: 10000 },
         );
-        if (!tagged) throw new Error(`Upload input not found: ${args.selector}`);
-        const doc = await cdpSend(tabId, 'DOM.getDocument', { depth: 1 });
+        targetFrameId = taggedRes.frameId;
+        if (!taggedRes.res?.tagged) throw new Error(`Upload input not found: ${args.selector}`);
+        const doc = await cdpSend(tabId, 'DOM.getDocument', { depth: -1, pierce: true });
         node = await cdpSend(tabId, 'DOM.querySelector', {
           nodeId: doc.root.nodeId,
           selector: markerSelector,
         });
+        if (!node?.nodeId) {
+          const flat = await cdpSend(tabId, 'DOM.getFlattenedDocument', { depth: -1, pierce: true }).catch(() => null);
+          const found = (flat?.nodes || []).find((n) => {
+            const attrs = n.attributes || [];
+            for (let i = 0; i < attrs.length; i += 2) {
+              if (attrs[i] === 'data-tabbeam-upload-target' && attrs[i + 1] === marker) return true;
+            }
+            return false;
+          });
+          if (found?.nodeId) node = { nodeId: found.nodeId };
+        }
         if (!node?.nodeId) throw new Error('Could not resolve upload input nodeId');
         await cdpSend(tabId, 'DOM.setFileInputFiles', { nodeId: node.nodeId, files });
       } finally {
         await runInPage(
           tabId,
-          (token) => document.querySelector(`[data-tabbeam-upload-target="${token}"]`)?.removeAttribute('data-tabbeam-upload-target'),
+          (token) => {
+            const getShadowRoot = (el) => {
+              if (!el || el.nodeType !== 1) return null;
+              if (el.shadowRoot) return el.shadowRoot;
+              try {
+                if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+                  return chrome.dom.openOrClosedShadowRoot(el) || null;
+                }
+              } catch {}
+              return null;
+            };
+            const sel = `[data-tabbeam-upload-target="${token}"]`;
+            const direct = document.querySelector(sel);
+            if (direct) { direct.removeAttribute('data-tabbeam-upload-target'); return; }
+            const queue = [];
+            if (typeof document.querySelectorAll === 'function') {
+              for (const el of document.querySelectorAll('*')) {
+                const sr = getShadowRoot(el);
+                if (sr) queue.push(sr);
+              }
+            }
+            for (let i = 0; i < queue.length; i++) {
+              const sr = queue[i];
+              const hit = sr.querySelector(sel);
+              if (hit) { hit.removeAttribute('data-tabbeam-upload-target'); return; }
+              for (const el of sr.querySelectorAll('*')) {
+                const sr2 = getShadowRoot(el);
+                if (sr2) queue.push(sr2);
+              }
+            }
+          },
           [marker],
           'ISOLATED',
+          { frameId: targetFrameId, timeoutMs: 5000 },
         ).catch(() => {});
       }
       return { success: true, fileCount: files.length };
@@ -1838,6 +4742,13 @@ async function executeCommand(action, args, sessionName) {
       return { success: true, detached: list };
     }
 
+    case 'reload_extension': {
+      setTimeout(() => {
+        try { chrome.runtime.reload(); } catch {}
+      }, 50);
+      return { reloading: true };
+    }
+
     default:
       throw new Error(`Unsupported action: ${action}`);
   }
@@ -1851,6 +4762,7 @@ function scheduleReconnect() {
     reconnectTimer = null;
     connect();
   }, reconnectDelayMs);
+  reconnectTimer.unref?.();
   reconnectDelayMs = Math.min(10000, Math.floor(reconnectDelayMs * 1.5));
 }
 
@@ -1931,6 +4843,7 @@ async function connect() {
     const pairingToken = await resolvePairingToken({ forceReload: shouldReload });
     if (!wsUrl) {
       pairingRequired = true;
+      scheduleReconnect();
       return;
     }
     if (ws) return;
@@ -2034,6 +4947,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     });
     return true;
   }
+  if (msg?.type === 'set_ai_cursor') {
+    if (msg.enabled !== undefined) aiCursorEnabled = Boolean(msg.enabled);
+    if (msg.soundEnabled !== undefined) aiCursorSoundEnabled = Boolean(msg.soundEnabled);
+    sendResponse({ ok: true, aiCursorEnabled, aiCursorSoundEnabled });
+    return true;
+  }
   if (msg?.type === 'reconnect') {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
@@ -2051,12 +4970,32 @@ connect();
 
 // Exposed for Node-based unit tests; importing this module in Chrome is unaffected.
 export const __test = {
+  handleCommand,
   executeCommand,
   sessions,
+  tabQueues,
   snapshotCursors,
+  snapshotBaselines,
+  recentDownloads,
   networkCaptures,
   attachedDebuggers,
+  debuggerAttachInFlight,
+  debuggerDetachInFlight,
+  armedDialogHandlers,
   statusUrlFor,
   probeDaemon,
   pageSnapshot,
+  pageFind,
+  pageRead,
+  pageResolveClick,
+  pageResolveFill,
+  pageFillFormLocal,
+  pagePrepareTypeFocus,
+  pageScrollToTarget,
+  parseRefSelector,
+  rewriteRef,
+  normalizeDialogOption,
+  resolveKeySpec,
+  resolveCursorConfig,
+  pageRenderAiCursor,
 };

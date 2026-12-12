@@ -6,18 +6,22 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { DEFAULT_HOST, DEFAULT_PORT, makeWsUrl, readApiToken, resolveConfig } from './config.mjs';
+import {
+  DEFAULT_HOST,
+  DEFAULT_PORT,
+  makeWsUrl,
+  readApiToken,
+  resolveConfig,
+  resolveDataDir,
+  resolveOutputDir,
+} from './config.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const LOCAL_PAIRING_FILE = path.resolve(__dirname, '..', 'extension', 'pairing.local.json');
-const STABLE_PAIRING_FILE = path.join(os.homedir(), '.config', 'tabbeam-browser', 'extension', 'pairing.local.json');
 
-const OUTPUT_DIR = path.join(os.tmpdir(), 'tabbeam-browser');
 const STARTED_AT = Date.now();
 const BODY_TIMEOUT_MS = 30000;
-
-fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
 // A closed stdout/stderr pipe (parent terminal or supervisor went away) must not
 // crash the daemon; EPIPE is expected during shutdown and harmless.
@@ -37,7 +41,7 @@ function sanitizeFilename(name, fallback = 'capture') {
   return cleaned || fallback;
 }
 
-export function writeBinaryArtifact(base64Data, defaultExt, explicitPath, suggestedTitle) {
+export function writeBinaryArtifact(base64Data, defaultExt, explicitPath, suggestedTitle, env = process.env) {
   const buf = Buffer.from(base64Data, 'base64');
   let targetPath = explicitPath ? path.resolve(String(explicitPath)) : '';
   if (!targetPath) {
@@ -46,10 +50,10 @@ export function writeBinaryArtifact(base64Data, defaultExt, explicitPath, sugges
     // Random suffix keeps concurrent captures with the same title/timestamp from
     // overwriting each other when several commands finish within the same ms.
     const unique = crypto.randomBytes(4).toString('hex');
-    targetPath = path.join(OUTPUT_DIR, `${safeTitle}-${stamp}-${unique}.${defaultExt}`);
+    targetPath = path.join(resolveOutputDir(env), `${safeTitle}-${stamp}-${unique}.${defaultExt}`);
   }
-  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-  fs.writeFileSync(targetPath, buf);
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(targetPath, buf, { mode: 0o600 });
   return { path: targetPath, sizeBytes: buf.length };
 }
 
@@ -264,6 +268,7 @@ export function postProcessResult(action, args, reply) {
         path: savedPath,
         sizeBytes,
         mimeType: `image/${format}`,
+        ...(data.full_page ? { full_page: true } : {}),
       },
     };
   }
@@ -286,6 +291,26 @@ export function postProcessResult(action, args, reply) {
     };
   }
 
+  if (action === 'wait_for_download' && args?.read_text && data.state === 'complete' && data.filename) {
+    try {
+      const stat = fs.statSync(data.filename);
+      if (stat.isFile() && stat.size <= 256 * 1024) {
+        const raw = fs.readFileSync(data.filename, 'utf8');
+        const maxChars = Math.min(8192, Math.max(200, Number(args.max_chars) || 4096));
+        return {
+          ...reply,
+          data: {
+            ...data,
+            text: raw.slice(0, maxChars),
+            truncated: raw.length > maxChars,
+          },
+        };
+      }
+    } catch (err) {
+      return { ...reply, data: { ...data, read_error: err?.message || String(err) } };
+    }
+  }
+
   return reply;
 }
 
@@ -293,36 +318,46 @@ export function postProcessResult(action, args, reply) {
 // with a substitute HOME (tests, sandboxes) or with TABBEAM_BROWSER_SKIP_LOCAL_PAIRING=1
 // must not overwrite it, or the developer's live extension gets a wrong port/token.
 export function pairingTargets(env = process.env) {
-  const targets = [STABLE_PAIRING_FILE];
+  const stablePairingFile = path.join(resolveDataDir(env), 'extension', 'pairing.local.json');
+  const targets = [stablePairingFile];
   let realHome = null;
   try { realHome = os.userInfo().homedir; } catch { /* no passwd entry */ }
   const homeOverridden = realHome && path.resolve(os.homedir()) !== path.resolve(realHome);
-  if (env.TABBEAM_BROWSER_SKIP_LOCAL_PAIRING !== '1' && !homeOverridden) targets.unshift(LOCAL_PAIRING_FILE);
+  if (
+    env.TABBEAM_BROWSER_SKIP_LOCAL_PAIRING !== '1' &&
+    !homeOverridden &&
+    path.resolve(stablePairingFile) !== path.resolve(LOCAL_PAIRING_FILE)
+  ) {
+    targets.unshift(LOCAL_PAIRING_FILE);
+  }
   return targets;
 }
 
-export function loadPairingTokens({ wsUrl = makeWsUrl(DEFAULT_HOST, DEFAULT_PORT) } = {}) {
-  const configRoot = path.join(os.homedir(), '.config');
-  const files = [
-    path.join(configRoot, 'tabbeam-browser', 'pairing-token'),
-    path.join(configRoot, 'lanbo-browser-bridge', 'pairing-token'),
-  ];
-  const [primaryDir] = files;
-  fs.mkdirSync(path.dirname(primaryDir), { recursive: true, mode: 0o700 });
+export function loadPairingTokens({ wsUrl = makeWsUrl(DEFAULT_HOST, DEFAULT_PORT), env = process.env } = {}) {
+  const dataDir = resolveDataDir(env);
+  const customDataDir = Boolean(
+    (env.TABBEAM_BROWSER_DATA_DIR && String(env.TABBEAM_BROWSER_DATA_DIR).trim()) ||
+    (env.LANBO_BRIDGE_DATA_DIR && String(env.LANBO_BRIDGE_DATA_DIR).trim()),
+  );
+  const files = [path.join(dataDir, 'pairing-token')];
+  if (!customDataDir) {
+    files.push(path.join(os.homedir(), '.config', 'lanbo-browser-bridge', 'pairing-token'));
+  }
+  const [primaryFile] = files;
+  fs.mkdirSync(path.dirname(primaryFile), { recursive: true, mode: 0o700 });
   if (!files.some((file) => fs.existsSync(file))) {
-    const tmp = path.join(path.dirname(primaryDir), crypto.randomUUID());
+    const tmp = path.join(path.dirname(primaryFile), crypto.randomUUID());
     fs.writeFileSync(tmp, crypto.randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 });
-    try { fs.linkSync(tmp, primaryDir); }
+    try { fs.linkSync(tmp, primaryFile); }
     catch (error) { if (error.code !== 'EEXIST') throw error; }
     finally { fs.unlinkSync(tmp); }
   }
   const tokens = files.filter((file) => fs.existsSync(file)).map((file) => fs.readFileSync(file, 'utf8').trim());
   if (!tokens.length || tokens.some((token) => !/^[a-f0-9]{64}$/.test(token))) throw new Error('Invalid pairing file');
-  for (const targetFile of pairingTargets()) {
+  for (const targetFile of pairingTargets(env)) {
     try {
-      if (fs.existsSync(path.dirname(targetFile))) {
-        fs.writeFileSync(targetFile, JSON.stringify({ token: tokens[0], wsUrl }) + '\n', { mode: 0o600 });
-      }
+      fs.mkdirSync(path.dirname(targetFile), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(targetFile, JSON.stringify({ token: tokens[0], wsUrl }) + '\n', { mode: 0o600 });
     } catch {
       // Ignore when extension directory is read-only or unavailable
     }
@@ -413,13 +448,14 @@ async function executeBatch(getActiveWs, pendingRequests, args, session, default
     }
   }
 
+  const compact = args.compact === true;
   const completed = stepSummaries.filter((s) => s.ok).length;
   const data = {
     completed,
     total: steps.length,
     total_ms: Date.now() - batchStart,
     tabId: currentTabId,
-    steps: stepSummaries,
+    ...(compact ? {} : { steps: stepSummaries }),
   };
   if (failedSteps.length) data.failedSteps = failedSteps;
   if (returnMode === 'last') {
@@ -445,6 +481,77 @@ export function createBridgeServer(options = {}) {
   let activeExtensionWs = null;
   let extensionMeta = { version: null, profileHint: null, connectedAt: null };
   const pendingRequests = new Map();
+  const helloListeners = new Set();
+  let reloadInFlight = null;
+
+  async function doReloadExtension(timeoutMs = 10000) {
+    const prevWs = activeExtensionWs;
+    if (!prevWs || prevWs.readyState !== 1) {
+      return {
+        status: 503,
+        body: { ok: false, error: { code: 'extension_disconnected', message: 'Extension is not connected' } },
+      };
+    }
+    const previousVersion = extensionMeta.version;
+    const t0 = Date.now();
+    let resolveHello;
+    let oldClosed = prevWs.readyState !== 1;
+    const onOldClose = () => { oldClosed = true; };
+    prevWs.once?.('close', onOldClose);
+    const reconnected = new Promise((resolve) => { resolveHello = resolve; });
+    const listener = (wsNew, meta) => {
+      // A hello from a second extension instance must not satisfy this reload
+      // until the socket that received the reload command has actually closed.
+      if (oldClosed && wsNew !== prevWs) {
+        helloListeners.delete(listener);
+        resolveHello({ ok: true, meta });
+      }
+    };
+    helloListeners.add(listener);
+    const timer = setTimeout(() => {
+      helloListeners.delete(listener);
+      prevWs.removeListener?.('close', onOldClose);
+      resolveHello({ ok: false });
+    }, timeoutMs);
+    timer.unref?.();
+
+    const ack = await dispatchToExtension(prevWs, pendingRequests, 'reload_extension', {}, 'daemon', 4000);
+    if (!ack?.ok) {
+      clearTimeout(timer);
+      helloListeners.delete(listener);
+      prevWs.removeListener?.('close', onOldClose);
+      return { status: 502, body: ack };
+    }
+    const waitRes = await reconnected;
+    clearTimeout(timer);
+    prevWs.removeListener?.('close', onOldClose);
+    if (!waitRes.ok) {
+      return {
+        status: 504,
+        body: {
+          ok: false,
+          error: { code: 'reload_timeout', message: `Extension acknowledged reload but did not reconnect within ${timeoutMs}ms` },
+        },
+      };
+    }
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        reloaded: true,
+        previous_version: previousVersion,
+        extension_version: waitRes.meta?.version || extensionMeta.version,
+        reconnected_in_ms: Date.now() - t0,
+      },
+    };
+  }
+  function reloadExtension(timeoutMs = 10000) {
+    if (reloadInFlight) return reloadInFlight;
+    reloadInFlight = doReloadExtension(timeoutMs).finally(() => {
+      reloadInFlight = null;
+    });
+    return reloadInFlight;
+  }
   const server = http.createServer(async (req, res) => {
     try {
       const urlPath = (req.url || '/').split('?')[0];
@@ -465,6 +572,13 @@ export function createBridgeServer(options = {}) {
           capabilities: { tab_lifecycle: 1 },
           tab_id_arg: true,
         });
+      }
+
+      if (req.method === 'POST' && urlPath === '/reload') {
+        if (!hasApiAccess(req, apiToken)) return sendUnauthorized(res);
+        const result = await reloadExtension(10000);
+        if (res.destroyed || res.writableEnded) return;
+        return sendJson(res, result.status, result.body);
       }
 
       if (req.method === 'POST' && urlPath === '/command') {
@@ -559,6 +673,9 @@ export function createBridgeServer(options = {}) {
       activeExtensionWs = ws;
       extensionMeta = { version: msg.version, profileHint: msg.profileHint, connectedAt: new Date().toISOString() };
       ws.send(JSON.stringify({ type: 'paired' }));
+      for (const listener of Array.from(helloListeners)) {
+        try { listener(ws, extensionMeta); } catch {}
+      }
     };
     let authenticated = false;
 
@@ -618,12 +735,14 @@ export function createBridgeServer(options = {}) {
     });
   });
 
+  server.reloadExtension = reloadExtension;
   return server;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   let config;
   let server = null;
+  let extWatcher = null;
   try {
     config = resolveConfig();
   } catch (error) {
@@ -655,6 +774,45 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
         return;
       }
       console.log(`[tabbeam-browser] listening on http://${config.host}:${actualPort} (${actualWsUrl})`);
+      if (process.argv.includes('--watch-ext')) {
+        const extDir = path.resolve(__dirname, '..', 'extension');
+        let debounce = null;
+        const watchers = new Set();
+        const triggerReload = (filename) => {
+          clearTimeout(debounce);
+          debounce = setTimeout(() => {
+            server?.reloadExtension(8000).then((r) => {
+              if (r?.body?.ok) {
+                console.log(`[tabbeam-browser] hot-reloaded extension (${r.body.previous_version} -> ${r.body.extension_version}) on ${filename}`);
+              }
+            }).catch(() => {});
+          }, 350);
+          debounce.unref?.();
+        };
+        const addWatcher = (dir) => {
+          try {
+            const watcher = fs.watch(dir, (_evt, filename) => {
+              if (!filename || filename === 'pairing.local.json' || filename === '.DS_Store') return;
+              triggerReload(path.relative(extDir, path.join(dir, filename)));
+            });
+            watchers.add(watcher);
+          } catch {}
+        };
+        try {
+          const dirs = [extDir];
+          const walk = (dir) => {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              if (!entry.isDirectory() || entry.name === 'node_modules') continue;
+              const child = path.join(dir, entry.name);
+              dirs.push(child);
+              walk(child);
+            }
+          };
+          walk(extDir);
+          for (const dir of dirs) addWatcher(dir);
+          extWatcher = { close: () => { for (const watcher of watchers) watcher.close(); watchers.clear(); } };
+        } catch {}
+      }
     });
   }
 
@@ -662,6 +820,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const shutdown = () => {
     if (shuttingDown) return;
     shuttingDown = true;
+    try { extWatcher?.close(); } catch {}
     try { server?.closeBridge(); } catch {}
     process.exit(0);
   };

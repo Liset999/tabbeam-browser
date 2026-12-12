@@ -1,0 +1,1116 @@
+{
+  "env": {
+    "date": "2026-12-12T02:37:03.012Z",
+    "mode": "scripted",
+    "tool": "tabbeam-browser",
+    "extension_version": "1.4.7",
+    "node": "v22.23.4",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "os": "Darwin 27.2.0 arm64",
+    "rounds": 3
+  },
+  "totals": {
+    "levels_tested": 17,
+    "levels_passed_all_rounds": 17,
+    "levels_any_pass": 17
+  },
+  "cleanup_check": {
+    "leaked_before_sweep": 0,
+    "remaining_after_sweep": 0
+  },
+  "levels": [
+    {
+      "id": "L1_long_form",
+      "group": "L1",
+      "title": "Long Dynamic Form & Validation Retry",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 1026.8,
+      "median_calls": 31,
+      "median_bytes": 5239,
+      "median_est_tokens": 1310,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 679,
+      "median_calls": 8,
+      "median_bytes": 1094,
+      "median_est_tokens": 274,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3a_shadow_dom",
+      "group": "L3",
+      "title": "Open Shadow DOM Form",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 568.8,
+      "median_calls": 5,
+      "median_bytes": 658,
+      "median_est_tokens": 165,
+      "sample_notes": [
+        "snapshot_sees_shadow=true"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3b_iframe_same_origin",
+      "group": "L3",
+      "title": "Same-Origin Iframe Form",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 567.4,
+      "median_calls": 5,
+      "median_bytes": 955,
+      "median_est_tokens": 239,
+      "sample_notes": [
+        "snapshot_sees_same_origin_iframe_controls=true"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3c_iframe_cross_origin",
+      "group": "L3",
+      "title": "Cross-Origin Iframe Form",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 382.3,
+      "median_calls": 5,
+      "median_bytes": 1124,
+      "median_est_tokens": 281,
+      "sample_notes": [
+        "snapshot_sees_cross_origin_iframe_controls=true"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L4_async_lazy",
+      "group": "L4",
+      "title": "Async Wait, Toast & Lazy List",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 8145.4,
+      "median_calls": 18,
+      "median_bytes": 4860,
+      "median_est_tokens": 1215,
+      "sample_notes": [
+        "last_scroll=y:2791/max:3281 (85.07%)"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L5_strict_csp",
+      "group": "L5",
+      "title": "Strict CSP Page Evaluate",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 492.7,
+      "median_calls": 6,
+      "median_bytes": 488,
+      "median_est_tokens": 122,
+      "sample_notes": [
+        "evaluate_via=cdp, got_token=true"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L6_large_list",
+      "group": "L6",
+      "title": "3000-Item Large List Targeting",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 713.4,
+      "median_calls": 5,
+      "median_bytes": 12530,
+      "median_est_tokens": 3133,
+      "sample_notes": [
+        "snapshot_truncated=true (limit=400, candidates=3001), saw_2417_in_snapshot=false",
+        "find_returned_ref=@e401"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L7_new_tab",
+      "group": "L7",
+      "title": "New Tab (target=_blank) Flow",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 924.7,
+      "median_calls": 10,
+      "median_bytes": 11197,
+      "median_est_tokens": 2799,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8a_file_upload",
+      "group": "L8",
+      "title": "File Input Upload",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 578.7,
+      "median_calls": 4,
+      "median_bytes": 349,
+      "median_est_tokens": 87,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8b_js_dialog",
+      "group": "L8",
+      "title": "Native JS Confirm Dialog",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 467.2,
+      "median_calls": 3,
+      "median_bytes": 546,
+      "median_est_tokens": 137,
+      "sample_notes": [
+        "dialog_handled=true"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8c_contenteditable",
+      "group": "L8",
+      "title": "ContentEditable Rich Editor",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 437.9,
+      "median_calls": 4,
+      "median_bytes": 374,
+      "median_est_tokens": 94,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L9_occluded_click",
+      "group": "L9",
+      "title": "Occluded Modal Overlay Click",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 457.6,
+      "median_calls": 5,
+      "median_bytes": 531,
+      "median_est_tokens": 133,
+      "sample_notes": [
+        "occlusion detected: {\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "click",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        }
+      ]
+    },
+    {
+      "id": "L10_combobox_drag",
+      "group": "L10",
+      "title": "Keyboard Combobox & Slider Drag",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 1191.4,
+      "median_calls": 7,
+      "median_bytes": 602,
+      "median_est_tokens": 151,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L11_download_flow",
+      "group": "L11",
+      "title": "File Export Download Verification",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 701.2,
+      "median_calls": 6,
+      "median_bytes": 896,
+      "median_est_tokens": 224,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L12_closed_shadow_nested_iframe",
+      "group": "L12",
+      "title": "SPA + Nested Iframes + Closed Shadow DOM",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 1780.1,
+      "median_calls": 7,
+      "median_bytes": 1289,
+      "median_est_tokens": 322,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L13_frontend_replicate",
+      "group": "L13",
+      "title": "Frontend Design Tokens + Hover + WAAPI Motion Replicate",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 5645,
+      "median_calls": 6,
+      "median_bytes": 1421,
+      "median_est_tokens": 355,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    }
+  ],
+  "raw_runs": {
+    "L1_long_form": [
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "wall_ms": 1360.3,
+        "call_count": 31,
+        "tool_ms": 1325.1,
+        "response_bytes": 5239,
+        "est_tokens": 1310,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "wall_ms": 801.3,
+        "call_count": 31,
+        "tool_ms": 781.8,
+        "response_bytes": 5239,
+        "est_tokens": 1310,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "wall_ms": 1026.8,
+        "call_count": 31,
+        "tool_ms": 1002.5,
+        "response_bytes": 5239,
+        "est_tokens": 1310,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 715.3,
+        "call_count": 8,
+        "tool_ms": 689.2,
+        "response_bytes": 1094,
+        "est_tokens": 274,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 679,
+        "call_count": 8,
+        "tool_ms": 665.1,
+        "response_bytes": 1094,
+        "est_tokens": 274,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 608.8,
+        "call_count": 8,
+        "tool_ms": 594.3,
+        "response_bytes": 1094,
+        "est_tokens": 274,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L3a_shadow_dom": [
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": true,
+        "wall_ms": 586.5,
+        "call_count": 5,
+        "tool_ms": 545.1,
+        "response_bytes": 658,
+        "est_tokens": 165,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_shadow=true"
+        ]
+      },
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": true,
+        "wall_ms": 566.7,
+        "call_count": 5,
+        "tool_ms": 521.3,
+        "response_bytes": 658,
+        "est_tokens": 165,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_shadow=true"
+        ]
+      },
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": true,
+        "wall_ms": 568.8,
+        "call_count": 5,
+        "tool_ms": 529.9,
+        "response_bytes": 658,
+        "est_tokens": 165,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_shadow=true"
+        ]
+      }
+    ],
+    "L3b_iframe_same_origin": [
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "wall_ms": 647.7,
+        "call_count": 5,
+        "tool_ms": 623.3,
+        "response_bytes": 955,
+        "est_tokens": 239,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_same_origin_iframe_controls=true"
+        ]
+      },
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "wall_ms": 567.4,
+        "call_count": 5,
+        "tool_ms": 548.8,
+        "response_bytes": 955,
+        "est_tokens": 239,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_same_origin_iframe_controls=true"
+        ]
+      },
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "wall_ms": 559.5,
+        "call_count": 5,
+        "tool_ms": 530.4,
+        "response_bytes": 955,
+        "est_tokens": 239,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_same_origin_iframe_controls=true"
+        ]
+      }
+    ],
+    "L3c_iframe_cross_origin": [
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "wall_ms": 382,
+        "call_count": 5,
+        "tool_ms": 340.7,
+        "response_bytes": 1124,
+        "est_tokens": 281,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_cross_origin_iframe_controls=true"
+        ]
+      },
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "wall_ms": 427.8,
+        "call_count": 5,
+        "tool_ms": 408.3,
+        "response_bytes": 1124,
+        "est_tokens": 281,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_cross_origin_iframe_controls=true"
+        ]
+      },
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "wall_ms": 382.3,
+        "call_count": 5,
+        "tool_ms": 360.9,
+        "response_bytes": 1124,
+        "est_tokens": 281,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_cross_origin_iframe_controls=true"
+        ]
+      }
+    ],
+    "L4_async_lazy": [
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "wall_ms": 7056.4,
+        "call_count": 18,
+        "tool_ms": 7029.5,
+        "response_bytes": 4860,
+        "est_tokens": 1215,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "last_scroll=y:2791/max:3281 (85.07%)"
+        ]
+      },
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "wall_ms": 8145.4,
+        "call_count": 18,
+        "tool_ms": 8104.4,
+        "response_bytes": 4860,
+        "est_tokens": 1215,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "last_scroll=y:2791/max:3281 (85.07%)"
+        ]
+      },
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "wall_ms": 8214,
+        "call_count": 18,
+        "tool_ms": 8174,
+        "response_bytes": 4860,
+        "est_tokens": 1215,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "last_scroll=y:2791/max:3281 (85.07%)"
+        ]
+      }
+    ],
+    "L5_strict_csp": [
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 492.7,
+        "call_count": 6,
+        "tool_ms": 448.5,
+        "response_bytes": 488,
+        "est_tokens": 122,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "evaluate_via=cdp, got_token=true"
+        ]
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 463.4,
+        "call_count": 6,
+        "tool_ms": 441.3,
+        "response_bytes": 488,
+        "est_tokens": 122,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "evaluate_via=cdp, got_token=true"
+        ]
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 522.6,
+        "call_count": 6,
+        "tool_ms": 479.2,
+        "response_bytes": 488,
+        "est_tokens": 122,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "evaluate_via=cdp, got_token=true"
+        ]
+      }
+    ],
+    "L6_large_list": [
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 718.2,
+        "call_count": 5,
+        "tool_ms": 701,
+        "response_bytes": 12530,
+        "est_tokens": 3133,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_truncated=true (limit=400, candidates=3001), saw_2417_in_snapshot=false",
+          "find_returned_ref=@e401"
+        ]
+      },
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 713.4,
+        "call_count": 5,
+        "tool_ms": 697.7,
+        "response_bytes": 12530,
+        "est_tokens": 3133,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_truncated=true (limit=400, candidates=3001), saw_2417_in_snapshot=false",
+          "find_returned_ref=@e401"
+        ]
+      },
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 613.3,
+        "call_count": 5,
+        "tool_ms": 597.6,
+        "response_bytes": 12530,
+        "est_tokens": 3133,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_truncated=true (limit=400, candidates=3001), saw_2417_in_snapshot=false",
+          "find_returned_ref=@e401"
+        ]
+      }
+    ],
+    "L7_new_tab": [
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "wall_ms": 1155.3,
+        "call_count": 10,
+        "tool_ms": 852.7,
+        "response_bytes": 11197,
+        "est_tokens": 2799,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "wall_ms": 918.5,
+        "call_count": 9,
+        "tool_ms": 850.6,
+        "response_bytes": 6297,
+        "est_tokens": 1574,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "wall_ms": 924.7,
+        "call_count": 10,
+        "tool_ms": 651,
+        "response_bytes": 11197,
+        "est_tokens": 2799,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L8a_file_upload": [
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "wall_ms": 540.2,
+        "call_count": 4,
+        "tool_ms": 497.1,
+        "response_bytes": 349,
+        "est_tokens": 87,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "wall_ms": 578.7,
+        "call_count": 4,
+        "tool_ms": 534.5,
+        "response_bytes": 349,
+        "est_tokens": 87,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "wall_ms": 586.6,
+        "call_count": 4,
+        "tool_ms": 537.7,
+        "response_bytes": 349,
+        "est_tokens": 87,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L8b_js_dialog": [
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "wall_ms": 498.2,
+        "call_count": 3,
+        "tool_ms": 472.3,
+        "response_bytes": 546,
+        "est_tokens": 137,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "dialog_handled=true"
+        ]
+      },
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "wall_ms": 453.6,
+        "call_count": 3,
+        "tool_ms": 424.3,
+        "response_bytes": 546,
+        "est_tokens": 137,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "dialog_handled=true"
+        ]
+      },
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "wall_ms": 467.2,
+        "call_count": 3,
+        "tool_ms": 440.2,
+        "response_bytes": 546,
+        "est_tokens": 137,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "dialog_handled=true"
+        ]
+      }
+    ],
+    "L8c_contenteditable": [
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 432.5,
+        "call_count": 4,
+        "tool_ms": 412.5,
+        "response_bytes": 374,
+        "est_tokens": 94,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 437.9,
+        "call_count": 4,
+        "tool_ms": 417.3,
+        "response_bytes": 374,
+        "est_tokens": 94,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 438.3,
+        "call_count": 4,
+        "tool_ms": 420,
+        "response_bytes": 374,
+        "est_tokens": 94,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L9_occluded_click": [
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "wall_ms": 457.6,
+        "call_count": 5,
+        "tool_ms": 444.1,
+        "response_bytes": 531,
+        "est_tokens": 133,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "occlusion detected: {\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        ]
+      },
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "wall_ms": 453.7,
+        "call_count": 5,
+        "tool_ms": 433.7,
+        "response_bytes": 531,
+        "est_tokens": 133,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "occlusion detected: {\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        ]
+      },
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "wall_ms": 593.6,
+        "call_count": 5,
+        "tool_ms": 553.1,
+        "response_bytes": 531,
+        "est_tokens": 133,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "occlusion detected: {\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        ]
+      }
+    ],
+    "L10_combobox_drag": [
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "wall_ms": 1130,
+        "call_count": 7,
+        "tool_ms": 1107.6,
+        "response_bytes": 602,
+        "est_tokens": 151,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "wall_ms": 1194.1,
+        "call_count": 7,
+        "tool_ms": 1180.9,
+        "response_bytes": 602,
+        "est_tokens": 151,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "wall_ms": 1191.4,
+        "call_count": 7,
+        "tool_ms": 1173.5,
+        "response_bytes": 602,
+        "est_tokens": 151,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L11_download_flow": [
+      {
+        "levelId": "L11_download_flow",
+        "passed": true,
+        "wall_ms": 932.9,
+        "call_count": 6,
+        "tool_ms": 894.1,
+        "response_bytes": 896,
+        "est_tokens": 224,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L11_download_flow",
+        "passed": true,
+        "wall_ms": 700.5,
+        "call_count": 6,
+        "tool_ms": 680.4,
+        "response_bytes": 896,
+        "est_tokens": 224,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L11_download_flow",
+        "passed": true,
+        "wall_ms": 701.2,
+        "call_count": 6,
+        "tool_ms": 671.9,
+        "response_bytes": 896,
+        "est_tokens": 224,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L12_closed_shadow_nested_iframe": [
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": true,
+        "wall_ms": 1781.7,
+        "call_count": 7,
+        "tool_ms": 1758,
+        "response_bytes": 1289,
+        "est_tokens": 322,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": true,
+        "wall_ms": 1327.8,
+        "call_count": 7,
+        "tool_ms": 1311.5,
+        "response_bytes": 1289,
+        "est_tokens": 322,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": true,
+        "wall_ms": 1780.1,
+        "call_count": 7,
+        "tool_ms": 1760.4,
+        "response_bytes": 1289,
+        "est_tokens": 322,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L13_frontend_replicate": [
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "wall_ms": 5635.7,
+        "call_count": 6,
+        "tool_ms": 5617.6,
+        "response_bytes": 1421,
+        "est_tokens": 355,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "wall_ms": 5733.7,
+        "call_count": 6,
+        "tool_ms": 5708.3,
+        "response_bytes": 1420,
+        "est_tokens": 355,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "wall_ms": 5645,
+        "call_count": 6,
+        "tool_ms": 5621.4,
+        "response_bytes": 1426,
+        "est_tokens": 357,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ]
+  }
+}

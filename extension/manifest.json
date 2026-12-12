@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tabbeam Browser",
-  "version": "1.4.2",
+  "version": "1.4.7",
   "description": "Lightweight local browser bridge locked to this Chrome profile. Zero tab-group clutter, zero permission popups.",
   "permissions": [
     "tabs",
@@ -9,7 +9,8 @@
     "scripting",
     "debugger",
     "alarms",
-    "storage"
+    "storage",
+    "downloads"
   ],
   "host_permissions": [
     "<all_urls>"

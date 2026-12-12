@@ -1,0 +1,236 @@
+{
+  "env": {
+    "date": "2026-12-12T02:41:39.024Z",
+    "mode": "ai_driven",
+    "tool": "tabbeam-browser",
+    "extension_version": "1.4.7",
+    "llm_base_url": "http://127.0.0.1:3425/v1",
+    "llm_model": "qy-ai/gpt-6.3-astra",
+    "batch_enabled": true,
+    "tools_exposed": [
+      "snapshot",
+      "read_page",
+      "find",
+      "fill",
+      "click",
+      "hover",
+      "motion_test",
+      "drag",
+      "wait_for_download",
+      "handle_dialog",
+      "wait",
+      "scroll",
+      "evaluate",
+      "upload",
+      "list_browser_tabs",
+      "attach_tab",
+      "send_keys",
+      "fill_form",
+      "batch"
+    ],
+    "node": "v22.23.4",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "os": "Darwin 27.2.0 arm64",
+    "rounds": 1
+  },
+  "totals": {
+    "levels_tested": 4,
+    "levels_passed_all_rounds": 4,
+    "levels_any_pass": 4,
+    "sum_total_tokens_r1": 53185
+  },
+  "cleanup_check": {
+    "leaked_before_sweep": 0,
+    "remaining_after_sweep": 0
+  },
+  "levels": [
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 29733.6,
+      "median_llm_turns": 3,
+      "median_calls": 3,
+      "median_total_tokens": 3859,
+      "median_tool_bytes": 1766,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L4_async_lazy",
+      "group": "L4",
+      "title": "Async Wait, Toast & Lazy List",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 81341.8,
+      "median_llm_turns": 9,
+      "median_calls": 9,
+      "median_total_tokens": 14136,
+      "median_tool_bytes": 2914,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "wait_for_download",
+          "error": "{\"code\":\"command_error\",\"message\":\"Timed out waiting for download after 1000ms\"}"
+        },
+        {
+          "action": "wait_for_download",
+          "error": "{\"code\":\"command_error\",\"message\":\"Timed out waiting for download after 1000ms\"}"
+        },
+        {
+          "action": "batch",
+          "error": "Client timeout after 12000ms (batch)"
+        }
+      ],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L10_combobox_drag",
+      "group": "L10",
+      "title": "Keyboard Combobox & Slider Drag",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 50067,
+      "median_llm_turns": 6,
+      "median_calls": 9,
+      "median_total_tokens": 11090,
+      "median_tool_bytes": 3220,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L13_frontend_replicate",
+      "group": "L13",
+      "title": "Frontend Design Tokens + Hover + WAAPI Motion Replicate",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 77619.9,
+      "median_llm_turns": 8,
+      "median_calls": 10,
+      "median_total_tokens": 24100,
+      "median_tool_bytes": 9107,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    }
+  ],
+  "raw_runs": {
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 29733.6,
+        "llm_turns": 3,
+        "llm_ms": 27294.9,
+        "prompt_tokens": 3599,
+        "completion_tokens": 260,
+        "total_tokens": 3859,
+        "call_count": 3,
+        "tool_ms": 1917.3,
+        "response_bytes": 1766,
+        "est_tokens": 442,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L4_async_lazy": [
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 81341.8,
+        "llm_turns": 9,
+        "llm_ms": 66341.3,
+        "prompt_tokens": 13534,
+        "completion_tokens": 602,
+        "total_tokens": 14136,
+        "call_count": 9,
+        "tool_ms": 14425.9,
+        "response_bytes": 2914,
+        "est_tokens": 729,
+        "failed_calls": [
+          {
+            "action": "wait_for_download",
+            "error": "{\"code\":\"command_error\",\"message\":\"Timed out waiting for download after 1000ms\"}"
+          },
+          {
+            "action": "wait_for_download",
+            "error": "{\"code\":\"command_error\",\"message\":\"Timed out waiting for download after 1000ms\"}"
+          },
+          {
+            "action": "batch",
+            "error": "Client timeout after 12000ms (batch)"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L10_combobox_drag": [
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 50067,
+        "llm_turns": 6,
+        "llm_ms": 48531.3,
+        "prompt_tokens": 10570,
+        "completion_tokens": 520,
+        "total_tokens": 11090,
+        "call_count": 9,
+        "tool_ms": 980.2,
+        "response_bytes": 3220,
+        "est_tokens": 805,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L13_frontend_replicate": [
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 77619.9,
+        "llm_turns": 8,
+        "llm_ms": 71420.5,
+        "prompt_tokens": 23121,
+        "completion_tokens": 979,
+        "total_tokens": 24100,
+        "call_count": 10,
+        "tool_ms": 5625.5,
+        "response_bytes": 9107,
+        "est_tokens": 2277,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ]
+  }
+}

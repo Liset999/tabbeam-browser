@@ -1,0 +1,180 @@
+{
+  "env": {
+    "date": "2026-12-12T01:39:20.425Z",
+    "mode": "ai_driven",
+    "tool": "tabbeam-browser",
+    "extension_version": "1.4.6",
+    "llm_base_url": "http://127.0.0.1:3425/v1",
+    "llm_model": "qy-ai/qy-deepseek-flash",
+    "batch_enabled": true,
+    "tools_exposed": [
+      "snapshot",
+      "read_page",
+      "find",
+      "fill",
+      "click",
+      "hover",
+      "motion_test",
+      "drag",
+      "wait_for_download",
+      "handle_dialog",
+      "wait",
+      "scroll",
+      "evaluate",
+      "upload",
+      "list_browser_tabs",
+      "attach_tab",
+      "send_keys",
+      "fill_form",
+      "batch"
+    ],
+    "node": "v22.23.4",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "os": "Darwin 27.2.0 arm64",
+    "rounds": 1
+  },
+  "totals": {
+    "levels_tested": 3,
+    "levels_passed_all_rounds": 3,
+    "levels_any_pass": 3,
+    "sum_total_tokens_r1": 130857
+  },
+  "cleanup_check": {
+    "leaked_before_sweep": 0,
+    "remaining_after_sweep": 0
+  },
+  "levels": [
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 6374,
+      "median_llm_turns": 4,
+      "median_calls": 4,
+      "median_total_tokens": 11151,
+      "median_tool_bytes": 2318,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L9_occluded_click",
+      "group": "L9",
+      "title": "Occluded Modal Overlay Click",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 4750.8,
+      "median_llm_turns": 5,
+      "median_calls": 5,
+      "median_total_tokens": 13849,
+      "median_tool_bytes": 1655,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "click",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        }
+      ],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L13_frontend_replicate",
+      "group": "L13",
+      "title": "Frontend Design Tokens + Hover + WAAPI Motion Replicate",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 26798.1,
+      "median_llm_turns": 14,
+      "median_calls": 14,
+      "median_total_tokens": 105857,
+      "median_tool_bytes": 12459,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    }
+  ],
+  "raw_runs": {
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 6374,
+        "llm_turns": 4,
+        "llm_ms": 4888.2,
+        "prompt_tokens": 10532,
+        "completion_tokens": 619,
+        "total_tokens": 11151,
+        "call_count": 4,
+        "tool_ms": 983.6,
+        "response_bytes": 2318,
+        "est_tokens": 580,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L9_occluded_click": [
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 4750.8,
+        "llm_turns": 5,
+        "llm_ms": 4232.4,
+        "prompt_tokens": 13271,
+        "completion_tokens": 578,
+        "total_tokens": 13849,
+        "call_count": 5,
+        "tool_ms": 74.7,
+        "response_bytes": 1655,
+        "est_tokens": 414,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L13_frontend_replicate": [
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 26798.1,
+        "llm_turns": 14,
+        "llm_ms": 26104.2,
+        "prompt_tokens": 100225,
+        "completion_tokens": 5632,
+        "total_tokens": 105857,
+        "call_count": 14,
+        "tool_ms": 197.2,
+        "response_bytes": 12459,
+        "est_tokens": 3115,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ]
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "env": {
+    "date": "2026-12-11T18:49:18.460Z",
+    "tool": "browser-mcp",
+    "mcp_version": "2.5.0",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "node": "v22.23.4",
+    "os": "Darwin 27.2.0 arm64",
+    "mode": "ai_driven",
+    "llm_model": "qy-ai/qy-deepseek-flash",
+    "llm_base_url": "http://127.0.0.1:3425/v1",
+    "rounds": 1
+  },
+  "totals": {
+    "levels_tested": 1,
+    "levels_passed_all_rounds": 1,
+    "levels_any_pass": 1,
+    "sum_total_tokens_r1": 26661
+  },
+  "levels": [
+    {
+      "id": "L13_frontend_replicate",
+      "group": "L13",
+      "title": "Frontend Design Tokens + Hover + WAAPI Motion Replicate",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 19802.6,
+      "median_llm_turns": 7,
+      "median_total_tokens": 26661,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 7,
+      "median_bytes": 10118,
+      "median_est_tokens": 2530,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "browser",
+          "error": "✓ hover \"#replicate-card\"\n✓ wait 200\n✓ click \"#l13-expand\"\n✓ wait 800\n✓ fill #l13-form input[name=fontFamily]\n✓ fill #l13-form input[name=fontSize]\n✓ fill #l13-form input[name=fontWeight]\n✓ fill #l13-form input[name=borderRadius]\n✗ step 9: fill #l13-form input[name=backgroundColor] — Nothing matches"
+        }
+      ]
+    }
+  ],
+  "raw_runs": {
+    "L13_frontend_replicate": [
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 19802.6,
+        "llm_turns": 7,
+        "llm_ms": 8798.4,
+        "prompt_tokens": 25241,
+        "completion_tokens": 1420,
+        "total_tokens": 26661,
+        "call_count": 7,
+        "tool_ms": 10306.6,
+        "response_bytes": 10118,
+        "est_tokens": 2530,
+        "failed_calls": [
+          {
+            "action": "browser",
+            "error": "✓ hover \"#replicate-card\"\n✓ wait 200\n✓ click \"#l13-expand\"\n✓ wait 800\n✓ fill #l13-form input[name=fontFamily]\n✓ fill #l13-form input[name=fontSize]\n✓ fill #l13-form input[name=fontWeight]\n✓ fill #l13-form input[name=borderRadius]\n✗ step 9: fill #l13-form input[name=backgroundColor] — Nothing matches"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ]
+  }
+}

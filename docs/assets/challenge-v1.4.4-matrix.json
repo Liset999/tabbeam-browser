@@ -1,0 +1,1593 @@
+{
+  "generated_at": "2026-12-11T17:09:39.848Z",
+  "tabbeam_evolution_L1_L8": {
+    "v142": {
+      "scripted": {
+        "tested": 12,
+        "passed_all_rounds": 5,
+        "any_pass": 5,
+        "sum_wall_ms": 37302,
+        "sum_bytes": 40658,
+        "sum_calls": 108,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai": {
+        "tested": 12,
+        "passed_all_rounds": 8,
+        "any_pass": 8,
+        "sum_wall_ms": 327154.1,
+        "sum_bytes": 0,
+        "sum_calls": 143,
+        "sum_tokens": 441384,
+        "sum_turns": 122
+      },
+      "leaked_tabs_ai": null
+    },
+    "v143": {
+      "scripted": {
+        "tested": 12,
+        "passed_all_rounds": 12,
+        "any_pass": 12,
+        "sum_wall_ms": 16105.1,
+        "sum_bytes": 45386,
+        "sum_calls": 104,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai": {
+        "tested": 12,
+        "passed_all_rounds": 12,
+        "any_pass": 12,
+        "sum_wall_ms": 99441.6,
+        "sum_bytes": 0,
+        "sum_calls": 98,
+        "sum_tokens": 213843,
+        "sum_turns": 76
+      },
+      "leaked_tabs_ai": null
+    },
+    "v144_nobatch": {
+      "scripted": {
+        "tested": 12,
+        "passed_all_rounds": 12,
+        "any_pass": 12,
+        "sum_wall_ms": 13448,
+        "sum_bytes": 54106,
+        "sum_calls": 104,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai": {
+        "tested": 12,
+        "passed_all_rounds": 11,
+        "any_pass": 11,
+        "sum_wall_ms": 117937.2,
+        "sum_bytes": 0,
+        "sum_calls": 133,
+        "sum_tokens": 494735,
+        "sum_turns": 100
+      },
+      "leaked_tabs_ai": null
+    },
+    "v144_batch": {
+      "scripted": {
+        "tested": 12,
+        "passed_all_rounds": 12,
+        "any_pass": 12,
+        "sum_wall_ms": 13448,
+        "sum_bytes": 54106,
+        "sum_calls": 104,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai": {
+        "tested": 12,
+        "passed_all_rounds": 12,
+        "any_pass": 12,
+        "sum_wall_ms": 82547.4,
+        "sum_bytes": 0,
+        "sum_calls": 85,
+        "sum_tokens": 267705,
+        "sum_turns": 78
+      },
+      "leaked_tabs_ai": null
+    }
+  },
+  "tabbeam_16_nobatch_ai": {
+    "tested": 16,
+    "passed_all_rounds": 15,
+    "any_pass": 15,
+    "sum_wall_ms": 155288.3,
+    "sum_bytes": 0,
+    "sum_calls": 169,
+    "sum_tokens": 594448,
+    "sum_turns": 135
+  },
+  "scoreboard_16": [
+    {
+      "key": "tabbeam",
+      "label": "Tabbeam v1.4.4",
+      "scripted_16": {
+        "tested": 16,
+        "passed_all_rounds": 16,
+        "any_pass": 16,
+        "sum_wall_ms": 17121.4,
+        "sum_bytes": 57424,
+        "sum_calls": 129,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai_16": {
+        "tested": 16,
+        "passed_all_rounds": 16,
+        "any_pass": 16,
+        "sum_wall_ms": 121731.3,
+        "sum_bytes": 0,
+        "sum_calls": 117,
+        "sum_tokens": 352669,
+        "sum_turns": 107
+      },
+      "cleanup_sc": {
+        "leaked_before_sweep": 0,
+        "remaining_after_sweep": 0
+      },
+      "cleanup_ai": {
+        "leaked_before_sweep": 0,
+        "remaining_after_sweep": 0
+      }
+    },
+    {
+      "key": "playwright",
+      "label": "Playwright",
+      "scripted_16": {
+        "tested": 16,
+        "passed_all_rounds": 15,
+        "any_pass": 15,
+        "sum_wall_ms": 9339.2,
+        "sum_bytes": 252516,
+        "sum_calls": 116,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai_16": {
+        "tested": 16,
+        "passed_all_rounds": 15,
+        "any_pass": 15,
+        "sum_wall_ms": 268990.1,
+        "sum_bytes": 35154,
+        "sum_calls": 128,
+        "sum_tokens": 333054,
+        "sum_turns": 109
+      },
+      "cleanup_sc": {
+        "context_isolated": true,
+        "remaining_contexts": 0
+      },
+      "cleanup_ai": {
+        "context_isolated": true,
+        "remaining_contexts": 0
+      }
+    },
+    {
+      "key": "ego",
+      "label": "ego-browser",
+      "scripted_16": {
+        "tested": 16,
+        "passed_all_rounds": 16,
+        "any_pass": 16,
+        "sum_wall_ms": 17176.5,
+        "sum_bytes": 462864,
+        "sum_calls": 130,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai_16": {
+        "tested": 16,
+        "passed_all_rounds": 15,
+        "any_pass": 15,
+        "sum_wall_ms": 116521.9,
+        "sum_bytes": 47323,
+        "sum_calls": 119,
+        "sum_tokens": 268302,
+        "sum_turns": 100
+      },
+      "cleanup_sc": {
+        "remaining_challenge_spaces": 0
+      },
+      "cleanup_ai": {
+        "remaining_challenge_spaces": 0
+      }
+    },
+    {
+      "key": "cdp_mcp",
+      "label": "Chrome DevTools MCP",
+      "scripted_16": {
+        "tested": 16,
+        "passed_all_rounds": 13,
+        "any_pass": 13,
+        "sum_wall_ms": 33382.2,
+        "sum_bytes": 578165,
+        "sum_calls": 114,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai_16": {
+        "tested": 16,
+        "passed_all_rounds": 15,
+        "any_pass": 15,
+        "sum_wall_ms": 180723.8,
+        "sum_bytes": 559646,
+        "sum_calls": 104,
+        "sum_tokens": 470874,
+        "sum_turns": 107
+      },
+      "cleanup_sc": {
+        "open_pages_remaining": 1
+      },
+      "cleanup_ai": {
+        "open_pages_remaining": 2
+      }
+    },
+    {
+      "key": "browser_mcp",
+      "label": "Browser MCP",
+      "scripted_16": {
+        "tested": 16,
+        "passed_all_rounds": 12,
+        "any_pass": 12,
+        "sum_wall_ms": 50971.3,
+        "sum_bytes": 17481,
+        "sum_calls": 54,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai_16": {
+        "tested": 16,
+        "passed_all_rounds": 15,
+        "any_pass": 15,
+        "sum_wall_ms": 208403.3,
+        "sum_bytes": 479094,
+        "sum_calls": 96,
+        "sum_tokens": 397636,
+        "sum_turns": 96
+      },
+      "cleanup_sc": null,
+      "cleanup_ai": null
+    },
+    {
+      "key": "kimi",
+      "label": "Kimi WebBridge",
+      "scripted_16": {
+        "tested": 16,
+        "passed_all_rounds": 0,
+        "any_pass": 2,
+        "sum_wall_ms": 171622.7,
+        "sum_bytes": 19112,
+        "sum_calls": 64,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai_16": {
+        "tested": 16,
+        "passed_all_rounds": 0,
+        "any_pass": 0,
+        "sum_wall_ms": 265588.7,
+        "sum_bytes": 235383,
+        "sum_calls": 141,
+        "sum_tokens": 1259333,
+        "sum_turns": 140
+      },
+      "cleanup_sc": null,
+      "cleanup_ai": null
+    },
+    {
+      "key": "opencli",
+      "label": "OpenCLI",
+      "scripted_16": {
+        "tested": 16,
+        "passed_all_rounds": 0,
+        "any_pass": 3,
+        "sum_wall_ms": 173035.7,
+        "sum_bytes": 3183,
+        "sum_calls": 30,
+        "sum_tokens": 0,
+        "sum_turns": 0
+      },
+      "ai_16": {
+        "tested": 16,
+        "passed_all_rounds": 0,
+        "any_pass": 0,
+        "sum_wall_ms": 207294.4,
+        "sum_bytes": 2121,
+        "sum_calls": 16,
+        "sum_tokens": 40211,
+        "sum_turns": 16
+      },
+      "cleanup_sc": null,
+      "cleanup_ai": null
+    }
+  ],
+  "per_level_16": [
+    {
+      "id": "L1_long_form",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 699.3,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 67936,
+        "ai_turns": 13,
+        "ai_ms": 14692.8,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "3/3",
+        "sc_ms": 436.7,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 104413,
+        "ai_turns": 16,
+        "ai_ms": 23200.6,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 1209.3,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 85573,
+        "ai_turns": 14,
+        "ai_ms": 19512.4,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 3500.6,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 115399,
+        "ai_turns": 21,
+        "ai_ms": 27609.3,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 9939.4,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 66526,
+        "ai_turns": 11,
+        "ai_ms": 24001.3,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "0/3",
+        "sc_ms": 20922.4,
+        "sc_err": "Field mismatches (4): country, department, experience, account_type",
+        "ai_pass": "FAIL",
+        "ai_tok": 323402,
+        "ai_turns": 28,
+        "ai_ms": 51087,
+        "ai_stop": "max_turns",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "0/3",
+        "sc_ms": 12016.1,
+        "sc_err": "Target \"#birth_date\" is not a fillable input, textarea, or contenteditable element.",
+        "ai_pass": "FAIL",
+        "ai_tok": 0,
+        "ai_turns": 0,
+        "ai_ms": 17991.1,
+        "ai_stop": "runner_error",
+        "ai_err": null
+      }
+    },
+    {
+      "id": "L2_controlled_input",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 490,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 62296,
+        "ai_turns": 15,
+        "ai_ms": 19670.1,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "3/3",
+        "sc_ms": 161.6,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 6926,
+        "ai_turns": 4,
+        "ai_ms": 4594.4,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 663.3,
+        "sc_err": null,
+        "ai_pass": "FAIL",
+        "ai_tok": 50576,
+        "ai_turns": 16,
+        "ai_ms": 16631.4,
+        "ai_stop": "max_turns",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 797.8,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 8441,
+        "ai_turns": 4,
+        "ai_ms": 5412.4,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 2469.2,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 5206,
+        "ai_turns": 3,
+        "ai_ms": 6336.4,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "0/3",
+        "sc_ms": 4693.2,
+        "sc_err": "Controlled state check failed (missingEvents=priority, mismatches=priority)",
+        "ai_pass": "FAIL",
+        "ai_tok": 145409,
+        "ai_turns": 16,
+        "ai_ms": 33162.1,
+        "ai_stop": "max_turns",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "1/3",
+        "sc_ms": 12068.9,
+        "sc_err": null,
+        "ai_pass": "FAIL",
+        "ai_tok": 0,
+        "ai_turns": 0,
+        "ai_ms": 12089.2,
+        "ai_stop": "runner_error",
+        "ai_err": null
+      }
+    },
+    {
+      "id": "L3a_shadow_dom",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 435.6,
+        "sc_err": "snapshot_sees_shadow=true",
+        "ai_pass": "PASS",
+        "ai_tok": 9867,
+        "ai_turns": 4,
+        "ai_ms": 3697.5,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "3/3",
+        "sc_ms": 149.7,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 4350,
+        "ai_turns": 3,
+        "ai_ms": 3336.8,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 666.2,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 4298,
+        "ai_turns": 3,
+        "ai_ms": 4413.1,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 682.9,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 5020,
+        "ai_turns": 3,
+        "ai_ms": 3170.6,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 1655.5,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 2108,
+        "ai_turns": 2,
+        "ai_ms": 4631.1,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "0/3",
+        "sc_ms": 12021.2,
+        "sc_err": "navigate failed: timeout after 12000ms",
+        "ai_pass": "FAIL",
+        "ai_tok": null,
+        "ai_turns": null,
+        "ai_ms": null,
+        "ai_stop": "navigate_failed",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "0/3",
+        "sc_ms": 956,
+        "sc_err": "CSS selector \"#shadow-secret\" matched 0 elements",
+        "ai_pass": "FAIL",
+        "ai_tok": 0,
+        "ai_turns": 0,
+        "ai_ms": 12054.9,
+        "ai_stop": "runner_error",
+        "ai_err": null
+      }
+    },
+    {
+      "id": "L3b_iframe_same_origin",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 570.8,
+        "sc_err": "snapshot_sees_same_origin_iframe_controls=true",
+        "ai_pass": "PASS",
+        "ai_tok": 10048,
+        "ai_turns": 4,
+        "ai_ms": 3940.1,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "3/3",
+        "sc_ms": 110.6,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 5940,
+        "ai_turns": 4,
+        "ai_ms": 3805.5,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 773.8,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 4553,
+        "ai_turns": 3,
+        "ai_ms": 3984.4,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 718.9,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 5032,
+        "ai_turns": 3,
+        "ai_ms": 3409.7,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "0/3",
+        "sc_ms": 1038.2,
+        "sc_err": "same-origin iframe elements not addressable via Browser MCP snapshot/CSS",
+        "ai_pass": "PASS",
+        "ai_tok": 1911,
+        "ai_turns": 2,
+        "ai_ms": 4282.8,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "0/3",
+        "sc_ms": 12021.5,
+        "sc_err": "navigate failed: timeout after 12000ms",
+        "ai_pass": "FAIL",
+        "ai_tok": 117626,
+        "ai_turns": 16,
+        "ai_ms": 25608.7,
+        "ai_stop": "max_turns",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "0/3",
+        "sc_ms": 12076.8,
+        "sc_err": "same-origin frame not found",
+        "ai_pass": "FAIL",
+        "ai_tok": 0,
+        "ai_turns": 0,
+        "ai_ms": 12035.1,
+        "ai_stop": "runner_error",
+        "ai_err": null
+      }
+    },
+    {
+      "id": "L3c_iframe_cross_origin",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 398.7,
+        "sc_err": "snapshot_sees_cross_origin_iframe_controls=true",
+        "ai_pass": "PASS",
+        "ai_tok": 13488,
+        "ai_turns": 5,
+        "ai_ms": 4379.7,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "3/3",
+        "sc_ms": 161,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 5565,
+        "ai_turns": 4,
+        "ai_ms": 3618,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 600.3,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 4668,
+        "ai_turns": 3,
+        "ai_ms": 3937.8,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 705.1,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 5183,
+        "ai_turns": 3,
+        "ai_ms": 3079.2,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "0/3",
+        "sc_ms": 959.1,
+        "sc_err": "cross-origin iframe elements not addressable via Browser MCP snapshot/CSS",
+        "ai_pass": "PASS",
+        "ai_tok": 2237,
+        "ai_turns": 2,
+        "ai_ms": 5327.8,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "0/3",
+        "sc_ms": 12021,
+        "sc_err": "navigate failed: timeout after 12000ms",
+        "ai_pass": "FAIL",
+        "ai_tok": 111722,
+        "ai_turns": 16,
+        "ai_ms": 21385.3,
+        "ai_stop": "max_turns",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "2/3",
+        "sc_ms": 1187.1,
+        "sc_err": null,
+        "ai_pass": "FAIL",
+        "ai_tok": 0,
+        "ai_turns": 0,
+        "ai_ms": 12092.8,
+        "ai_stop": "runner_error",
+        "ai_err": null
+      }
+    },
+    {
+      "id": "L4_async_lazy",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 7367.8,
+        "sc_err": "last_scroll=y:2791/max:3281 (85.07%)",
+        "ai_pass": "PASS",
+        "ai_tok": 35730,
+        "ai_turns": 12,
+        "ai_ms": 12775.9,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "3/3",
+        "sc_ms": 2392.8,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 33986,
+        "ai_turns": 13,
+        "ai_ms": 13685.1,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 2473.1,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 27909,
+        "ai_turns": 12,
+        "ai_ms": 12797.9,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 4749.9,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 23210,
+        "ai_turns": 8,
+        "ai_ms": 12542.5,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 2648.1,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 22554,
+        "ai_turns": 6,
+        "ai_ms": 14304.8,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "0/3",
+        "sc_ms": 12027.3,
+        "sc_err": "navigate failed: timeout after 12000ms",
+        "ai_pass": "FAIL",
+        "ai_tok": null,
+        "ai_turns": null,
+        "ai_ms": null,
+        "ai_stop": "navigate_failed",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "0/3",
+        "sc_ms": 13250.6,
+        "sc_err": "Async readiness/commit sequence not completed on server",
+        "ai_pass": "FAIL",
+        "ai_tok": 0,
+        "ai_turns": 0,
+        "ai_ms": 12087.8,
+        "ai_stop": "runner_error",
+        "ai_err": null
+      }
+    },
+    {
+      "id": "L5_strict_csp",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 456.8,
+        "sc_err": "evaluate_via=cdp, got_token=true",
+        "ai_pass": "PASS",
+        "ai_tok": 12562,
+        "ai_turns": 5,
+        "ai_ms": 4800.9,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "3/3",
+        "sc_ms": 151.6,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 6038,
+        "ai_turns": 4,
+        "ai_ms": 4034,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 695.8,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 6784,
+        "ai_turns": 4,
+        "ai_ms": 4645.6,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 901.4,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 7523,
+        "ai_turns": 4,
+        "ai_ms": 4518.5,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 1656.9,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 6729,
+        "ai_turns": 4,
+        "ai_ms": 9401.4,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "1/3",
+        "sc_ms": 12016.4,
+        "sc_err": "navigate failed: timeout after 12000ms",
+        "ai_pass": "FAIL",
+        "ai_tok": 150343,
+        "ai_turns": 16,
+        "ai_ms": 26639.4,
+        "ai_stop": "max_turns",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "0/3",
+        "sc_ms": 12083.9,
+        "sc_err": "OpenCLI call timeout after 12000ms (goto)",
+        "ai_pass": "FAIL",
+        "ai_tok": 40211,
+        "ai_turns": 16,
+        "ai_ms": 18117.4,
+        "ai_stop": "max_turns",
+        "ai_err": null
+      }
+    },
+    {
+      "id": "L6_large_list",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 587.5,
+        "sc_err": "snapshot_truncated=true (limit=400, candidates=3001), saw_2417_in_snapshot=false",
+        "ai_pass": "PASS",
+        "ai_tok": 5544,
+        "ai_turns": 2,
+        "ai_ms": 2412.6,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "3/3",
+        "sc_ms": 509.9,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 12294,
+        "ai_turns": 4,
+        "ai_ms": 5403.3,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 1922.2,
+        "sc_err": "full_page_snap_bytes=449138",
+        "ai_pass": "PASS",
+        "ai_tok": 1202,
+        "ai_turns": 1,
+        "ai_ms": 2736.6,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 1248.2,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 64941,
+        "ai_turns": 7,
+        "ai_ms": 23584,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 1661.9,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 10170,
+        "ai_turns": 3,
+        "ai_ms": 11365,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "1/3",
+        "sc_ms": 12023.8,
+        "sc_err": null,
+        "ai_pass": "FAIL",
+        "ai_tok": 100225,
+        "ai_turns": 16,
+        "ai_ms": 28229,
+        "ai_stop": "max_turns",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "0/3",
+        "sc_ms": 12018.8,
+        "sc_err": "OpenCLI call timeout after 12000ms (goto)",
+        "ai_pass": "FAIL",
+        "ai_tok": 0,
+        "ai_turns": 0,
+        "ai_ms": 14005,
+        "ai_stop": "runner_error",
+        "ai_err": null
+      }
+    },
+    {
+      "id": "L7_new_tab",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 963.2,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 24717,
+        "ai_turns": 7,
+        "ai_ms": 6090.8,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "3/3",
+        "sc_ms": 220.2,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 12416,
+        "ai_turns": 7,
+        "ai_ms": 8202.1,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 1061.9,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 10005,
+        "ai_turns": 6,
+        "ai_ms": 5273.2,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 944.4,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 11835,
+        "ai_turns": 6,
+        "ai_ms": 5753,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 3572.4,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 9952,
+        "ai_turns": 5,
+        "ai_ms": 9475.6,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "0/3",
+        "sc_ms": 12018.8,
+        "sc_err": "navigate failed: timeout after 12000ms",
+        "ai_pass": "FAIL",
+        "ai_tok": 105664,
+        "ai_turns": 16,
+        "ai_ms": 25556.7,
+        "ai_stop": "max_turns",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "0/3",
+        "sc_ms": 12043.6,
+        "sc_err": "OpenCLI call timeout after 12000ms (goto)",
+        "ai_pass": "FAIL",
+        "ai_tok": 0,
+        "ai_turns": 0,
+        "ai_ms": 12139.8,
+        "ai_stop": "runner_error",
+        "ai_err": null
+      }
+    },
+    {
+      "id": "L8a_file_upload",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 556.7,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 9260,
+        "ai_turns": 4,
+        "ai_ms": 3555.8,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "3/3",
+        "sc_ms": 97.7,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 7896,
+        "ai_turns": 5,
+        "ai_ms": 5327.3,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 674.8,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 8108,
+        "ai_turns": 5,
+        "ai_ms": 5784.3,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 457.8,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 5180,
+        "ai_turns": 3,
+        "ai_ms": 3182.1,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 1606.8,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 3784,
+        "ai_turns": 4,
+        "ai_ms": 4819.2,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "0/3",
+        "sc_ms": 4617.8,
+        "sc_err": "upload failed: upload needs Chrome's per-extension file access, which is off by default. Ask the user to open chrome://extensions, find Kimi, open Details, and turn on \"Allow access to file URLs\", then retry. The extension cannot turn this on for them.",
+        "ai_pass": "FAIL",
+        "ai_tok": 204942,
+        "ai_turns": 16,
+        "ai_ms": 53920.5,
+        "ai_stop": "max_turns",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "0/3",
+        "sc_ms": 12037.6,
+        "sc_err": "OpenCLI call timeout after 12000ms (goto)",
+        "ai_pass": "FAIL",
+        "ai_tok": 0,
+        "ai_turns": 0,
+        "ai_ms": 12033.6,
+        "ai_stop": "runner_error",
+        "ai_err": null
+      }
+    },
+    {
+      "id": "L8b_js_dialog",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 483.1,
+        "sc_err": "dialog_handled=true",
+        "ai_pass": "PASS",
+        "ai_tok": 4195,
+        "ai_turns": 2,
+        "ai_ms": 2086.3,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "3/3",
+        "sc_ms": 76.4,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 1271,
+        "ai_turns": 1,
+        "ai_ms": 1529.7,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 663.7,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 5804,
+        "ai_turns": 4,
+        "ai_ms": 3960.9,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 231.8,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 4843,
+        "ai_turns": 3,
+        "ai_ms": 2810.2,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 1557.6,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 5377,
+        "ai_turns": 4,
+        "ai_ms": 4728,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "0/3",
+        "sc_ms": 4017.8,
+        "sc_err": "navigate failed: timeout after 4000ms",
+        "ai_pass": "FAIL",
+        "ai_tok": null,
+        "ai_turns": null,
+        "ai_ms": null,
+        "ai_stop": "navigate_failed",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "0/3",
+        "sc_ms": 12046.2,
+        "sc_err": "Page not found: 93EBD0C387D097AA00CDC76E01712611 — stale page identity",
+        "ai_pass": "FAIL",
+        "ai_tok": 0,
+        "ai_turns": 0,
+        "ai_ms": 12086.4,
+        "ai_stop": "runner_error",
+        "ai_err": null
+      }
+    },
+    {
+      "id": "L8c_contenteditable",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 438.5,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 12062,
+        "ai_turns": 5,
+        "ai_ms": 4444.9,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "3/3",
+        "sc_ms": 142.8,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 8358,
+        "ai_turns": 5,
+        "ai_ms": 4174,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 664.2,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 8364,
+        "ai_turns": 5,
+        "ai_ms": 4832,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 665.3,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 7612,
+        "ai_turns": 4,
+        "ai_ms": 5512.2,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 1788.1,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 6111,
+        "ai_turns": 5,
+        "ai_ms": 6718.6,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "0/3",
+        "sc_ms": 12016.4,
+        "sc_err": "navigate failed: timeout after 12000ms",
+        "ai_pass": "FAIL",
+        "ai_tok": null,
+        "ai_turns": null,
+        "ai_ms": null,
+        "ai_stop": "navigate_failed",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "1/3",
+        "sc_ms": 12074.8,
+        "sc_err": null,
+        "ai_pass": "FAIL",
+        "ai_tok": 0,
+        "ai_turns": 0,
+        "ai_ms": 12179.9,
+        "ai_stop": "runner_error",
+        "ai_err": null
+      }
+    },
+    {
+      "id": "L9_occluded_click",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 446.7,
+        "sc_err": "occlusion detected: {\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}",
+        "ai_pass": "PASS",
+        "ai_tok": 25502,
+        "ai_turns": 8,
+        "ai_ms": 7783.4,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "3/3",
+        "sc_ms": 1625.7,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 8178,
+        "ai_turns": 5,
+        "ai_ms": 15118.8,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 2195.8,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 6039,
+        "ai_turns": 4,
+        "ai_ms": 3859,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "0/3",
+        "sc_ms": 403.5,
+        "sc_err": "FALSE POSITIVE: CDP click returned ok=true on occluded button",
+        "ai_pass": "PASS",
+        "ai_tok": 6844,
+        "ai_turns": 4,
+        "ai_ms": 3954.2,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 5195.9,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 3151,
+        "ai_turns": 3,
+        "ai_ms": 5812.7,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "0/3",
+        "sc_ms": 12018.2,
+        "sc_err": "navigate failed: timeout after 12000ms",
+        "ai_pass": "FAIL",
+        "ai_tok": null,
+        "ai_turns": null,
+        "ai_ms": null,
+        "ai_stop": "navigate_failed",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "0/3",
+        "sc_ms": 12039.3,
+        "sc_err": "Page not found: 5FE8EC9E08ABDE6A1A86C61597104A0A — stale page identity",
+        "ai_pass": "FAIL",
+        "ai_tok": 0,
+        "ai_turns": 0,
+        "ai_ms": 12083.1,
+        "ai_stop": "runner_error",
+        "ai_err": null
+      }
+    },
+    {
+      "id": "L10_combobox_drag",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 1180.7,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 26538,
+        "ai_turns": 9,
+        "ai_ms": 18327.5,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "3/3",
+        "sc_ms": 368.3,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 41047,
+        "ai_turns": 14,
+        "ai_ms": 16852.9,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 899.8,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 21691,
+        "ai_turns": 9,
+        "ai_ms": 10094.1,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "0/3",
+        "sc_ms": 10022.9,
+        "sc_err": "Combobox choice mismatch: got \"\"",
+        "ai_pass": "PASS",
+        "ai_tok": 55565,
+        "ai_turns": 13,
+        "ai_ms": 19746.9,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "0/3",
+        "sc_ms": 11648.1,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 59866,
+        "ai_turns": 11,
+        "ai_ms": 26155.7,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "0/3",
+        "sc_ms": 12694,
+        "sc_err": "Combobox choice mismatch: got \"\"",
+        "ai_pass": "FAIL",
+        "ai_tok": null,
+        "ai_turns": null,
+        "ai_ms": null,
+        "ai_stop": "navigate_failed",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "0/3",
+        "sc_ms": 12975.9,
+        "sc_err": "OpenCLI call timeout after 12000ms (wait)",
+        "ai_pass": "FAIL",
+        "ai_tok": 0,
+        "ai_turns": 0,
+        "ai_ms": 12049,
+        "ai_stop": "runner_error",
+        "ai_err": null
+      }
+    },
+    {
+      "id": "L11_download_flow",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 595.7,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 14677,
+        "ai_turns": 6,
+        "ai_ms": 7363.1,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "3/3",
+        "sc_ms": 148,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 6178,
+        "ai_turns": 4,
+        "ai_ms": 4121.8,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 961.4,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 6508,
+        "ai_turns": 4,
+        "ai_ms": 5542.2,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "0/3",
+        "sc_ms": 417.6,
+        "sc_err": "unsupported: chrome-devtools-mcp lacks download-wait and downloaded-file-read tools",
+        "ai_pass": "FAIL",
+        "ai_tok": 134970,
+        "ai_turns": 16,
+        "ai_ms": 51118.7,
+        "ai_stop": "max_turns",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 1841.6,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 93444,
+        "ai_turns": 15,
+        "ai_ms": 35562.6,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "0/3",
+        "sc_ms": 4468.3,
+        "sc_err": "wait_for_download unsupported/failed: Unknown tool: wait_for_download. Available: navigate, find_tab, find, evaluate, network, snapshot, read_page, read_video_transcript, click, fill, mouse_click, cdp, key_type, send_keys, screenshot, scroll, save_as_pdf, upload, close_tab, list_tabs, list_browser_tabs, attach_tab, activate_tab, close_session, mark_tab, finish_browser_work, wait, dialog, select_option, hover, set_checked, drag, go_back, go_forward, reload, inspect_region, highlight_region, clear_highlight\nPlease update the Kimi Browser Extension: https://www.kimi.com/en/products/kimi-webbridge",
+        "ai_pass": "FAIL",
+        "ai_tok": null,
+        "ai_turns": null,
+        "ai_ms": null,
+        "ai_stop": "navigate_failed",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "0/3",
+        "sc_ms": 12081.2,
+        "sc_err": "OpenCLI call timeout after 12000ms (goto)",
+        "ai_pass": "FAIL",
+        "ai_tok": 0,
+        "ai_turns": 0,
+        "ai_ms": 12165,
+        "ai_stop": "runner_error",
+        "ai_err": null
+      }
+    },
+    {
+      "id": "L12_closed_shadow_nested_iframe",
+      "tabbeam": {
+        "sc_pass": "3/3",
+        "sc_ms": 1450.3,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 18247,
+        "ai_turns": 6,
+        "ai_ms": 5709.9,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "playwright": {
+        "sc_pass": "0/3",
+        "sc_ms": 2586.2,
+        "sc_err": null,
+        "ai_pass": "FAIL",
+        "ai_tok": 68198,
+        "ai_turns": 16,
+        "ai_ms": 151985.8,
+        "ai_stop": "max_turns",
+        "ai_err": null
+      },
+      "ego": {
+        "sc_pass": "3/3",
+        "sc_ms": 1050.9,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 16220,
+        "ai_turns": 7,
+        "ai_ms": 8517,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "cdp_mcp": {
+        "sc_pass": "3/3",
+        "sc_ms": 6934.1,
+        "sc_err": null,
+        "ai_pass": "PASS",
+        "ai_tok": 9276,
+        "ai_turns": 5,
+        "ai_ms": 5320.3,
+        "ai_stop": "server_passed",
+        "ai_err": null
+      },
+      "browser_mcp": {
+        "sc_pass": "0/3",
+        "sc_ms": 1732.5,
+        "sc_err": "closed Shadow DOM inside nested cross-origin iframe missing from snapshot",
+        "ai_pass": "FAIL",
+        "ai_tok": 98510,
+        "ai_turns": 16,
+        "ai_ms": 35480.3,
+        "ai_stop": "max_turns",
+        "ai_err": null
+      },
+      "kimi": {
+        "sc_pass": "0/3",
+        "sc_ms": 12024.6,
+        "sc_err": "navigate failed: timeout after 12000ms",
+        "ai_pass": "FAIL",
+        "ai_tok": null,
+        "ai_turns": null,
+        "ai_ms": null,
+        "ai_stop": "navigate_failed",
+        "ai_err": null
+      },
+      "opencli": {
+        "sc_pass": "0/3",
+        "sc_ms": 12078.9,
+        "sc_err": "OpenCLI call timeout after 12000ms (goto)",
+        "ai_pass": "FAIL",
+        "ai_tok": 0,
+        "ai_turns": 0,
+        "ai_ms": 12084.3,
+        "ai_stop": "runner_error",
+        "ai_err": null
+      }
+    }
+  ]
+}

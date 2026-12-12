@@ -1,0 +1,1092 @@
+{
+  "env": {
+    "date": "2026-12-11T16:15:03.748Z",
+    "tool": "chrome-devtools-mcp",
+    "mcp_version": "1.14.0",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "node": "v22.23.4",
+    "os": "Darwin 27.2.0 arm64",
+    "mode": "scripted",
+    "rounds": 3
+  },
+  "totals": {
+    "levels_tested": 16,
+    "levels_passed_all_rounds": 13,
+    "levels_any_pass": 13
+  },
+  "cleanup_check": {
+    "open_pages_remaining": 1
+  },
+  "levels": [
+    {
+      "id": "L1_long_form",
+      "group": "L1",
+      "title": "Long Dynamic Form & Validation Retry",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 3500.6,
+      "median_calls": 18,
+      "median_bytes": 36613,
+      "median_est_tokens": 9153,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 797.8,
+      "median_calls": 5,
+      "median_bytes": 3328,
+      "median_est_tokens": 832,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3a_shadow_dom",
+      "group": "L3",
+      "title": "Open Shadow DOM Form",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 682.9,
+      "median_calls": 5,
+      "median_bytes": 2126,
+      "median_est_tokens": 532,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3b_iframe_same_origin",
+      "group": "L3",
+      "title": "Same-Origin Iframe Form",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 718.9,
+      "median_calls": 5,
+      "median_bytes": 2381,
+      "median_est_tokens": 595,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3c_iframe_cross_origin",
+      "group": "L3",
+      "title": "Cross-Origin Iframe Form",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 705.1,
+      "median_calls": 5,
+      "median_bytes": 2593,
+      "median_est_tokens": 648,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L4_async_lazy",
+      "group": "L4",
+      "title": "Async Wait, Toast & Lazy List",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 4749.9,
+      "median_calls": 18,
+      "median_bytes": 20420,
+      "median_est_tokens": 5105,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "wait_for",
+          "error": "Error: Timed out after waiting 700ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+        },
+        {
+          "action": "wait_for",
+          "error": "Error: Timed out after waiting 700ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+        },
+        {
+          "action": "wait_for",
+          "error": "Error: Timed out after waiting 700ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+        }
+      ]
+    },
+    {
+      "id": "L5_strict_csp",
+      "group": "L5",
+      "title": "Strict CSP Page Evaluate",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 901.4,
+      "median_calls": 7,
+      "median_bytes": 3920,
+      "median_est_tokens": 980,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L6_large_list",
+      "group": "L6",
+      "title": "3000-Item Large List Targeting",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 1248.2,
+      "median_calls": 4,
+      "median_bytes": 486999,
+      "median_est_tokens": 121750,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L7_new_tab",
+      "group": "L7",
+      "title": "New Tab (target=_blank) Flow",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 944.4,
+      "median_calls": 10,
+      "median_bytes": 3643,
+      "median_est_tokens": 911,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8a_file_upload",
+      "group": "L8",
+      "title": "File Input Upload",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 457.8,
+      "median_calls": 5,
+      "median_bytes": 1967,
+      "median_est_tokens": 492,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8b_js_dialog",
+      "group": "L8",
+      "title": "Native JS Confirm Dialog",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 231.8,
+      "median_calls": 5,
+      "median_bytes": 2096,
+      "median_est_tokens": 524,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8c_contenteditable",
+      "group": "L8",
+      "title": "ContentEditable Rich Editor",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 665.3,
+      "median_calls": 5,
+      "median_bytes": 2266,
+      "median_est_tokens": 567,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L9_occluded_click",
+      "group": "L9",
+      "title": "Occluded Modal Overlay Click",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 403.5,
+      "median_calls": 3,
+      "median_bytes": 1081,
+      "median_est_tokens": 270,
+      "sample_notes": [
+        "FALSE POSITIVE: CDP click returned ok=true on occluded button"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L10_combobox_drag",
+      "group": "L10",
+      "title": "Keyboard Combobox & Slider Drag",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 10022.9,
+      "median_calls": 8,
+      "median_bytes": 3470,
+      "median_est_tokens": 868,
+      "sample_notes": [],
+      "sample_server_error": "Combobox choice mismatch: got \"\"",
+      "sample_failed_calls": [
+        {
+          "action": "click",
+          "error": "## Console errors during this call\nmsgid=1 [error] Uncaught TypeError: t.getBoundingClientRect is not a function (0 args) [48 times]\nError: Failed to interact with the element with uid 38_0. The element did not become interactive within the configured timeout."
+        },
+        {
+          "action": "wait_for",
+          "error": "Error: Timed out after waiting 4000ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+        }
+      ]
+    },
+    {
+      "id": "L11_download_flow",
+      "group": "L11",
+      "title": "File Export Download Verification",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 417.6,
+      "median_calls": 3,
+      "median_bytes": 1063,
+      "median_est_tokens": 266,
+      "sample_notes": [
+        "unsupported: chrome-devtools-mcp lacks download-wait and downloaded-file-read tools"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L12_closed_shadow_nested_iframe",
+      "group": "L12",
+      "title": "SPA + Nested Iframes + Closed Shadow DOM",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 6934.1,
+      "median_calls": 8,
+      "median_bytes": 4199,
+      "median_est_tokens": 1050,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "wait_for",
+          "error": "Error: Timed out after waiting 6000ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+        }
+      ]
+    }
+  ],
+  "raw_runs": {
+    "L1_long_form": [
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "wall_ms": 4508.9,
+        "call_count": 18,
+        "tool_ms": 4493.2,
+        "response_bytes": 35929,
+        "est_tokens": 8982,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "wall_ms": 3500.6,
+        "call_count": 18,
+        "tool_ms": 3491.1,
+        "response_bytes": 36613,
+        "est_tokens": 9153,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "wall_ms": 3464.9,
+        "call_count": 18,
+        "tool_ms": 3456.7,
+        "response_bytes": 36613,
+        "est_tokens": 9153,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 790.1,
+        "call_count": 5,
+        "tool_ms": 783.7,
+        "response_bytes": 3261,
+        "est_tokens": 815,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 797.8,
+        "call_count": 5,
+        "tool_ms": 784,
+        "response_bytes": 3328,
+        "est_tokens": 832,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 927.6,
+        "call_count": 5,
+        "tool_ms": 896.4,
+        "response_bytes": 3328,
+        "est_tokens": 832,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L3a_shadow_dom": [
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": true,
+        "wall_ms": 679.9,
+        "call_count": 5,
+        "tool_ms": 665.8,
+        "response_bytes": 2120,
+        "est_tokens": 530,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": true,
+        "wall_ms": 682.9,
+        "call_count": 5,
+        "tool_ms": 664.3,
+        "response_bytes": 2126,
+        "est_tokens": 532,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": true,
+        "wall_ms": 842.4,
+        "call_count": 5,
+        "tool_ms": 834.9,
+        "response_bytes": 2126,
+        "est_tokens": 532,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L3b_iframe_same_origin": [
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "wall_ms": 686,
+        "call_count": 5,
+        "tool_ms": 679.1,
+        "response_bytes": 2375,
+        "est_tokens": 594,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "wall_ms": 729.8,
+        "call_count": 5,
+        "tool_ms": 716.5,
+        "response_bytes": 2381,
+        "est_tokens": 595,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "wall_ms": 718.9,
+        "call_count": 5,
+        "tool_ms": 709.8,
+        "response_bytes": 2381,
+        "est_tokens": 595,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L3c_iframe_cross_origin": [
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "wall_ms": 705.1,
+        "call_count": 5,
+        "tool_ms": 694.3,
+        "response_bytes": 2587,
+        "est_tokens": 647,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "wall_ms": 724.3,
+        "call_count": 5,
+        "tool_ms": 709.8,
+        "response_bytes": 2593,
+        "est_tokens": 648,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "wall_ms": 679.7,
+        "call_count": 5,
+        "tool_ms": 673.3,
+        "response_bytes": 2629,
+        "est_tokens": 657,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L4_async_lazy": [
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "wall_ms": 4749.9,
+        "call_count": 18,
+        "tool_ms": 4738.9,
+        "response_bytes": 20401,
+        "est_tokens": 5100,
+        "failed_calls": [
+          {
+            "action": "wait_for",
+            "error": "Error: Timed out after waiting 700ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+          },
+          {
+            "action": "wait_for",
+            "error": "Error: Timed out after waiting 700ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+          },
+          {
+            "action": "wait_for",
+            "error": "Error: Timed out after waiting 700ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "wall_ms": 4743.7,
+        "call_count": 18,
+        "tool_ms": 4728.1,
+        "response_bytes": 20420,
+        "est_tokens": 5105,
+        "failed_calls": [
+          {
+            "action": "wait_for",
+            "error": "Error: Timed out after waiting 700ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+          },
+          {
+            "action": "wait_for",
+            "error": "Error: Timed out after waiting 700ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+          },
+          {
+            "action": "wait_for",
+            "error": "Error: Timed out after waiting 700ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "wall_ms": 4812.3,
+        "call_count": 18,
+        "tool_ms": 4797.2,
+        "response_bytes": 20795,
+        "est_tokens": 5199,
+        "failed_calls": [
+          {
+            "action": "wait_for",
+            "error": "Error: Timed out after waiting 700ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+          },
+          {
+            "action": "wait_for",
+            "error": "Error: Timed out after waiting 700ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+          },
+          {
+            "action": "wait_for",
+            "error": "Error: Timed out after waiting 700ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L5_strict_csp": [
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 881.8,
+        "call_count": 7,
+        "tool_ms": 875.4,
+        "response_bytes": 3912,
+        "est_tokens": 978,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 913.2,
+        "call_count": 7,
+        "tool_ms": 904.4,
+        "response_bytes": 3920,
+        "est_tokens": 980,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 901.4,
+        "call_count": 7,
+        "tool_ms": 894.8,
+        "response_bytes": 3984,
+        "est_tokens": 996,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L6_large_list": [
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 1248.2,
+        "call_count": 4,
+        "tool_ms": 1237.4,
+        "response_bytes": 486994,
+        "est_tokens": 121749,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 1134.1,
+        "call_count": 4,
+        "tool_ms": 1125.5,
+        "response_bytes": 486999,
+        "est_tokens": 121750,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 1278.9,
+        "call_count": 4,
+        "tool_ms": 1269.6,
+        "response_bytes": 499017,
+        "est_tokens": 124754,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L7_new_tab": [
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "wall_ms": 931.2,
+        "call_count": 10,
+        "tool_ms": 902.1,
+        "response_bytes": 3633,
+        "est_tokens": 908,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "wall_ms": 958.7,
+        "call_count": 10,
+        "tool_ms": 927.1,
+        "response_bytes": 3643,
+        "est_tokens": 911,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "wall_ms": 944.4,
+        "call_count": 10,
+        "tool_ms": 926.1,
+        "response_bytes": 3676,
+        "est_tokens": 919,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L8a_file_upload": [
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "wall_ms": 457.8,
+        "call_count": 5,
+        "tool_ms": 445.3,
+        "response_bytes": 1962,
+        "est_tokens": 491,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "wall_ms": 455.4,
+        "call_count": 5,
+        "tool_ms": 442.1,
+        "response_bytes": 1967,
+        "est_tokens": 492,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "wall_ms": 462.8,
+        "call_count": 5,
+        "tool_ms": 453.3,
+        "response_bytes": 1993,
+        "est_tokens": 498,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L8b_js_dialog": [
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "wall_ms": 231.8,
+        "call_count": 5,
+        "tool_ms": 226.8,
+        "response_bytes": 2091,
+        "est_tokens": 523,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "wall_ms": 229.1,
+        "call_count": 5,
+        "tool_ms": 224.8,
+        "response_bytes": 2096,
+        "est_tokens": 524,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "wall_ms": 250.5,
+        "call_count": 5,
+        "tool_ms": 242.8,
+        "response_bytes": 2120,
+        "est_tokens": 530,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L8c_contenteditable": [
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 665.3,
+        "call_count": 5,
+        "tool_ms": 660.2,
+        "response_bytes": 2266,
+        "est_tokens": 567,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 662.3,
+        "call_count": 5,
+        "tool_ms": 657.4,
+        "response_bytes": 2266,
+        "est_tokens": 567,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 680.6,
+        "call_count": 5,
+        "tool_ms": 674.6,
+        "response_bytes": 2299,
+        "est_tokens": 575,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L9_occluded_click": [
+      {
+        "levelId": "L9_occluded_click",
+        "passed": false,
+        "wall_ms": 397.2,
+        "call_count": 3,
+        "tool_ms": 384.5,
+        "response_bytes": 1081,
+        "est_tokens": 270,
+        "failed_calls": [],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "FALSE POSITIVE: CDP click returned ok=true on occluded button"
+        ]
+      },
+      {
+        "levelId": "L9_occluded_click",
+        "passed": false,
+        "wall_ms": 403.5,
+        "call_count": 3,
+        "tool_ms": 390.3,
+        "response_bytes": 1081,
+        "est_tokens": 270,
+        "failed_calls": [],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "FALSE POSITIVE: CDP click returned ok=true on occluded button"
+        ]
+      },
+      {
+        "levelId": "L9_occluded_click",
+        "passed": false,
+        "wall_ms": 413.8,
+        "call_count": 3,
+        "tool_ms": 406.8,
+        "response_bytes": 1090,
+        "est_tokens": 273,
+        "failed_calls": [],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "FALSE POSITIVE: CDP click returned ok=true on occluded button"
+        ]
+      }
+    ],
+    "L10_combobox_drag": [
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": false,
+        "wall_ms": 10029.8,
+        "call_count": 8,
+        "tool_ms": 10011.7,
+        "response_bytes": 3470,
+        "est_tokens": 868,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "## Console errors during this call\nmsgid=1 [error] Uncaught TypeError: t.getBoundingClientRect is not a function (0 args) [48 times]\nError: Failed to interact with the element with uid 38_0. The element did not become interactive within the configured timeout."
+          },
+          {
+            "action": "wait_for",
+            "error": "Error: Timed out after waiting 4000ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "Combobox choice mismatch: got \"\"",
+        "notes": []
+      },
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": false,
+        "wall_ms": 10007.6,
+        "call_count": 8,
+        "tool_ms": 9996.7,
+        "response_bytes": 3470,
+        "est_tokens": 868,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "## Console errors during this call\nmsgid=1 [error] Uncaught TypeError: t.getBoundingClientRect is not a function (0 args) [48 times]\nError: Failed to interact with the element with uid 81_0. The element did not become interactive within the configured timeout."
+          },
+          {
+            "action": "wait_for",
+            "error": "Error: Timed out after waiting 4000ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "Combobox choice mismatch: got \"\"",
+        "notes": []
+      },
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": false,
+        "wall_ms": 10022.9,
+        "call_count": 8,
+        "tool_ms": 10014.6,
+        "response_bytes": 3517,
+        "est_tokens": 879,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "## Console errors during this call\nmsgid=1 [error] Uncaught TypeError: t.getBoundingClientRect is not a function (0 args) [48 times]\nError: Failed to interact with the element with uid 124_0. The element did not become interactive within the configured timeout."
+          },
+          {
+            "action": "wait_for",
+            "error": "Error: Timed out after waiting 4000ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "Combobox choice mismatch: got \"\"",
+        "notes": []
+      }
+    ],
+    "L11_download_flow": [
+      {
+        "levelId": "L11_download_flow",
+        "passed": false,
+        "wall_ms": 417.6,
+        "call_count": 3,
+        "tool_ms": 412.7,
+        "response_bytes": 1063,
+        "est_tokens": 266,
+        "failed_calls": [],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "unsupported: chrome-devtools-mcp lacks download-wait and downloaded-file-read tools"
+        ]
+      },
+      {
+        "levelId": "L11_download_flow",
+        "passed": false,
+        "wall_ms": 417.5,
+        "call_count": 3,
+        "tool_ms": 411.2,
+        "response_bytes": 1063,
+        "est_tokens": 266,
+        "failed_calls": [],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "unsupported: chrome-devtools-mcp lacks download-wait and downloaded-file-read tools"
+        ]
+      },
+      {
+        "levelId": "L11_download_flow",
+        "passed": false,
+        "wall_ms": 428.9,
+        "call_count": 3,
+        "tool_ms": 419.8,
+        "response_bytes": 1074,
+        "est_tokens": 269,
+        "failed_calls": [],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "unsupported: chrome-devtools-mcp lacks download-wait and downloaded-file-read tools"
+        ]
+      }
+    ],
+    "L12_closed_shadow_nested_iframe": [
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": true,
+        "wall_ms": 6964.6,
+        "call_count": 8,
+        "tool_ms": 6951.5,
+        "response_bytes": 4199,
+        "est_tokens": 1050,
+        "failed_calls": [
+          {
+            "action": "wait_for",
+            "error": "Error: Timed out after waiting 6000ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": true,
+        "wall_ms": 6934.1,
+        "call_count": 8,
+        "tool_ms": 6918,
+        "response_bytes": 4199,
+        "est_tokens": 1050,
+        "failed_calls": [
+          {
+            "action": "wait_for",
+            "error": "Error: Timed out after waiting 6000ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": true,
+        "wall_ms": 6919.9,
+        "call_count": 8,
+        "tool_ms": 6911.6,
+        "response_bytes": 4237,
+        "est_tokens": 1059,
+        "failed_calls": [
+          {
+            "action": "wait_for",
+            "error": "Error: Timed out after waiting 6000ms. Text matching is case-sensitive. DOM text must preserve spaces and newlines, whereas snapshot text may normalize whitespace. Try a shorter distinctive substring."
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ]
+  }
+}

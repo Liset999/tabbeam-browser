@@ -1,0 +1,1088 @@
+{
+  "env": {
+    "date": "2026-12-11T16:47:06.316Z",
+    "tool": "kimi-webbridge",
+    "extension_version": "2.0.41",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "node": "v22.23.4",
+    "os": "Darwin 27.2.0 arm64",
+    "mode": "ai_driven",
+    "llm_model": "qy-ai/qy-deepseek-flash",
+    "llm_base_url": "http://127.0.0.1:3425/v1",
+    "rounds": 1
+  },
+  "totals": {
+    "levels_tested": 16,
+    "levels_passed_all_rounds": 0,
+    "levels_any_pass": 0,
+    "sum_total_tokens_r1": 1259333
+  },
+  "levels": [
+    {
+      "id": "L1_long_form",
+      "group": "L1",
+      "title": "Long Dynamic Form & Validation Retry",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": 51087,
+      "median_llm_turns": 28,
+      "median_total_tokens": 323402,
+      "sample_stop_reason": "max_turns",
+      "median_calls": 28,
+      "median_bytes": 37041,
+      "median_est_tokens": 9260,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L1_long_form\" tab was closed — navigate first to recreate"
+        },
+        {
+          "action": "attach_tab",
+          "error": "No tab with id: 1721203628."
+        },
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L1_long_form\" has no tab 1721203628 — call list_tabs to see its tabs"
+        },
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L1_long_form\" tab was closed — navigate first to recreate"
+        },
+        {
+          "action": "read_page",
+          "error": "session \"kimi-ai-r1-L1_long_form\" has no tab 1721203628 — call list_tabs to see its tabs"
+        }
+      ]
+    },
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": 33162.1,
+      "median_llm_turns": 16,
+      "median_total_tokens": 145409,
+      "sample_stop_reason": "max_turns",
+      "median_calls": 16,
+      "median_bytes": 26584,
+      "median_est_tokens": 6646,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L2_controlled_input\" tab was closed — navigate first to recreate"
+        },
+        {
+          "action": "attach_tab",
+          "error": "No tab with id: 1329188061."
+        },
+        {
+          "action": "read_page",
+          "error": "session \"kimi-ai-r1-L2_controlled_input\" tab was closed — navigate first to recreate"
+        },
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L2_controlled_input\" has no tab 1721203577 — call list_tabs to see its tabs"
+        },
+        {
+          "action": "attach_tab",
+          "error": "No tab with id: 1721203577."
+        }
+      ]
+    },
+    {
+      "id": "L3a_shadow_dom",
+      "group": "L3",
+      "title": "Open Shadow DOM Form",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": null,
+      "median_llm_turns": null,
+      "median_total_tokens": null,
+      "sample_stop_reason": "navigate_failed",
+      "median_calls": null,
+      "median_bytes": null,
+      "median_est_tokens": null,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3b_iframe_same_origin",
+      "group": "L3",
+      "title": "Same-Origin Iframe Form",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": 25608.7,
+      "median_llm_turns": 16,
+      "median_total_tokens": 117626,
+      "sample_stop_reason": "max_turns",
+      "median_calls": 17,
+      "median_bytes": 31025,
+      "median_est_tokens": 7756,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L3b_iframe_same_origin\" tab was closed — navigate first to recreate"
+        },
+        {
+          "action": "attach_tab",
+          "error": "No tab with id: 1721203630."
+        },
+        {
+          "action": "fill",
+          "error": "session \"kimi-ai-r1-L3b_iframe_same_origin\" tab was closed — navigate first to recreate"
+        },
+        {
+          "action": "fill",
+          "error": "session \"kimi-ai-r1-L3b_iframe_same_origin\" has no tab 1329188382 — call list_tabs to see its tabs"
+        },
+        {
+          "action": "fill",
+          "error": "session \"kimi-ai-r1-L3b_iframe_same_origin\" has no tab 1329188382 — call list_tabs to see its tabs"
+        }
+      ]
+    },
+    {
+      "id": "L3c_iframe_cross_origin",
+      "group": "L3",
+      "title": "Cross-Origin Iframe Form",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": 21385.3,
+      "median_llm_turns": 16,
+      "median_total_tokens": 111722,
+      "sample_stop_reason": "max_turns",
+      "median_calls": 16,
+      "median_bytes": 23309,
+      "median_est_tokens": 5827,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L3c_iframe_cross_origin\" tab was closed — navigate first to recreate"
+        },
+        {
+          "action": "attach_tab",
+          "error": "No tab with id: 1721203631."
+        },
+        {
+          "action": "evaluate",
+          "error": "session \"kimi-ai-r1-L3c_iframe_cross_origin\" has no tab 1721203631 — call list_tabs to see its tabs"
+        },
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L3c_iframe_cross_origin\" tab was closed — navigate first to recreate"
+        },
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L3c_iframe_cross_origin\" tab was closed — navigate first to recreate"
+        }
+      ]
+    },
+    {
+      "id": "L4_async_lazy",
+      "group": "L4",
+      "title": "Async Wait, Toast & Lazy List",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": null,
+      "median_llm_turns": null,
+      "median_total_tokens": null,
+      "sample_stop_reason": "navigate_failed",
+      "median_calls": null,
+      "median_bytes": null,
+      "median_est_tokens": null,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L5_strict_csp",
+      "group": "L5",
+      "title": "Strict CSP Page Evaluate",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": 26639.4,
+      "median_llm_turns": 16,
+      "median_total_tokens": 150343,
+      "sample_stop_reason": "max_turns",
+      "median_calls": 16,
+      "median_bytes": 45944,
+      "median_est_tokens": 11486,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L5_strict_csp\" tab was closed — navigate first to recreate"
+        },
+        {
+          "action": "attach_tab",
+          "error": "No tab with id: 1329187891."
+        },
+        {
+          "action": "attach_tab",
+          "error": "No tab with id: 1721203570."
+        },
+        {
+          "action": "attach_tab",
+          "error": "No tab with id: 1329188057."
+        },
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L5_strict_csp\" has no tab 1721203570 — call list_tabs to see its tabs"
+        }
+      ]
+    },
+    {
+      "id": "L6_large_list",
+      "group": "L6",
+      "title": "3000-Item Large List Targeting",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": 28229,
+      "median_llm_turns": 16,
+      "median_total_tokens": 100225,
+      "sample_stop_reason": "max_turns",
+      "median_calls": 16,
+      "median_bytes": 18320,
+      "median_est_tokens": 4580,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L6_large_list\" tab was closed — navigate first to recreate"
+        },
+        {
+          "action": "attach_tab",
+          "error": "No tab with id: 1721203632."
+        },
+        {
+          "action": "attach_tab",
+          "error": "No tab with id: 1721203631."
+        },
+        {
+          "action": "attach_tab",
+          "error": "Another browser extension has opened its own panel inside this page, for example a password manager's autofill menu or a translator's popup. Chrome blocks automation of the whole page while that panel is open, so every tool on this tab fails until it closes. Element refs from your last snapshot stay valid. Retry the step once; if it fails again, ask the user to close that extension's panel on the page, then continue."
+        },
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L6_large_list\" tab was closed — navigate first to recreate"
+        }
+      ]
+    },
+    {
+      "id": "L7_new_tab",
+      "group": "L7",
+      "title": "New Tab (target=_blank) Flow",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": 25556.7,
+      "median_llm_turns": 16,
+      "median_total_tokens": 105664,
+      "sample_stop_reason": "max_turns",
+      "median_calls": 16,
+      "median_bytes": 18554,
+      "median_est_tokens": 4639,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L7_new_tab\" tab was closed — navigate first to recreate"
+        },
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L7_new_tab\" tab was closed — navigate first to recreate"
+        },
+        {
+          "action": "read_page",
+          "error": "session \"kimi-ai-r1-L7_new_tab\" has no tab 1721203634 — call list_tabs to see its tabs"
+        },
+        {
+          "action": "attach_tab",
+          "error": "No tab with id: 1721203634."
+        },
+        {
+          "action": "evaluate",
+          "error": "session \"kimi-ai-r1-L7_new_tab\" has no tab 1721203634 — call list_tabs to see its tabs"
+        }
+      ]
+    },
+    {
+      "id": "L8a_file_upload",
+      "group": "L8",
+      "title": "File Input Upload",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": 53920.5,
+      "median_llm_turns": 16,
+      "median_total_tokens": 204942,
+      "sample_stop_reason": "max_turns",
+      "median_calls": 16,
+      "median_bytes": 34606,
+      "median_est_tokens": 8652,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "snapshot",
+          "error": "session \"kimi-ai-r1-L8a_file_upload\" tab was closed — navigate first to recreate"
+        },
+        {
+          "action": "attach_tab",
+          "error": "No tab with id: 1329187852."
+        },
+        {
+          "action": "attach_tab",
+          "error": "No tab with id: 1329188111."
+        },
+        {
+          "action": "attach_tab",
+          "error": "No tab with id: 1329188054."
+        },
+        {
+          "action": "attach_tab",
+          "error": "No tab with id: 1329188108."
+        }
+      ]
+    },
+    {
+      "id": "L8b_js_dialog",
+      "group": "L8",
+      "title": "Native JS Confirm Dialog",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": null,
+      "median_llm_turns": null,
+      "median_total_tokens": null,
+      "sample_stop_reason": "navigate_failed",
+      "median_calls": null,
+      "median_bytes": null,
+      "median_est_tokens": null,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8c_contenteditable",
+      "group": "L8",
+      "title": "ContentEditable Rich Editor",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": null,
+      "median_llm_turns": null,
+      "median_total_tokens": null,
+      "sample_stop_reason": "navigate_failed",
+      "median_calls": null,
+      "median_bytes": null,
+      "median_est_tokens": null,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L9_occluded_click",
+      "group": "L9",
+      "title": "Occluded Modal Overlay Click",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": null,
+      "median_llm_turns": null,
+      "median_total_tokens": null,
+      "sample_stop_reason": "navigate_failed",
+      "median_calls": null,
+      "median_bytes": null,
+      "median_est_tokens": null,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L10_combobox_drag",
+      "group": "L10",
+      "title": "Keyboard Combobox & Slider Drag",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": null,
+      "median_llm_turns": null,
+      "median_total_tokens": null,
+      "sample_stop_reason": "navigate_failed",
+      "median_calls": null,
+      "median_bytes": null,
+      "median_est_tokens": null,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L11_download_flow",
+      "group": "L11",
+      "title": "File Export Download Verification",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": null,
+      "median_llm_turns": null,
+      "median_total_tokens": null,
+      "sample_stop_reason": "navigate_failed",
+      "median_calls": null,
+      "median_bytes": null,
+      "median_est_tokens": null,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L12_closed_shadow_nested_iframe",
+      "group": "L12",
+      "title": "SPA + Nested Iframes + Closed Shadow DOM",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": null,
+      "median_llm_turns": null,
+      "median_total_tokens": null,
+      "sample_stop_reason": "navigate_failed",
+      "median_calls": null,
+      "median_bytes": null,
+      "median_est_tokens": null,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    }
+  ],
+  "raw_runs": {
+    "L1_long_form": [
+      {
+        "levelId": "L1_long_form",
+        "passed": false,
+        "stop_reason": "max_turns",
+        "wall_ms": 51087,
+        "llm_turns": 28,
+        "llm_ms": 50235.3,
+        "prompt_tokens": 315989,
+        "completion_tokens": 7413,
+        "total_tokens": 323402,
+        "call_count": 28,
+        "tool_ms": 268.3,
+        "response_bytes": 37041,
+        "est_tokens": 9260,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L1_long_form\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203628."
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L1_long_form\" has no tab 1721203628 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L1_long_form\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "read_page",
+            "error": "session \"kimi-ai-r1-L1_long_form\" has no tab 1721203628 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L1_long_form\" has no tab 1721203628 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203628."
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203628."
+          },
+          {
+            "action": "evaluate",
+            "error": "session \"kimi-ai-r1-L1_long_form\" has no tab 1721203628 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "snapshot",
+            "error": "snapshot: max_chars is supported only with format \"aria\"."
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L1_long_form\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "evaluate",
+            "error": "session \"kimi-ai-r1-L1_long_form\" has no tab 1721203628 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203559."
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203628."
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203628."
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203628."
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203628."
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L1_long_form\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203621."
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": false,
+        "stop_reason": "max_turns",
+        "wall_ms": 33162.1,
+        "llm_turns": 16,
+        "llm_ms": 32475,
+        "prompt_tokens": 140324,
+        "completion_tokens": 5085,
+        "total_tokens": 145409,
+        "call_count": 16,
+        "tool_ms": 126.9,
+        "response_bytes": 26584,
+        "est_tokens": 6646,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L2_controlled_input\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1329188061."
+          },
+          {
+            "action": "read_page",
+            "error": "session \"kimi-ai-r1-L2_controlled_input\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L2_controlled_input\" has no tab 1721203577 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203577."
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203559."
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L2_controlled_input\" has no tab 1329188460 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203628."
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L2_controlled_input\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1329188460."
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L3a_shadow_dom": [
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": false,
+        "stop_reason": "navigate_failed"
+      }
+    ],
+    "L3b_iframe_same_origin": [
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": false,
+        "stop_reason": "max_turns",
+        "wall_ms": 25608.7,
+        "llm_turns": 16,
+        "llm_ms": 24205.9,
+        "prompt_tokens": 114267,
+        "completion_tokens": 3359,
+        "total_tokens": 117626,
+        "call_count": 17,
+        "tool_ms": 899.2,
+        "response_bytes": 31025,
+        "est_tokens": 7756,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L3b_iframe_same_origin\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203630."
+          },
+          {
+            "action": "fill",
+            "error": "session \"kimi-ai-r1-L3b_iframe_same_origin\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "fill",
+            "error": "session \"kimi-ai-r1-L3b_iframe_same_origin\" has no tab 1329188382 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "fill",
+            "error": "session \"kimi-ai-r1-L3b_iframe_same_origin\" has no tab 1329188382 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L3b_iframe_same_origin\" has no tab 1329188382 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "fill",
+            "error": "session \"kimi-ai-r1-L3b_iframe_same_origin\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "evaluate",
+            "error": "session \"kimi-ai-r1-L3b_iframe_same_origin\" has no tab 1329188382 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1329188054."
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L3c_iframe_cross_origin": [
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": false,
+        "stop_reason": "max_turns",
+        "wall_ms": 21385.3,
+        "llm_turns": 16,
+        "llm_ms": 20673.3,
+        "prompt_tokens": 109095,
+        "completion_tokens": 2627,
+        "total_tokens": 111722,
+        "call_count": 16,
+        "tool_ms": 157.3,
+        "response_bytes": 23309,
+        "est_tokens": 5827,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L3c_iframe_cross_origin\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203631."
+          },
+          {
+            "action": "evaluate",
+            "error": "session \"kimi-ai-r1-L3c_iframe_cross_origin\" has no tab 1721203631 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L3c_iframe_cross_origin\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L3c_iframe_cross_origin\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L3c_iframe_cross_origin\" has no tab 1721203631 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "evaluate",
+            "error": "session \"kimi-ai-r1-L3c_iframe_cross_origin\" has no tab 1721203631 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203631."
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L3c_iframe_cross_origin\" tab was closed — navigate first to recreate"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L4_async_lazy": [
+      {
+        "levelId": "L4_async_lazy",
+        "passed": false,
+        "stop_reason": "navigate_failed"
+      }
+    ],
+    "L5_strict_csp": [
+      {
+        "levelId": "L5_strict_csp",
+        "passed": false,
+        "stop_reason": "max_turns",
+        "wall_ms": 26639.4,
+        "llm_turns": 16,
+        "llm_ms": 26015.5,
+        "prompt_tokens": 146968,
+        "completion_tokens": 3375,
+        "total_tokens": 150343,
+        "call_count": 16,
+        "tool_ms": 161.1,
+        "response_bytes": 45944,
+        "est_tokens": 11486,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L5_strict_csp\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1329187891."
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203570."
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1329188057."
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L5_strict_csp\" has no tab 1721203570 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "attach_tab",
+            "error": "Another browser extension has opened its own panel inside this page, for example a password manager's autofill menu or a translator's popup. Chrome blocks automation of the whole page while that panel is open, so every tool on this tab fails until it closes. Element refs from your last snapshot stay valid. Retry the step once; if it fails again, ask the user to close that extension's panel on the page, then continue."
+          },
+          {
+            "action": "attach_tab",
+            "error": "Another browser extension has opened its own panel inside this page, for example a password manager's autofill menu or a translator's popup. Chrome blocks automation of the whole page while that panel is open, so every tool on this tab fails until it closes. Element refs from your last snapshot stay valid. Retry the step once; if it fails again, ask the user to close that extension's panel on the page, then continue."
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203570."
+          },
+          {
+            "action": "read_page",
+            "error": "session \"kimi-ai-r1-L5_strict_csp\" has no tab 1329188466 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203559."
+          },
+          {
+            "action": "wait",
+            "error": "session \"kimi-ai-r1-L5_strict_csp\" has no tab 1721203559 — call list_tabs to see its tabs"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L6_large_list": [
+      {
+        "levelId": "L6_large_list",
+        "passed": false,
+        "stop_reason": "max_turns",
+        "wall_ms": 28229,
+        "llm_turns": 16,
+        "llm_ms": 27374.2,
+        "prompt_tokens": 96633,
+        "completion_tokens": 3592,
+        "total_tokens": 100225,
+        "call_count": 16,
+        "tool_ms": 128.8,
+        "response_bytes": 18320,
+        "est_tokens": 4580,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L6_large_list\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203632."
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203631."
+          },
+          {
+            "action": "attach_tab",
+            "error": "Another browser extension has opened its own panel inside this page, for example a password manager's autofill menu or a translator's popup. Chrome blocks automation of the whole page while that panel is open, so every tool on this tab fails until it closes. Element refs from your last snapshot stay valid. Retry the step once; if it fails again, ask the user to close that extension's panel on the page, then continue."
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L6_large_list\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "read_page",
+            "error": "session \"kimi-ai-r1-L6_large_list\" has no tab 1721203632 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L6_large_list\" has no tab 1721203632 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "read_page",
+            "error": "session \"kimi-ai-r1-L6_large_list\" has no tab 1721203615 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "wait",
+            "error": "session \"kimi-ai-r1-L6_large_list\" has no tab 1721203632 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "read_page",
+            "error": "session \"kimi-ai-r1-L6_large_list\" has no tab 1721203559 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203632."
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L7_new_tab": [
+      {
+        "levelId": "L7_new_tab",
+        "passed": false,
+        "stop_reason": "max_turns",
+        "wall_ms": 25556.7,
+        "llm_turns": 16,
+        "llm_ms": 24794.3,
+        "prompt_tokens": 102037,
+        "completion_tokens": 3627,
+        "total_tokens": 105664,
+        "call_count": 16,
+        "tool_ms": 247.1,
+        "response_bytes": 18554,
+        "est_tokens": 4639,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L7_new_tab\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L7_new_tab\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "read_page",
+            "error": "session \"kimi-ai-r1-L7_new_tab\" has no tab 1721203634 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203634."
+          },
+          {
+            "action": "evaluate",
+            "error": "session \"kimi-ai-r1-L7_new_tab\" has no tab 1721203634 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L7_new_tab\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "read_page",
+            "error": "session \"kimi-ai-r1-L7_new_tab\" has no tab 1329187879 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "evaluate",
+            "error": "session \"kimi-ai-r1-L7_new_tab\" tab was closed — navigate first to recreate"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L8a_file_upload": [
+      {
+        "levelId": "L8a_file_upload",
+        "passed": false,
+        "stop_reason": "max_turns",
+        "wall_ms": 53920.5,
+        "llm_turns": 16,
+        "llm_ms": 53308.6,
+        "prompt_tokens": 196662,
+        "completion_tokens": 8280,
+        "total_tokens": 204942,
+        "call_count": 16,
+        "tool_ms": 146.6,
+        "response_bytes": 34606,
+        "est_tokens": 8652,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "session \"kimi-ai-r1-L8a_file_upload\" tab was closed — navigate first to recreate"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1329187852."
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1329188111."
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1329188054."
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1329188108."
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1329188150."
+          },
+          {
+            "action": "evaluate",
+            "error": "session \"kimi-ai-r1-L8a_file_upload\" has no tab 1329188054 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1721203635."
+          },
+          {
+            "action": "snapshot",
+            "error": "tabId must be an integer between 1 and 2147483647"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1329187891."
+          },
+          {
+            "action": "wait",
+            "error": "session \"kimi-ai-r1-L8a_file_upload\" has no tab 1721203635 — call list_tabs to see its tabs"
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1329188379."
+          },
+          {
+            "action": "attach_tab",
+            "error": "No tab with id: 1329188120."
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L8b_js_dialog": [
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": false,
+        "stop_reason": "navigate_failed"
+      }
+    ],
+    "L8c_contenteditable": [
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": false,
+        "stop_reason": "navigate_failed"
+      }
+    ],
+    "L9_occluded_click": [
+      {
+        "levelId": "L9_occluded_click",
+        "passed": false,
+        "stop_reason": "navigate_failed"
+      }
+    ],
+    "L10_combobox_drag": [
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": false,
+        "stop_reason": "navigate_failed"
+      }
+    ],
+    "L11_download_flow": [
+      {
+        "levelId": "L11_download_flow",
+        "passed": false,
+        "stop_reason": "navigate_failed"
+      }
+    ],
+    "L12_closed_shadow_nested_iframe": [
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": false,
+        "stop_reason": "navigate_failed"
+      }
+    ]
+  }
+}

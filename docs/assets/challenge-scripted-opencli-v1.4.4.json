@@ -1,0 +1,1374 @@
+{
+  "env": {
+    "date": "2026-12-11T16:20:15.903Z",
+    "tool": "opencli",
+    "opencli_version": "2.1.0",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "node": "v22.23.4",
+    "os": "Darwin 27.2.0 arm64",
+    "mode": "scripted",
+    "rounds": 3
+  },
+  "totals": {
+    "levels_tested": 16,
+    "levels_passed_all_rounds": 0,
+    "levels_any_pass": 3
+  },
+  "levels": [
+    {
+      "id": "L1_long_form",
+      "group": "L1",
+      "title": "Long Dynamic Form & Validation Retry",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12016.1,
+      "median_calls": 1,
+      "median_bytes": 53,
+      "median_est_tokens": 13,
+      "sample_notes": [
+        "Target \"#birth_date\" is not a fillable input, textarea, or contenteditable element."
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "fillText",
+          "error": "Target \"#birth_date\" is not a fillable input, textarea, or contenteditable element."
+        }
+      ]
+    },
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 1,
+      "rounds": 3,
+      "pass_rate": 0.333,
+      "median_wall_ms": 12068.9,
+      "median_calls": 7,
+      "median_bytes": 1696,
+      "median_est_tokens": 424,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "goto",
+          "error": "OpenCLI call timeout after 12000ms (goto)"
+        }
+      ]
+    },
+    {
+      "id": "L3a_shadow_dom",
+      "group": "L3",
+      "title": "Open Shadow DOM Form",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 956,
+      "median_calls": 3,
+      "median_bytes": 603,
+      "median_est_tokens": 151,
+      "sample_notes": [
+        "CSS selector \"#shadow-secret\" matched 0 elements"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "fillText",
+          "error": "CSS selector \"#shadow-secret\" matched 0 elements"
+        }
+      ]
+    },
+    {
+      "id": "L3b_iframe_same_origin",
+      "group": "L3",
+      "title": "Same-Origin Iframe Form",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12076.8,
+      "median_calls": 1,
+      "median_bytes": 53,
+      "median_est_tokens": 13,
+      "sample_notes": [
+        "same-origin frame not found"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "goto",
+          "error": "OpenCLI call timeout after 12000ms (goto)"
+        }
+      ]
+    },
+    {
+      "id": "L3c_iframe_cross_origin",
+      "group": "L3",
+      "title": "Cross-Origin Iframe Form",
+      "pass_count": 2,
+      "rounds": 3,
+      "pass_rate": 0.667,
+      "median_wall_ms": 1187.1,
+      "median_calls": 4,
+      "median_bytes": 184,
+      "median_est_tokens": 46,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "goto",
+          "error": "OpenCLI call timeout after 12000ms (goto)"
+        }
+      ]
+    },
+    {
+      "id": "L4_async_lazy",
+      "group": "L4",
+      "title": "Async Wait, Toast & Lazy List",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 13250.6,
+      "median_calls": 3,
+      "median_bytes": 58,
+      "median_est_tokens": 15,
+      "sample_notes": [
+        "OpenCLI call timeout after 12000ms (wait)"
+      ],
+      "sample_server_error": "Async readiness/commit sequence not completed on server",
+      "sample_failed_calls": [
+        {
+          "action": "wait",
+          "error": "OpenCLI call timeout after 12000ms (wait)"
+        }
+      ]
+    },
+    {
+      "id": "L5_strict_csp",
+      "group": "L5",
+      "title": "Strict CSP Page Evaluate",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12083.9,
+      "median_calls": 1,
+      "median_bytes": 53,
+      "median_est_tokens": 13,
+      "sample_notes": [
+        "OpenCLI call timeout after 12000ms (goto)"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "goto",
+          "error": "OpenCLI call timeout after 12000ms (goto)"
+        }
+      ]
+    },
+    {
+      "id": "L6_large_list",
+      "group": "L6",
+      "title": "3000-Item Large List Targeting",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12018.8,
+      "median_calls": 1,
+      "median_bytes": 53,
+      "median_est_tokens": 13,
+      "sample_notes": [
+        "OpenCLI call timeout after 12000ms (goto)"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "goto",
+          "error": "OpenCLI call timeout after 12000ms (goto)"
+        }
+      ]
+    },
+    {
+      "id": "L7_new_tab",
+      "group": "L7",
+      "title": "New Tab (target=_blank) Flow",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12043.6,
+      "median_calls": 1,
+      "median_bytes": 53,
+      "median_est_tokens": 13,
+      "sample_notes": [
+        "OpenCLI call timeout after 12000ms (goto)"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "goto",
+          "error": "OpenCLI call timeout after 12000ms (goto)"
+        }
+      ]
+    },
+    {
+      "id": "L8a_file_upload",
+      "group": "L8",
+      "title": "File Input Upload",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12037.6,
+      "median_calls": 1,
+      "median_bytes": 53,
+      "median_est_tokens": 13,
+      "sample_notes": [
+        "OpenCLI call timeout after 12000ms (goto)"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "goto",
+          "error": "OpenCLI call timeout after 12000ms (goto)"
+        }
+      ]
+    },
+    {
+      "id": "L8b_js_dialog",
+      "group": "L8",
+      "title": "Native JS Confirm Dialog",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12046.2,
+      "median_calls": 1,
+      "median_bytes": 53,
+      "median_est_tokens": 13,
+      "sample_notes": [
+        "Page not found: 93EBD0C387D097AA00CDC76E01712611 — stale page identity"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "goto",
+          "error": "Page not found: 93EBD0C387D097AA00CDC76E01712611 — stale page identity"
+        }
+      ]
+    },
+    {
+      "id": "L8c_contenteditable",
+      "group": "L8",
+      "title": "ContentEditable Rich Editor",
+      "pass_count": 1,
+      "rounds": 3,
+      "pass_rate": 0.333,
+      "median_wall_ms": 12074.8,
+      "median_calls": 1,
+      "median_bytes": 53,
+      "median_est_tokens": 13,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "goto",
+          "error": "OpenCLI call timeout after 12000ms (goto)"
+        }
+      ]
+    },
+    {
+      "id": "L9_occluded_click",
+      "group": "L9",
+      "title": "Occluded Modal Overlay Click",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12039.3,
+      "median_calls": 1,
+      "median_bytes": 53,
+      "median_est_tokens": 13,
+      "sample_notes": [
+        "Page not found: 5FE8EC9E08ABDE6A1A86C61597104A0A — stale page identity"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "goto",
+          "error": "Page not found: 5FE8EC9E08ABDE6A1A86C61597104A0A — stale page identity"
+        }
+      ]
+    },
+    {
+      "id": "L10_combobox_drag",
+      "group": "L10",
+      "title": "Keyboard Combobox & Slider Drag",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12975.9,
+      "median_calls": 2,
+      "median_bytes": 59,
+      "median_est_tokens": 15,
+      "sample_notes": [
+        "OpenCLI call timeout after 12000ms (wait)"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "wait",
+          "error": "OpenCLI call timeout after 12000ms (wait)"
+        }
+      ]
+    },
+    {
+      "id": "L11_download_flow",
+      "group": "L11",
+      "title": "File Export Download Verification",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12081.2,
+      "median_calls": 1,
+      "median_bytes": 53,
+      "median_est_tokens": 13,
+      "sample_notes": [
+        "OpenCLI call timeout after 12000ms (goto)"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "goto",
+          "error": "OpenCLI call timeout after 12000ms (goto)"
+        }
+      ]
+    },
+    {
+      "id": "L12_closed_shadow_nested_iframe",
+      "group": "L12",
+      "title": "SPA + Nested Iframes + Closed Shadow DOM",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12078.9,
+      "median_calls": 1,
+      "median_bytes": 53,
+      "median_est_tokens": 13,
+      "sample_notes": [
+        "OpenCLI call timeout after 12000ms (goto)"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "goto",
+          "error": "OpenCLI call timeout after 12000ms (goto)"
+        }
+      ]
+    }
+  ],
+  "raw_runs": {
+    "L1_long_form": [
+      {
+        "levelId": "L1_long_form",
+        "passed": false,
+        "wall_ms": 1842.6,
+        "call_count": 6,
+        "tool_ms": 1378,
+        "response_bytes": 6251,
+        "est_tokens": 1563,
+        "failed_calls": [
+          {
+            "action": "fillText",
+            "error": "Target \"#birth_date\" is not a fillable input, textarea, or contenteditable element."
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "Target \"#birth_date\" is not a fillable input, textarea, or contenteditable element."
+        ]
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": false,
+        "wall_ms": 12016.1,
+        "call_count": 1,
+        "tool_ms": 12001.2,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": false,
+        "wall_ms": 12073.3,
+        "call_count": 1,
+        "tool_ms": 12004.2,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      }
+    ],
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 1408.4,
+        "call_count": 8,
+        "tool_ms": 1353.7,
+        "response_bytes": 1736,
+        "est_tokens": 434,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": false,
+        "wall_ms": 12068.9,
+        "call_count": 1,
+        "tool_ms": 12002.4,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": false,
+        "wall_ms": 13370.5,
+        "call_count": 7,
+        "tool_ms": 13297.2,
+        "response_bytes": 1696,
+        "est_tokens": 424,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "OpenCLI call timeout after 12000ms (click)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (click)"
+        ]
+      }
+    ],
+    "L3a_shadow_dom": [
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": false,
+        "wall_ms": 899.8,
+        "call_count": 3,
+        "tool_ms": 866,
+        "response_bytes": 603,
+        "est_tokens": 151,
+        "failed_calls": [
+          {
+            "action": "fillText",
+            "error": "CSS selector \"#shadow-secret\" matched 0 elements"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "CSS selector \"#shadow-secret\" matched 0 elements"
+        ]
+      },
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": false,
+        "wall_ms": 956,
+        "call_count": 3,
+        "tool_ms": 924.6,
+        "response_bytes": 603,
+        "est_tokens": 151,
+        "failed_calls": [
+          {
+            "action": "fillText",
+            "error": "CSS selector \"#shadow-secret\" matched 0 elements"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "CSS selector \"#shadow-secret\" matched 0 elements"
+        ]
+      },
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": false,
+        "wall_ms": 12049.3,
+        "call_count": 1,
+        "tool_ms": 12002.7,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      }
+    ],
+    "L3b_iframe_same_origin": [
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": false,
+        "wall_ms": 992.4,
+        "call_count": 2,
+        "tool_ms": 949.8,
+        "response_bytes": 4,
+        "est_tokens": 1,
+        "failed_calls": [],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "same-origin frame not found"
+        ]
+      },
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": false,
+        "wall_ms": 12076.8,
+        "call_count": 1,
+        "tool_ms": 12002.5,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": false,
+        "wall_ms": 12089.7,
+        "call_count": 1,
+        "tool_ms": 12002.8,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      }
+    ],
+    "L3c_iframe_cross_origin": [
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "wall_ms": 1168.7,
+        "call_count": 4,
+        "tool_ms": 1127.9,
+        "response_bytes": 184,
+        "est_tokens": 46,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "wall_ms": 1187.1,
+        "call_count": 4,
+        "tool_ms": 1153.2,
+        "response_bytes": 184,
+        "est_tokens": 46,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": false,
+        "wall_ms": 12085.6,
+        "call_count": 1,
+        "tool_ms": 12001.2,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      }
+    ],
+    "L4_async_lazy": [
+      {
+        "levelId": "L4_async_lazy",
+        "passed": false,
+        "wall_ms": 15571.5,
+        "call_count": 22,
+        "tool_ms": 13563.6,
+        "response_bytes": 521,
+        "est_tokens": 130,
+        "failed_calls": [
+          {
+            "action": "wait",
+            "error": "OpenCLI call timeout after 12000ms (wait)"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "Async readiness/commit sequence not completed on server",
+        "notes": [
+          "OpenCLI call timeout after 12000ms (wait)"
+        ]
+      },
+      {
+        "levelId": "L4_async_lazy",
+        "passed": false,
+        "wall_ms": 12079.3,
+        "call_count": 1,
+        "tool_ms": 12002.8,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L4_async_lazy",
+        "passed": false,
+        "wall_ms": 13250.6,
+        "call_count": 3,
+        "tool_ms": 13205,
+        "response_bytes": 58,
+        "est_tokens": 15,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "OpenCLI call timeout after 12000ms (click)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (click)"
+        ]
+      }
+    ],
+    "L5_strict_csp": [
+      {
+        "levelId": "L5_strict_csp",
+        "passed": false,
+        "wall_ms": 13577.9,
+        "call_count": 1,
+        "tool_ms": 12002,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": false,
+        "wall_ms": 12083.9,
+        "call_count": 1,
+        "tool_ms": 12002.2,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": false,
+        "wall_ms": 12063.2,
+        "call_count": 1,
+        "tool_ms": 12002.7,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      }
+    ],
+    "L6_large_list": [
+      {
+        "levelId": "L6_large_list",
+        "passed": false,
+        "wall_ms": 12102.2,
+        "call_count": 1,
+        "tool_ms": 12002.6,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L6_large_list",
+        "passed": false,
+        "wall_ms": 12017.7,
+        "call_count": 1,
+        "tool_ms": 12002.9,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L6_large_list",
+        "passed": false,
+        "wall_ms": 12018.8,
+        "call_count": 1,
+        "tool_ms": 12001.1,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      }
+    ],
+    "L7_new_tab": [
+      {
+        "levelId": "L7_new_tab",
+        "passed": false,
+        "wall_ms": 12043.6,
+        "call_count": 1,
+        "tool_ms": 12002,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L7_new_tab",
+        "passed": false,
+        "wall_ms": 12066.9,
+        "call_count": 1,
+        "tool_ms": 12004.4,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L7_new_tab",
+        "passed": false,
+        "wall_ms": 12028.2,
+        "call_count": 1,
+        "tool_ms": 12005,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      }
+    ],
+    "L8a_file_upload": [
+      {
+        "levelId": "L8a_file_upload",
+        "passed": false,
+        "wall_ms": 12037.6,
+        "call_count": 1,
+        "tool_ms": 12008.9,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L8a_file_upload",
+        "passed": false,
+        "wall_ms": 987.7,
+        "call_count": 2,
+        "tool_ms": 943.4,
+        "response_bytes": 59,
+        "est_tokens": 15,
+        "failed_calls": [
+          {
+            "action": "uploadFiles",
+            "error": "{\"code\":-32000,\"message\":\"Not allowed\"}"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "{\"code\":-32000,\"message\":\"Not allowed\"}"
+        ]
+      },
+      {
+        "levelId": "L8a_file_upload",
+        "passed": false,
+        "wall_ms": 12091,
+        "call_count": 1,
+        "tool_ms": 12003.7,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      }
+    ],
+    "L8b_js_dialog": [
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": false,
+        "wall_ms": 548.8,
+        "call_count": 1,
+        "tool_ms": 532.9,
+        "response_bytes": 84,
+        "est_tokens": 21,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "Page not found: 93EBD0C387D097AA00CDC76E01712611 — stale page identity"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "Page not found: 93EBD0C387D097AA00CDC76E01712611 — stale page identity"
+        ]
+      },
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": false,
+        "wall_ms": 12046.2,
+        "call_count": 1,
+        "tool_ms": 12000.8,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": false,
+        "wall_ms": 12079.4,
+        "call_count": 1,
+        "tool_ms": 12002.8,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      }
+    ],
+    "L8c_contenteditable": [
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 1149.2,
+        "call_count": 4,
+        "tool_ms": 1107.6,
+        "response_bytes": 320,
+        "est_tokens": 80,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": false,
+        "wall_ms": 12082.6,
+        "call_count": 1,
+        "tool_ms": 12005.9,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": false,
+        "wall_ms": 12074.8,
+        "call_count": 1,
+        "tool_ms": 12004.5,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      }
+    ],
+    "L9_occluded_click": [
+      {
+        "levelId": "L9_occluded_click",
+        "passed": false,
+        "wall_ms": 329.6,
+        "call_count": 1,
+        "tool_ms": 325.4,
+        "response_bytes": 84,
+        "est_tokens": 21,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "Page not found: 5FE8EC9E08ABDE6A1A86C61597104A0A — stale page identity"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "Page not found: 5FE8EC9E08ABDE6A1A86C61597104A0A — stale page identity"
+        ]
+      },
+      {
+        "levelId": "L9_occluded_click",
+        "passed": false,
+        "wall_ms": 12039.3,
+        "call_count": 1,
+        "tool_ms": 12002.5,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L9_occluded_click",
+        "passed": false,
+        "wall_ms": 12095.8,
+        "call_count": 1,
+        "tool_ms": 12003.3,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      }
+    ],
+    "L10_combobox_drag": [
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": false,
+        "wall_ms": 13208.7,
+        "call_count": 3,
+        "tool_ms": 13141.6,
+        "response_bytes": 92,
+        "est_tokens": 23,
+        "failed_calls": [
+          {
+            "action": "wait",
+            "error": "OpenCLI call timeout after 12000ms (wait)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (wait)"
+        ]
+      },
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": false,
+        "wall_ms": 12975.9,
+        "call_count": 2,
+        "tool_ms": 12903.9,
+        "response_bytes": 59,
+        "est_tokens": 15,
+        "failed_calls": [
+          {
+            "action": "typeText",
+            "error": "OpenCLI call timeout after 12000ms (typeText)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (typeText)"
+        ]
+      },
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": false,
+        "wall_ms": 12025.6,
+        "call_count": 1,
+        "tool_ms": 12002.8,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      }
+    ],
+    "L11_download_flow": [
+      {
+        "levelId": "L11_download_flow",
+        "passed": false,
+        "wall_ms": 12081.2,
+        "call_count": 1,
+        "tool_ms": 12002.3,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L11_download_flow",
+        "passed": false,
+        "wall_ms": 12028.7,
+        "call_count": 1,
+        "tool_ms": 12003.2,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L11_download_flow",
+        "passed": false,
+        "wall_ms": 12085.4,
+        "call_count": 1,
+        "tool_ms": 12005.4,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      }
+    ],
+    "L12_closed_shadow_nested_iframe": [
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": false,
+        "wall_ms": 12078.9,
+        "call_count": 1,
+        "tool_ms": 12003.5,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": false,
+        "wall_ms": 12088.5,
+        "call_count": 1,
+        "tool_ms": 12002.5,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": false,
+        "wall_ms": 1359.7,
+        "call_count": 3,
+        "tool_ms": 998.5,
+        "response_bytes": 178,
+        "est_tokens": 45,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "Page not found: D34A6F13A3EDE1735628A54C95D09087 — stale page identity"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "Page not found: D34A6F13A3EDE1735628A54C95D09087 — stale page identity"
+        ]
+      }
+    ]
+  }
+}

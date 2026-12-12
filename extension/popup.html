@@ -42,6 +42,14 @@
     <span id="badge" class="badge err">未连接</span>
   </div>
   <div id="meta" class="meta">正在检查本地守护进程...</div>
+  <div class="row" style="margin-bottom:6px;">
+    <label for="ai-cursor-toggle" style="font-size:12px;color:#1f2328;cursor:pointer;">AI Cursor (Demo)</label>
+    <input type="checkbox" id="ai-cursor-toggle" />
+  </div>
+  <div class="row" style="margin-bottom:8px;">
+    <label for="ai-cursor-sound-toggle" style="font-size:12px;color:#59636e;cursor:pointer;">Demo Sound (Web Audio)</label>
+    <input type="checkbox" id="ai-cursor-sound-toggle" />
+  </div>
   <details id="pairing"><summary>配对当前 Chrome</summary><p>选择本机配对文件 <code>pairing-token</code> 或 <code>pairing.local.json</code></p><input type="file" id="pair-file" aria-label="选择配对文件"><p id="pair-result" role="status"></p></details>
   <button id="reconnect">立即重连</button>
   <script src="popup.js"></script>

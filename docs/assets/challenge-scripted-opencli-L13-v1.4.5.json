@@ -1,0 +1,108 @@
+{
+  "env": {
+    "date": "2026-12-11T18:53:55.791Z",
+    "tool": "opencli",
+    "opencli_version": "2.1.0",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "node": "v22.23.4",
+    "os": "Darwin 27.2.0 arm64",
+    "mode": "scripted",
+    "rounds": 3
+  },
+  "totals": {
+    "levels_tested": 1,
+    "levels_passed_all_rounds": 0,
+    "levels_any_pass": 0
+  },
+  "levels": [
+    {
+      "id": "L13_frontend_replicate",
+      "group": "L13",
+      "title": "Frontend Design Tokens + Hover + WAAPI Motion Replicate",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 12180.8,
+      "median_calls": 1,
+      "median_bytes": 53,
+      "median_est_tokens": 13,
+      "sample_notes": [
+        "OpenCLI call timeout after 12000ms (goto)"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "goto",
+          "error": "OpenCLI call timeout after 12000ms (goto)"
+        }
+      ]
+    }
+  ],
+  "raw_runs": {
+    "L13_frontend_replicate": [
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": false,
+        "wall_ms": 20812.9,
+        "call_count": 1,
+        "tool_ms": 12005.7,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": false,
+        "wall_ms": 12031.5,
+        "call_count": 1,
+        "tool_ms": 12003.4,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      },
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": false,
+        "wall_ms": 12180.8,
+        "call_count": 1,
+        "tool_ms": 12002.3,
+        "response_bytes": 53,
+        "est_tokens": 13,
+        "failed_calls": [
+          {
+            "action": "goto",
+            "error": "OpenCLI call timeout after 12000ms (goto)"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "OpenCLI call timeout after 12000ms (goto)"
+        ]
+      }
+    ]
+  }
+}
