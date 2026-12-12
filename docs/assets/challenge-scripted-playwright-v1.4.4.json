@@ -1,0 +1,999 @@
+{
+  "env": {
+    "date": "2026-12-11T16:09:56.133Z",
+    "tool": "playwright",
+    "playwright_version": "1.62.1",
+    "chromium_version": "159.0.8154.6",
+    "node": "v22.23.4",
+    "os": "Darwin 27.2.0 arm64",
+    "mode": "scripted",
+    "rounds": 3
+  },
+  "totals": {
+    "levels_tested": 16,
+    "levels_passed_all_rounds": 15,
+    "levels_any_pass": 15
+  },
+  "cleanup_check": {
+    "context_isolated": true,
+    "remaining_contexts": 0
+  },
+  "levels": [
+    {
+      "id": "L1_long_form",
+      "group": "L1",
+      "title": "Long Dynamic Form & Validation Retry",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 436.7,
+      "median_calls": 31,
+      "median_bytes": 3316,
+      "median_est_tokens": 829,
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 161.6,
+      "median_calls": 8,
+      "median_bytes": 1050,
+      "median_est_tokens": 263,
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3a_shadow_dom",
+      "group": "L3",
+      "title": "Open Shadow DOM Form",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 149.7,
+      "median_calls": 5,
+      "median_bytes": 603,
+      "median_est_tokens": 151,
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3b_iframe_same_origin",
+      "group": "L3",
+      "title": "Same-Origin Iframe Form",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 110.6,
+      "median_calls": 5,
+      "median_bytes": 382,
+      "median_est_tokens": 96,
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3c_iframe_cross_origin",
+      "group": "L3",
+      "title": "Cross-Origin Iframe Form",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 161,
+      "median_calls": 5,
+      "median_bytes": 432,
+      "median_est_tokens": 108,
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L4_async_lazy",
+      "group": "L4",
+      "title": "Async Wait, Toast & Lazy List",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 2392.8,
+      "median_calls": 14,
+      "median_bytes": 437,
+      "median_est_tokens": 109,
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L5_strict_csp",
+      "group": "L5",
+      "title": "Strict CSP Page Evaluate",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 151.6,
+      "median_calls": 6,
+      "median_bytes": 223,
+      "median_est_tokens": 56,
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L6_large_list",
+      "group": "L6",
+      "title": "3000-Item Large List Targeting",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 509.9,
+      "median_calls": 4,
+      "median_bytes": 244198,
+      "median_est_tokens": 61050,
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L7_new_tab",
+      "group": "L7",
+      "title": "New Tab (target=_blank) Flow",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 220.2,
+      "median_calls": 7,
+      "median_bytes": 157,
+      "median_est_tokens": 39,
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8a_file_upload",
+      "group": "L8",
+      "title": "File Input Upload",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 97.7,
+      "median_calls": 4,
+      "median_bytes": 141,
+      "median_est_tokens": 35,
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8b_js_dialog",
+      "group": "L8",
+      "title": "Native JS Confirm Dialog",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 76.4,
+      "median_calls": 3,
+      "median_bytes": 137,
+      "median_est_tokens": 34,
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8c_contenteditable",
+      "group": "L8",
+      "title": "ContentEditable Rich Editor",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 142.8,
+      "median_calls": 4,
+      "median_bytes": 145,
+      "median_est_tokens": 36,
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L9_occluded_click",
+      "group": "L9",
+      "title": "Occluded Modal Overlay Click",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 1625.7,
+      "median_calls": 5,
+      "median_bytes": 415,
+      "median_est_tokens": 104,
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "click",
+          "error": "locator.click: Timeout 1500ms exceeded.\nCall log:\n  - waiting for locator('#submit-action')\n    - locator resolved to <button type=\"button\" id=\"submit-action\">Confirm Action</button>\n  - attempting click action\n    2 × waiting for element to be visib"
+        }
+      ]
+    },
+    {
+      "id": "L10_combobox_drag",
+      "group": "L10",
+      "title": "Keyboard Combobox & Slider Drag",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 368.3,
+      "median_calls": 7,
+      "median_bytes": 187,
+      "median_est_tokens": 47,
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L11_download_flow",
+      "group": "L11",
+      "title": "File Export Download Verification",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 148,
+      "median_calls": 5,
+      "median_bytes": 420,
+      "median_est_tokens": 105,
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L12_closed_shadow_nested_iframe",
+      "group": "L12",
+      "title": "SPA + Nested Iframes + Closed Shadow DOM",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 2586.2,
+      "median_calls": 3,
+      "median_bytes": 273,
+      "median_est_tokens": 68,
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "textContent",
+          "error": "locator.textContent: Timeout 2500ms exceeded.\nCall log:\n  - waiting for locator('#outer-frame').contentFrame().locator('#inner-frame').contentFrame().locator('#l12-secret')\n"
+        }
+      ]
+    }
+  ],
+  "raw_runs": {
+    "L1_long_form": [
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "wall_ms": 590.7,
+        "call_count": 31,
+        "tool_ms": 583.2,
+        "response_bytes": 3316,
+        "est_tokens": 829,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "wall_ms": 436.7,
+        "call_count": 31,
+        "tool_ms": 433.3,
+        "response_bytes": 3316,
+        "est_tokens": 829,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "wall_ms": 429.2,
+        "call_count": 31,
+        "tool_ms": 426.9,
+        "response_bytes": 3316,
+        "est_tokens": 829,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 190.4,
+        "call_count": 8,
+        "tool_ms": 180.4,
+        "response_bytes": 1050,
+        "est_tokens": 263,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 161.6,
+        "call_count": 8,
+        "tool_ms": 156.5,
+        "response_bytes": 1050,
+        "est_tokens": 263,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 159.5,
+        "call_count": 8,
+        "tool_ms": 157.4,
+        "response_bytes": 1050,
+        "est_tokens": 263,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L3a_shadow_dom": [
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": true,
+        "wall_ms": 165.4,
+        "call_count": 5,
+        "tool_ms": 162,
+        "response_bytes": 603,
+        "est_tokens": 151,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": true,
+        "wall_ms": 149.7,
+        "call_count": 5,
+        "tool_ms": 146.9,
+        "response_bytes": 603,
+        "est_tokens": 151,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": true,
+        "wall_ms": 127,
+        "call_count": 5,
+        "tool_ms": 125,
+        "response_bytes": 603,
+        "est_tokens": 151,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L3b_iframe_same_origin": [
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "wall_ms": 110.6,
+        "call_count": 5,
+        "tool_ms": 106.8,
+        "response_bytes": 382,
+        "est_tokens": 96,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "wall_ms": 124.2,
+        "call_count": 5,
+        "tool_ms": 120.5,
+        "response_bytes": 382,
+        "est_tokens": 96,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "wall_ms": 95.4,
+        "call_count": 5,
+        "tool_ms": 93,
+        "response_bytes": 382,
+        "est_tokens": 96,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L3c_iframe_cross_origin": [
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "wall_ms": 226.2,
+        "call_count": 5,
+        "tool_ms": 221.2,
+        "response_bytes": 432,
+        "est_tokens": 108,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "wall_ms": 129.1,
+        "call_count": 5,
+        "tool_ms": 126.3,
+        "response_bytes": 432,
+        "est_tokens": 108,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "wall_ms": 161,
+        "call_count": 5,
+        "tool_ms": 158.9,
+        "response_bytes": 432,
+        "est_tokens": 108,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L4_async_lazy": [
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "wall_ms": 2392.8,
+        "call_count": 14,
+        "tool_ms": 1729,
+        "response_bytes": 437,
+        "est_tokens": 109,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "wall_ms": 2377.7,
+        "call_count": 14,
+        "tool_ms": 1722.9,
+        "response_bytes": 437,
+        "est_tokens": 109,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "wall_ms": 2417.1,
+        "call_count": 14,
+        "tool_ms": 1754.7,
+        "response_bytes": 437,
+        "est_tokens": 109,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L5_strict_csp": [
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 157.5,
+        "call_count": 6,
+        "tool_ms": 155,
+        "response_bytes": 223,
+        "est_tokens": 56,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 151.6,
+        "call_count": 6,
+        "tool_ms": 148.7,
+        "response_bytes": 223,
+        "est_tokens": 56,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 134.3,
+        "call_count": 6,
+        "tool_ms": 132.2,
+        "response_bytes": 223,
+        "est_tokens": 56,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L6_large_list": [
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 509.9,
+        "call_count": 4,
+        "tool_ms": 506.9,
+        "response_bytes": 244198,
+        "est_tokens": 61050,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 515.5,
+        "call_count": 4,
+        "tool_ms": 512.4,
+        "response_bytes": 244198,
+        "est_tokens": 61050,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 497.3,
+        "call_count": 4,
+        "tool_ms": 494.3,
+        "response_bytes": 244198,
+        "est_tokens": 61050,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L7_new_tab": [
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "wall_ms": 220.2,
+        "call_count": 7,
+        "tool_ms": 181.6,
+        "response_bytes": 157,
+        "est_tokens": 39,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "wall_ms": 237.4,
+        "call_count": 7,
+        "tool_ms": 209.5,
+        "response_bytes": 157,
+        "est_tokens": 39,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "wall_ms": 216.6,
+        "call_count": 7,
+        "tool_ms": 177.4,
+        "response_bytes": 157,
+        "est_tokens": 39,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L8a_file_upload": [
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "wall_ms": 107.1,
+        "call_count": 4,
+        "tool_ms": 104.4,
+        "response_bytes": 141,
+        "est_tokens": 35,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "wall_ms": 97.7,
+        "call_count": 4,
+        "tool_ms": 95.2,
+        "response_bytes": 141,
+        "est_tokens": 35,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "wall_ms": 95.9,
+        "call_count": 4,
+        "tool_ms": 92.9,
+        "response_bytes": 141,
+        "est_tokens": 35,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L8b_js_dialog": [
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "wall_ms": 65.5,
+        "call_count": 3,
+        "tool_ms": 63.4,
+        "response_bytes": 137,
+        "est_tokens": 34,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "wall_ms": 76.4,
+        "call_count": 3,
+        "tool_ms": 74.3,
+        "response_bytes": 137,
+        "est_tokens": 34,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "wall_ms": 94,
+        "call_count": 3,
+        "tool_ms": 91.7,
+        "response_bytes": 137,
+        "est_tokens": 34,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L8c_contenteditable": [
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 181.3,
+        "call_count": 4,
+        "tool_ms": 179.4,
+        "response_bytes": 145,
+        "est_tokens": 36,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 110.2,
+        "call_count": 4,
+        "tool_ms": 107.5,
+        "response_bytes": 145,
+        "est_tokens": 36,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 142.8,
+        "call_count": 4,
+        "tool_ms": 139.5,
+        "response_bytes": 145,
+        "est_tokens": 36,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L9_occluded_click": [
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "wall_ms": 1622.2,
+        "call_count": 5,
+        "tool_ms": 1617.5,
+        "response_bytes": 415,
+        "est_tokens": 104,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "locator.click: Timeout 1500ms exceeded.\nCall log:\n  - waiting for locator('#submit-action')\n    - locator resolved to <button type=\"button\" id=\"submit-action\">Confirm Action</button>\n  - attempting click action\n    2 × waiting for element to be visib"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "wall_ms": 1992.4,
+        "call_count": 5,
+        "tool_ms": 1988,
+        "response_bytes": 415,
+        "est_tokens": 104,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "locator.click: Timeout 1500ms exceeded.\nCall log:\n  - waiting for locator('#submit-action')\n    - locator resolved to <button type=\"button\" id=\"submit-action\">Confirm Action</button>\n  - attempting click action\n    2 × waiting for element to be visib"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "wall_ms": 1625.7,
+        "call_count": 5,
+        "tool_ms": 1622,
+        "response_bytes": 415,
+        "est_tokens": 104,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "locator.click: Timeout 1500ms exceeded.\nCall log:\n  - waiting for locator('#submit-action')\n    - locator resolved to <button type=\"button\" id=\"submit-action\">Confirm Action</button>\n  - attempting click action\n    2 × waiting for element to be visib"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L10_combobox_drag": [
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "wall_ms": 368.3,
+        "call_count": 7,
+        "tool_ms": 365.4,
+        "response_bytes": 187,
+        "est_tokens": 47,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "wall_ms": 443.9,
+        "call_count": 7,
+        "tool_ms": 441,
+        "response_bytes": 187,
+        "est_tokens": 47,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "wall_ms": 313.1,
+        "call_count": 7,
+        "tool_ms": 310.5,
+        "response_bytes": 187,
+        "est_tokens": 47,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L11_download_flow": [
+      {
+        "levelId": "L11_download_flow",
+        "passed": true,
+        "wall_ms": 148,
+        "call_count": 5,
+        "tool_ms": 141,
+        "response_bytes": 420,
+        "est_tokens": 105,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L11_download_flow",
+        "passed": true,
+        "wall_ms": 178.5,
+        "call_count": 5,
+        "tool_ms": 171,
+        "response_bytes": 420,
+        "est_tokens": 105,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L11_download_flow",
+        "passed": true,
+        "wall_ms": 132.1,
+        "call_count": 5,
+        "tool_ms": 127.5,
+        "response_bytes": 420,
+        "est_tokens": 105,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L12_closed_shadow_nested_iframe": [
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": false,
+        "wall_ms": 2586.2,
+        "call_count": 3,
+        "tool_ms": 2566.8,
+        "response_bytes": 273,
+        "est_tokens": 68,
+        "failed_calls": [
+          {
+            "action": "textContent",
+            "error": "locator.textContent: Timeout 2500ms exceeded.\nCall log:\n  - waiting for locator('#outer-frame').contentFrame().locator('#inner-frame').contentFrame().locator('#l12-secret')\n"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "locator.textContent: Timeout 2500ms exceeded.\nCall log:\n  - waiting for locator('#outer-frame').contentFrame().locator('#inner-frame').contentFrame().locator('#l12-secret')\n"
+        ]
+      },
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": false,
+        "wall_ms": 2605,
+        "call_count": 3,
+        "tool_ms": 2597.8,
+        "response_bytes": 273,
+        "est_tokens": 68,
+        "failed_calls": [
+          {
+            "action": "textContent",
+            "error": "locator.textContent: Timeout 2500ms exceeded.\nCall log:\n  - waiting for locator('#outer-frame').contentFrame().locator('#inner-frame').contentFrame().locator('#l12-secret')\n"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "locator.textContent: Timeout 2500ms exceeded.\nCall log:\n  - waiting for locator('#outer-frame').contentFrame().locator('#inner-frame').contentFrame().locator('#l12-secret')\n"
+        ]
+      },
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": false,
+        "wall_ms": 2552.2,
+        "call_count": 3,
+        "tool_ms": 2547.1,
+        "response_bytes": 273,
+        "est_tokens": 68,
+        "failed_calls": [
+          {
+            "action": "textContent",
+            "error": "locator.textContent: Timeout 2500ms exceeded.\nCall log:\n  - waiting for locator('#outer-frame').contentFrame().locator('#inner-frame').contentFrame().locator('#l12-secret')\n"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "locator.textContent: Timeout 2500ms exceeded.\nCall log:\n  - waiting for locator('#outer-frame').contentFrame().locator('#inner-frame').contentFrame().locator('#l12-secret')\n"
+        ]
+      }
+    ]
+  }
+}

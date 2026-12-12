@@ -1,0 +1,455 @@
+{
+  "env": {
+    "date": "2026-12-12T01:38:15.880Z",
+    "mode": "scripted",
+    "tool": "tabbeam-browser",
+    "extension_version": "1.4.6",
+    "node": "v22.23.4",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "os": "Darwin 27.2.0 arm64",
+    "rounds": 3
+  },
+  "totals": {
+    "levels_tested": 6,
+    "levels_passed_all_rounds": 6,
+    "levels_any_pass": 6
+  },
+  "cleanup_check": {
+    "leaked_before_sweep": 0,
+    "remaining_after_sweep": 0
+  },
+  "levels": [
+    {
+      "id": "L1_long_form",
+      "group": "L1",
+      "title": "Long Dynamic Form & Validation Retry",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 958.5,
+      "median_calls": 31,
+      "median_bytes": 3706,
+      "median_est_tokens": 927,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "snapshot",
+          "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+        }
+      ]
+    },
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 617.9,
+      "median_calls": 8,
+      "median_bytes": 700,
+      "median_est_tokens": 175,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "snapshot",
+          "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+        }
+      ]
+    },
+    {
+      "id": "L5_strict_csp",
+      "group": "L5",
+      "title": "Strict CSP Page Evaluate",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 560.2,
+      "median_calls": 6,
+      "median_bytes": 488,
+      "median_est_tokens": 122,
+      "sample_notes": [
+        "evaluate_via=cdp, got_token=true"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L9_occluded_click",
+      "group": "L9",
+      "title": "Occluded Modal Overlay Click",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 460.1,
+      "median_calls": 5,
+      "median_bytes": 531,
+      "median_est_tokens": 133,
+      "sample_notes": [
+        "occlusion detected: {\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "click",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        }
+      ]
+    },
+    {
+      "id": "L10_combobox_drag",
+      "group": "L10",
+      "title": "Keyboard Combobox & Slider Drag",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 1118.6,
+      "median_calls": 7,
+      "median_bytes": 602,
+      "median_est_tokens": 151,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L13_frontend_replicate",
+      "group": "L13",
+      "title": "Frontend Design Tokens + Hover + WAAPI Motion Replicate",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 5747.4,
+      "median_calls": 6,
+      "median_bytes": 1420,
+      "median_est_tokens": 355,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    }
+  ],
+  "raw_runs": {
+    "L1_long_form": [
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "wall_ms": 881.5,
+        "call_count": 31,
+        "tool_ms": 854,
+        "response_bytes": 3706,
+        "est_tokens": 927,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+          }
+        ],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "wall_ms": 970,
+        "call_count": 31,
+        "tool_ms": 946.1,
+        "response_bytes": 3706,
+        "est_tokens": 927,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+          }
+        ],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "wall_ms": 958.5,
+        "call_count": 31,
+        "tool_ms": 931.9,
+        "response_bytes": 3706,
+        "est_tokens": 927,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+          }
+        ],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 603.6,
+        "call_count": 8,
+        "tool_ms": 578.5,
+        "response_bytes": 700,
+        "est_tokens": 175,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 688.1,
+        "call_count": 8,
+        "tool_ms": 673,
+        "response_bytes": 700,
+        "est_tokens": 175,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 617.9,
+        "call_count": 8,
+        "tool_ms": 600,
+        "response_bytes": 700,
+        "est_tokens": 175,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L5_strict_csp": [
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 564.9,
+        "call_count": 6,
+        "tool_ms": 520.1,
+        "response_bytes": 488,
+        "est_tokens": 122,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "evaluate_via=cdp, got_token=true"
+        ]
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 560.2,
+        "call_count": 6,
+        "tool_ms": 541.7,
+        "response_bytes": 488,
+        "est_tokens": 122,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "evaluate_via=cdp, got_token=true"
+        ]
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 451.8,
+        "call_count": 6,
+        "tool_ms": 435.5,
+        "response_bytes": 488,
+        "est_tokens": 122,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "evaluate_via=cdp, got_token=true"
+        ]
+      }
+    ],
+    "L9_occluded_click": [
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "wall_ms": 460.1,
+        "call_count": 5,
+        "tool_ms": 417.6,
+        "response_bytes": 531,
+        "est_tokens": 133,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "occlusion detected: {\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        ]
+      },
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "wall_ms": 464.4,
+        "call_count": 5,
+        "tool_ms": 442.1,
+        "response_bytes": 531,
+        "est_tokens": 133,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "occlusion detected: {\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        ]
+      },
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "wall_ms": 437.4,
+        "call_count": 5,
+        "tool_ms": 415.8,
+        "response_bytes": 531,
+        "est_tokens": 133,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "occlusion detected: {\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        ]
+      }
+    ],
+    "L10_combobox_drag": [
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "wall_ms": 1068.7,
+        "call_count": 7,
+        "tool_ms": 1036.8,
+        "response_bytes": 602,
+        "est_tokens": 151,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "wall_ms": 1118.6,
+        "call_count": 7,
+        "tool_ms": 1099.4,
+        "response_bytes": 602,
+        "est_tokens": 151,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "wall_ms": 1194.2,
+        "call_count": 7,
+        "tool_ms": 1151.8,
+        "response_bytes": 602,
+        "est_tokens": 151,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L13_frontend_replicate": [
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "wall_ms": 5747.4,
+        "call_count": 6,
+        "tool_ms": 5727.7,
+        "response_bytes": 1419,
+        "est_tokens": 355,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "wall_ms": 5738.8,
+        "call_count": 6,
+        "tool_ms": 5722.2,
+        "response_bytes": 1420,
+        "est_tokens": 355,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "wall_ms": 5785.5,
+        "call_count": 6,
+        "tool_ms": 5766.8,
+        "response_bytes": 1430,
+        "est_tokens": 358,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ]
+  }
+}

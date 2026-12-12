@@ -1,6 +1,6 @@
 {
   "name": "tabbeam-browser",
-  "version": "1.4.2",
+  "version": "1.4.7",
   "description": "Fast, token-efficient Chrome MCP bridge using your existing Chrome profile",
   "license": "MIT",
   "homepage": "https://github.com/Liset999/tabbeam-browser#readme",

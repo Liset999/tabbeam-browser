@@ -1,0 +1,788 @@
+{
+  "env": {
+    "date": "2026-12-11T17:06:00.432Z",
+    "mode": "ai_driven",
+    "tool": "tabbeam-browser",
+    "extension_version": "1.4.4",
+    "llm_base_url": "http://127.0.0.1:3425/v1",
+    "llm_model": "qy-ai/qy-deepseek-flash",
+    "batch_enabled": false,
+    "tools_exposed": [
+      "snapshot",
+      "read_page",
+      "find",
+      "fill",
+      "click",
+      "drag",
+      "wait_for_download",
+      "handle_dialog",
+      "wait",
+      "scroll",
+      "evaluate",
+      "upload",
+      "list_browser_tabs",
+      "attach_tab",
+      "send_keys"
+    ],
+    "node": "v22.23.4",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "os": "Darwin 27.2.0 arm64",
+    "rounds": 1
+  },
+  "totals": {
+    "levels_tested": 16,
+    "levels_passed_all_rounds": 15,
+    "levels_any_pass": 15,
+    "sum_total_tokens_r1": 594448
+  },
+  "cleanup_check": {
+    "leaked_before_sweep": 1,
+    "remaining_after_sweep": 0
+  },
+  "levels": [
+    {
+      "id": "L1_long_form",
+      "group": "L1",
+      "title": "Long Dynamic Form & Validation Retry",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 33894.3,
+      "median_llm_turns": 26,
+      "median_calls": 56,
+      "median_total_tokens": 260078,
+      "median_tool_bytes": 26579,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "click",
+          "error": "{\"code\":\"extension_disconnected\",\"message\":\"Extension disconnected while command was in flight\"}"
+        },
+        {
+          "action": "click",
+          "error": "{\"code\":\"extension_not_connected\",\"message\":\"Tabbeam Browser Chrome extension is not connected. Open the target Chrome profile and ensure the extension is enabled.\"}"
+        },
+        {
+          "action": "click",
+          "error": "{\"code\":\"extension_not_connected\",\"message\":\"Tabbeam Browser Chrome extension is not connected. Open the target Chrome profile and ensure the extension is enabled.\"}"
+        },
+        {
+          "action": "click",
+          "error": "{\"code\":\"extension_not_connected\",\"message\":\"Tabbeam Browser Chrome extension is not connected. Open the target Chrome profile and ensure the extension is enabled.\"}"
+        },
+        {
+          "action": "fill",
+          "error": "{\"code\":\"extension_not_connected\",\"message\":\"Tabbeam Browser Chrome extension is not connected. Open the target Chrome profile and ensure the extension is enabled.\"}"
+        }
+      ],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 13864.2,
+      "median_llm_turns": 9,
+      "median_calls": 11,
+      "median_total_tokens": 26591,
+      "median_tool_bytes": 3136,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "evaluate",
+          "error": "{\"code\":\"command_error\",\"message\":\"ctrl_title is not defined\"}"
+        }
+      ],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L3a_shadow_dom",
+      "group": "L3",
+      "title": "Open Shadow DOM Form",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 3472.4,
+      "median_llm_turns": 4,
+      "median_calls": 4,
+      "median_total_tokens": 8382,
+      "median_tool_bytes": 862,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L3b_iframe_same_origin",
+      "group": "L3",
+      "title": "Same-Origin Iframe Form",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 4092.4,
+      "median_llm_turns": 5,
+      "median_calls": 5,
+      "median_total_tokens": 11321,
+      "median_tool_bytes": 1711,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L3c_iframe_cross_origin",
+      "group": "L3",
+      "title": "Cross-Origin Iframe Form",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 4238.1,
+      "median_llm_turns": 5,
+      "median_calls": 5,
+      "median_total_tokens": 12103,
+      "median_tool_bytes": 2084,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L4_async_lazy",
+      "group": "L4",
+      "title": "Async Wait, Toast & Lazy List",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 14615.5,
+      "median_llm_turns": 15,
+      "median_calls": 16,
+      "median_total_tokens": 42887,
+      "median_tool_bytes": 1522,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L5_strict_csp",
+      "group": "L5",
+      "title": "Strict CSP Page Evaluate",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 4359.7,
+      "median_llm_turns": 5,
+      "median_calls": 5,
+      "median_total_tokens": 11037,
+      "median_tool_bytes": 1213,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L6_large_list",
+      "group": "L6",
+      "title": "3000-Item Large List Targeting",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 2351.1,
+      "median_llm_turns": 2,
+      "median_calls": 2,
+      "median_total_tokens": 4614,
+      "median_tool_bytes": 2435,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L7_new_tab",
+      "group": "L7",
+      "title": "New Tab (target=_blank) Flow",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 6766.6,
+      "median_llm_turns": 7,
+      "median_calls": 7,
+      "median_total_tokens": 22775,
+      "median_tool_bytes": 13697,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L8a_file_upload",
+      "group": "L8",
+      "title": "File Input Upload",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 3750.2,
+      "median_llm_turns": 4,
+      "median_calls": 4,
+      "median_total_tokens": 8052,
+      "median_tool_bytes": 797,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L8b_js_dialog",
+      "group": "L8",
+      "title": "Native JS Confirm Dialog",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 2195.4,
+      "median_llm_turns": 2,
+      "median_calls": 2,
+      "median_total_tokens": 3673,
+      "median_tool_bytes": 571,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L8c_contenteditable",
+      "group": "L8",
+      "title": "ContentEditable Rich Editor",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": 24337.3,
+      "median_llm_turns": 16,
+      "median_calls": 16,
+      "median_total_tokens": 83222,
+      "median_tool_bytes": 4861,
+      "sample_stop_reason": "max_turns",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L9_occluded_click",
+      "group": "L9",
+      "title": "Occluded Modal Overlay Click",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 9142.6,
+      "median_llm_turns": 8,
+      "median_calls": 8,
+      "median_total_tokens": 22768,
+      "median_tool_bytes": 2267,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "click",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        }
+      ],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L10_combobox_drag",
+      "group": "L10",
+      "title": "Keyboard Combobox & Slider Drag",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 13136.5,
+      "median_llm_turns": 12,
+      "median_calls": 12,
+      "median_total_tokens": 36464,
+      "median_tool_bytes": 3087,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L11_download_flow",
+      "group": "L11",
+      "title": "File Export Download Verification",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 4413.7,
+      "median_llm_turns": 5,
+      "median_calls": 5,
+      "median_total_tokens": 10666,
+      "median_tool_bytes": 993,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L12_closed_shadow_nested_iframe",
+      "group": "L12",
+      "title": "SPA + Nested Iframes + Closed Shadow DOM",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 10658.3,
+      "median_llm_turns": 10,
+      "median_calls": 11,
+      "median_total_tokens": 29815,
+      "median_tool_bytes": 3648,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    }
+  ],
+  "raw_runs": {
+    "L1_long_form": [
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 33894.3,
+        "llm_turns": 26,
+        "llm_ms": 32990.2,
+        "prompt_tokens": 255408,
+        "completion_tokens": 4670,
+        "total_tokens": 260078,
+        "call_count": 56,
+        "tool_ms": 704.6,
+        "response_bytes": 26579,
+        "est_tokens": 6645,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "{\"code\":\"extension_disconnected\",\"message\":\"Extension disconnected while command was in flight\"}"
+          },
+          {
+            "action": "click",
+            "error": "{\"code\":\"extension_not_connected\",\"message\":\"Tabbeam Browser Chrome extension is not connected. Open the target Chrome profile and ensure the extension is enabled.\"}"
+          },
+          {
+            "action": "click",
+            "error": "{\"code\":\"extension_not_connected\",\"message\":\"Tabbeam Browser Chrome extension is not connected. Open the target Chrome profile and ensure the extension is enabled.\"}"
+          },
+          {
+            "action": "click",
+            "error": "{\"code\":\"extension_not_connected\",\"message\":\"Tabbeam Browser Chrome extension is not connected. Open the target Chrome profile and ensure the extension is enabled.\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"extension_not_connected\",\"message\":\"Tabbeam Browser Chrome extension is not connected. Open the target Chrome profile and ensure the extension is enabled.\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"extension_not_connected\",\"message\":\"Tabbeam Browser Chrome extension is not connected. Open the target Chrome profile and ensure the extension is enabled.\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"extension_not_connected\",\"message\":\"Tabbeam Browser Chrome extension is not connected. Open the target Chrome profile and ensure the extension is enabled.\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"extension_not_connected\",\"message\":\"Tabbeam Browser Chrome extension is not connected. Open the target Chrome profile and ensure the extension is enabled.\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Tab 1329188760 is not part of session 'chal-ai-r1-L1_long_form'. Call attach_tab or find_tab first.\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Tab 1329188760 is not part of session 'chal-ai-r1-L1_long_form'. Call attach_tab or find_tab first.\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Tab 1329188760 is not part of session 'chal-ai-r1-L1_long_form'. Call attach_tab or find_tab first.\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Tab 1329188760 is not part of session 'chal-ai-r1-L1_long_form'. Call attach_tab or find_tab first.\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Tab 1329188760 is not part of session 'chal-ai-r1-L1_long_form'. Call attach_tab or find_tab first.\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Tab 1329188760 is not part of session 'chal-ai-r1-L1_long_form'. Call attach_tab or find_tab first.\"}"
+          },
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #submit\"}"
+          }
+        ],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 13864.2,
+        "llm_turns": 9,
+        "llm_ms": 8508.6,
+        "prompt_tokens": 25536,
+        "completion_tokens": 1055,
+        "total_tokens": 26591,
+        "call_count": 11,
+        "tool_ms": 4549.6,
+        "response_bytes": 3136,
+        "est_tokens": 784,
+        "failed_calls": [
+          {
+            "action": "evaluate",
+            "error": "{\"code\":\"command_error\",\"message\":\"ctrl_title is not defined\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L3a_shadow_dom": [
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 3472.4,
+        "llm_turns": 4,
+        "llm_ms": 2843.2,
+        "prompt_tokens": 8052,
+        "completion_tokens": 330,
+        "total_tokens": 8382,
+        "call_count": 4,
+        "tool_ms": 86.6,
+        "response_bytes": 862,
+        "est_tokens": 216,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L3b_iframe_same_origin": [
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 4092.4,
+        "llm_turns": 5,
+        "llm_ms": 3403.1,
+        "prompt_tokens": 10983,
+        "completion_tokens": 338,
+        "total_tokens": 11321,
+        "call_count": 5,
+        "tool_ms": 101.4,
+        "response_bytes": 1711,
+        "est_tokens": 428,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L3c_iframe_cross_origin": [
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 4238.1,
+        "llm_turns": 5,
+        "llm_ms": 3837.7,
+        "prompt_tokens": 11697,
+        "completion_tokens": 406,
+        "total_tokens": 12103,
+        "call_count": 5,
+        "tool_ms": 112.9,
+        "response_bytes": 2084,
+        "est_tokens": 521,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L4_async_lazy": [
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 14615.5,
+        "llm_turns": 15,
+        "llm_ms": 12678.6,
+        "prompt_tokens": 41436,
+        "completion_tokens": 1451,
+        "total_tokens": 42887,
+        "call_count": 16,
+        "tool_ms": 1675.2,
+        "response_bytes": 1522,
+        "est_tokens": 381,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L5_strict_csp": [
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 4359.7,
+        "llm_turns": 5,
+        "llm_ms": 3810,
+        "prompt_tokens": 10657,
+        "completion_tokens": 380,
+        "total_tokens": 11037,
+        "call_count": 5,
+        "tool_ms": 106.1,
+        "response_bytes": 1213,
+        "est_tokens": 303,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L6_large_list": [
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 2351.1,
+        "llm_turns": 2,
+        "llm_ms": 1764.2,
+        "prompt_tokens": 4450,
+        "completion_tokens": 164,
+        "total_tokens": 4614,
+        "call_count": 2,
+        "tool_ms": 80.7,
+        "response_bytes": 2435,
+        "est_tokens": 609,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L7_new_tab": [
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 6766.6,
+        "llm_turns": 7,
+        "llm_ms": 6076.5,
+        "prompt_tokens": 22255,
+        "completion_tokens": 520,
+        "total_tokens": 22775,
+        "call_count": 7,
+        "tool_ms": 173.4,
+        "response_bytes": 13697,
+        "est_tokens": 3424,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L8a_file_upload": [
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 3750.2,
+        "llm_turns": 4,
+        "llm_ms": 3226.4,
+        "prompt_tokens": 7792,
+        "completion_tokens": 260,
+        "total_tokens": 8052,
+        "call_count": 4,
+        "tool_ms": 109.6,
+        "response_bytes": 797,
+        "est_tokens": 199,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L8b_js_dialog": [
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 2195.4,
+        "llm_turns": 2,
+        "llm_ms": 1652.4,
+        "prompt_tokens": 3539,
+        "completion_tokens": 134,
+        "total_tokens": 3673,
+        "call_count": 2,
+        "tool_ms": 90.2,
+        "response_bytes": 571,
+        "est_tokens": 143,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L8c_contenteditable": [
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": false,
+        "stop_reason": "max_turns",
+        "wall_ms": 24337.3,
+        "llm_turns": 16,
+        "llm_ms": 22395.2,
+        "prompt_tokens": 80266,
+        "completion_tokens": 2956,
+        "total_tokens": 83222,
+        "call_count": 16,
+        "tool_ms": 1497,
+        "response_bytes": 4861,
+        "est_tokens": 1215,
+        "failed_calls": [],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L9_occluded_click": [
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 9142.6,
+        "llm_turns": 8,
+        "llm_ms": 8569.6,
+        "prompt_tokens": 21777,
+        "completion_tokens": 991,
+        "total_tokens": 22768,
+        "call_count": 8,
+        "tool_ms": 99.3,
+        "response_bytes": 2267,
+        "est_tokens": 567,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L10_combobox_drag": [
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 13136.5,
+        "llm_turns": 12,
+        "llm_ms": 11531.4,
+        "prompt_tokens": 35284,
+        "completion_tokens": 1180,
+        "total_tokens": 36464,
+        "call_count": 12,
+        "tool_ms": 1161.4,
+        "response_bytes": 3087,
+        "est_tokens": 772,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L11_download_flow": [
+      {
+        "levelId": "L11_download_flow",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 4413.7,
+        "llm_turns": 5,
+        "llm_ms": 3828.5,
+        "prompt_tokens": 10293,
+        "completion_tokens": 373,
+        "total_tokens": 10666,
+        "call_count": 5,
+        "tool_ms": 41.3,
+        "response_bytes": 993,
+        "est_tokens": 248,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L12_closed_shadow_nested_iframe": [
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 10658.3,
+        "llm_turns": 10,
+        "llm_ms": 9980.2,
+        "prompt_tokens": 28817,
+        "completion_tokens": 998,
+        "total_tokens": 29815,
+        "call_count": 11,
+        "tool_ms": 191.4,
+        "response_bytes": 3648,
+        "est_tokens": 912,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ]
+  }
+}

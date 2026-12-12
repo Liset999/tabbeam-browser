@@ -1,0 +1,754 @@
+{
+  "env": {
+    "date": "2026-12-11T16:09:41.616Z",
+    "tool": "browser-mcp",
+    "mcp_version": "2.5.0",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "node": "v22.23.4",
+    "os": "Darwin 27.2.0 arm64",
+    "mode": "ai_driven",
+    "llm_model": "qy-ai/qy-deepseek-flash",
+    "llm_base_url": "http://127.0.0.1:3425/v1",
+    "rounds": 1
+  },
+  "totals": {
+    "levels_tested": 16,
+    "levels_passed_all_rounds": 15,
+    "levels_any_pass": 15,
+    "sum_total_tokens_r1": 397636
+  },
+  "levels": [
+    {
+      "id": "L1_long_form",
+      "group": "L1",
+      "title": "Long Dynamic Form & Validation Retry",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 24001.3,
+      "median_llm_turns": 11,
+      "median_total_tokens": 66526,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 11,
+      "median_bytes": 239159,
+      "median_est_tokens": 59790,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 6336.4,
+      "median_llm_turns": 3,
+      "median_total_tokens": 5206,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 3,
+      "median_bytes": 3929,
+      "median_est_tokens": 982,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3a_shadow_dom",
+      "group": "L3",
+      "title": "Open Shadow DOM Form",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 4631.1,
+      "median_llm_turns": 2,
+      "median_total_tokens": 2108,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 2,
+      "median_bytes": 2905,
+      "median_est_tokens": 726,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3b_iframe_same_origin",
+      "group": "L3",
+      "title": "Same-Origin Iframe Form",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 4282.8,
+      "median_llm_turns": 2,
+      "median_total_tokens": 1911,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 2,
+      "median_bytes": 1510,
+      "median_est_tokens": 378,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3c_iframe_cross_origin",
+      "group": "L3",
+      "title": "Cross-Origin Iframe Form",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 5327.8,
+      "median_llm_turns": 2,
+      "median_total_tokens": 2237,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 2,
+      "median_bytes": 3314,
+      "median_est_tokens": 829,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L4_async_lazy",
+      "group": "L4",
+      "title": "Async Wait, Toast & Lazy List",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 14304.8,
+      "median_llm_turns": 6,
+      "median_total_tokens": 22554,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 6,
+      "median_bytes": 12432,
+      "median_est_tokens": 3108,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "browser",
+          "error": "✓ fill e21\n✗ step 2: scroll 0 3000 — scroll <target> takes no <px> or --in. Use scroll down|up [<px>] --in <target>\nSteps 3–4 not run\nPage: http://127.0.0.1:60687/level/L4_async_lazy?run=bmcp_ai_r1 — \"L4: Async Wait, Toast & Lazy List\""
+        }
+      ]
+    },
+    {
+      "id": "L5_strict_csp",
+      "group": "L5",
+      "title": "Strict CSP Page Evaluate",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 9401.4,
+      "median_llm_turns": 4,
+      "median_total_tokens": 6729,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 4,
+      "median_bytes": 5171,
+      "median_est_tokens": 1293,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "browser",
+          "error": "✗ step 1: click e17 — e17 isn't visible\nSteps 2–5 not run\nPage: http://127.0.0.1:60687/level/L5_strict_csp?run=bmcp_ai_r1 — \"L5: Strict CSP Page\""
+        }
+      ]
+    },
+    {
+      "id": "L6_large_list",
+      "group": "L6",
+      "title": "3000-Item Large List Targeting",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 11365,
+      "median_llm_turns": 3,
+      "median_total_tokens": 10170,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 3,
+      "median_bytes": 11520,
+      "median_est_tokens": 2880,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "browser",
+          "error": "✓ click #select-2417\n✓ wait 500\n✗ step 3: get text status — Nothing matches status. Run `find \"<text>\"` or `snapshot -i` to see what's on the page\nPage: http://127.0.0.1:60687/level/L6_large_list?run=bmcp_ai_r1 — \"L6: 3000-Item Large List Targeting\""
+        }
+      ]
+    },
+    {
+      "id": "L7_new_tab",
+      "group": "L7",
+      "title": "New Tab (target=_blank) Flow",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 9475.6,
+      "median_llm_turns": 5,
+      "median_total_tokens": 9952,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 5,
+      "median_bytes": 5192,
+      "median_est_tokens": 1298,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8a_file_upload",
+      "group": "L8",
+      "title": "File Input Upload",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 4819.2,
+      "median_llm_turns": 4,
+      "median_total_tokens": 3784,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 4,
+      "median_bytes": 697,
+      "median_est_tokens": 174,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8b_js_dialog",
+      "group": "L8",
+      "title": "Native JS Confirm Dialog",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 4728,
+      "median_llm_turns": 4,
+      "median_total_tokens": 5377,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 4,
+      "median_bytes": 2066,
+      "median_est_tokens": 517,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8c_contenteditable",
+      "group": "L8",
+      "title": "ContentEditable Rich Editor",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 6718.6,
+      "median_llm_turns": 5,
+      "median_total_tokens": 6111,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 5,
+      "median_bytes": 1878,
+      "median_est_tokens": 470,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L9_occluded_click",
+      "group": "L9",
+      "title": "Occluded Modal Overlay Click",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 5812.7,
+      "median_llm_turns": 3,
+      "median_total_tokens": 3151,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 3,
+      "median_bytes": 3081,
+      "median_est_tokens": 770,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L10_combobox_drag",
+      "group": "L10",
+      "title": "Keyboard Combobox & Slider Drag",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 26155.7,
+      "median_llm_turns": 11,
+      "median_total_tokens": 59866,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 11,
+      "median_bytes": 17209,
+      "median_est_tokens": 4302,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L11_download_flow",
+      "group": "L11",
+      "title": "File Export Download Verification",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 35562.6,
+      "median_llm_turns": 15,
+      "median_total_tokens": 93444,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 15,
+      "median_bytes": 13792,
+      "median_est_tokens": 3448,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "browser",
+          "error": "✗ step 1: tab new http://127.0.0.1:60687/api/l11/download?run=bmcp_ai_r1 — Download is starting\nSteps 2–4 not run\nPage: about:blank — \"\""
+        },
+        {
+          "action": "browser",
+          "error": "✗ step 1: goto file:///Users/a1/orca/workspaces/tabbeam-browser/kokanee/tabbeam-l11-bmcp_ai_.json — Protocol error (Page.navigate): Agents can't open file:///Users/a1/orca/workspaces/tabbeam-browser/kokanee/tabbeam-l11-bmcp_ai_.json: it's a browser page\nSteps 2–3 not run\nPage: about:blank — \"\""
+        },
+        {
+          "action": "browser",
+          "error": "✗ step 1: goto \"data:text/html,<input type=file id=f><pre id=o></pre>\" — net::ERR_ABORTED at data:text/html,<input type=file id=f><pre id=o></pre>\nSteps 2–3 not run\nPage: about:blank — \"\""
+        }
+      ]
+    },
+    {
+      "id": "L12_closed_shadow_nested_iframe",
+      "group": "L12",
+      "title": "SPA + Nested Iframes + Closed Shadow DOM",
+      "pass_count": 0,
+      "rounds": 1,
+      "pass_rate": 0,
+      "median_wall_ms": 35480.3,
+      "median_llm_turns": 16,
+      "median_total_tokens": 98510,
+      "sample_stop_reason": "max_turns",
+      "median_calls": 16,
+      "median_bytes": 155239,
+      "median_est_tokens": 38810,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "browser",
+          "error": "✗ step 1: click e7 — e7 isn't visible\nStep 2 not run\nPage: http://127.0.0.1:60687/level/L12_closed_shadow_nested_iframe?run=bmcp_ai_r1 — \"L12: SPA + Nested Iframes + Closed Shadow DOM\""
+        },
+        {
+          "action": "browser",
+          "error": "✗ step 1: eval \"() => fetch('http://127.0.0.1:60688/frame/l12-inner?run=bmcp_ai_r1&target=http%3A%2F%2F127.0.0.1%3A60687').then(r=>r.text()).then(t=>t.slice(0,6000))\" — TypeError: Failed to fetch\nPage: http://127.0.0.1:60687/level/L12_closed_shadow_nested_iframe/workspace?run=bmcp_ai_r1 — \"L12: SPA "
+        }
+      ]
+    }
+  ],
+  "raw_runs": {
+    "L1_long_form": [
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 24001.3,
+        "llm_turns": 11,
+        "llm_ms": 13705.6,
+        "prompt_tokens": 65142,
+        "completion_tokens": 1384,
+        "total_tokens": 66526,
+        "call_count": 11,
+        "tool_ms": 9530.6,
+        "response_bytes": 239159,
+        "est_tokens": 59790,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 6336.4,
+        "llm_turns": 3,
+        "llm_ms": 3240,
+        "prompt_tokens": 4800,
+        "completion_tokens": 406,
+        "total_tokens": 5206,
+        "call_count": 3,
+        "tool_ms": 2322,
+        "response_bytes": 3929,
+        "est_tokens": 982,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L3a_shadow_dom": [
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 4631.1,
+        "llm_turns": 2,
+        "llm_ms": 1991.6,
+        "prompt_tokens": 1907,
+        "completion_tokens": 201,
+        "total_tokens": 2108,
+        "call_count": 2,
+        "tool_ms": 1880.6,
+        "response_bytes": 2905,
+        "est_tokens": 726,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L3b_iframe_same_origin": [
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 4282.8,
+        "llm_turns": 2,
+        "llm_ms": 2042.3,
+        "prompt_tokens": 1764,
+        "completion_tokens": 147,
+        "total_tokens": 1911,
+        "call_count": 2,
+        "tool_ms": 1412.2,
+        "response_bytes": 1510,
+        "est_tokens": 378,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L3c_iframe_cross_origin": [
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 5327.8,
+        "llm_turns": 2,
+        "llm_ms": 1745,
+        "prompt_tokens": 1992,
+        "completion_tokens": 245,
+        "total_tokens": 2237,
+        "call_count": 2,
+        "tool_ms": 2771.1,
+        "response_bytes": 3314,
+        "est_tokens": 829,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L4_async_lazy": [
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 14304.8,
+        "llm_turns": 6,
+        "llm_ms": 6274,
+        "prompt_tokens": 22027,
+        "completion_tokens": 527,
+        "total_tokens": 22554,
+        "call_count": 6,
+        "tool_ms": 7169.9,
+        "response_bytes": 12432,
+        "est_tokens": 3108,
+        "failed_calls": [
+          {
+            "action": "browser",
+            "error": "✓ fill e21\n✗ step 2: scroll 0 3000 — scroll <target> takes no <px> or --in. Use scroll down|up [<px>] --in <target>\nSteps 3–4 not run\nPage: http://127.0.0.1:60687/level/L4_async_lazy?run=bmcp_ai_r1 — \"L4: Async Wait, Toast & Lazy List\""
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L5_strict_csp": [
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 9401.4,
+        "llm_turns": 4,
+        "llm_ms": 3523,
+        "prompt_tokens": 6361,
+        "completion_tokens": 368,
+        "total_tokens": 6729,
+        "call_count": 4,
+        "tool_ms": 5159.4,
+        "response_bytes": 5171,
+        "est_tokens": 1293,
+        "failed_calls": [
+          {
+            "action": "browser",
+            "error": "✗ step 1: click e17 — e17 isn't visible\nSteps 2–5 not run\nPage: http://127.0.0.1:60687/level/L5_strict_csp?run=bmcp_ai_r1 — \"L5: Strict CSP Page\""
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L6_large_list": [
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 11365,
+        "llm_turns": 3,
+        "llm_ms": 3537.4,
+        "prompt_tokens": 9797,
+        "completion_tokens": 373,
+        "total_tokens": 10170,
+        "call_count": 3,
+        "tool_ms": 6947.6,
+        "response_bytes": 11520,
+        "est_tokens": 2880,
+        "failed_calls": [
+          {
+            "action": "browser",
+            "error": "✓ click #select-2417\n✓ wait 500\n✗ step 3: get text status — Nothing matches status. Run `find \"<text>\"` or `snapshot -i` to see what's on the page\nPage: http://127.0.0.1:60687/level/L6_large_list?run=bmcp_ai_r1 — \"L6: 3000-Item Large List Targeting\""
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L7_new_tab": [
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 9475.6,
+        "llm_turns": 5,
+        "llm_ms": 5327.4,
+        "prompt_tokens": 9614,
+        "completion_tokens": 338,
+        "total_tokens": 9952,
+        "call_count": 5,
+        "tool_ms": 3357.1,
+        "response_bytes": 5192,
+        "est_tokens": 1298,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L8a_file_upload": [
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 4819.2,
+        "llm_turns": 4,
+        "llm_ms": 3219.9,
+        "prompt_tokens": 3563,
+        "completion_tokens": 221,
+        "total_tokens": 3784,
+        "call_count": 4,
+        "tool_ms": 869,
+        "response_bytes": 697,
+        "est_tokens": 174,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L8b_js_dialog": [
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 4728,
+        "llm_turns": 4,
+        "llm_ms": 3168.7,
+        "prompt_tokens": 5096,
+        "completion_tokens": 281,
+        "total_tokens": 5377,
+        "call_count": 4,
+        "tool_ms": 810.1,
+        "response_bytes": 2066,
+        "est_tokens": 517,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L8c_contenteditable": [
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 6718.6,
+        "llm_turns": 5,
+        "llm_ms": 5060.7,
+        "prompt_tokens": 5741,
+        "completion_tokens": 370,
+        "total_tokens": 6111,
+        "call_count": 5,
+        "tool_ms": 873.2,
+        "response_bytes": 1878,
+        "est_tokens": 470,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L9_occluded_click": [
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 5812.7,
+        "llm_turns": 3,
+        "llm_ms": 2332.6,
+        "prompt_tokens": 2962,
+        "completion_tokens": 189,
+        "total_tokens": 3151,
+        "call_count": 3,
+        "tool_ms": 2745.2,
+        "response_bytes": 3081,
+        "est_tokens": 770,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L10_combobox_drag": [
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 26155.7,
+        "llm_turns": 11,
+        "llm_ms": 14255.8,
+        "prompt_tokens": 57890,
+        "completion_tokens": 1976,
+        "total_tokens": 59866,
+        "call_count": 11,
+        "tool_ms": 11079.3,
+        "response_bytes": 17209,
+        "est_tokens": 4302,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L11_download_flow": [
+      {
+        "levelId": "L11_download_flow",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 35562.6,
+        "llm_turns": 15,
+        "llm_ms": 28415.8,
+        "prompt_tokens": 89145,
+        "completion_tokens": 4299,
+        "total_tokens": 93444,
+        "call_count": 15,
+        "tool_ms": 6337.6,
+        "response_bytes": 13792,
+        "est_tokens": 3448,
+        "failed_calls": [
+          {
+            "action": "browser",
+            "error": "✗ step 1: tab new http://127.0.0.1:60687/api/l11/download?run=bmcp_ai_r1 — Download is starting\nSteps 2–4 not run\nPage: about:blank — \"\""
+          },
+          {
+            "action": "browser",
+            "error": "✗ step 1: goto file:///Users/a1/orca/workspaces/tabbeam-browser/kokanee/tabbeam-l11-bmcp_ai_.json — Protocol error (Page.navigate): Agents can't open file:///Users/a1/orca/workspaces/tabbeam-browser/kokanee/tabbeam-l11-bmcp_ai_.json: it's a browser page\nSteps 2–3 not run\nPage: about:blank — \"\""
+          },
+          {
+            "action": "browser",
+            "error": "✗ step 1: goto \"data:text/html,<input type=file id=f><pre id=o></pre>\" — net::ERR_ABORTED at data:text/html,<input type=file id=f><pre id=o></pre>\nSteps 2–3 not run\nPage: about:blank — \"\""
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L12_closed_shadow_nested_iframe": [
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": false,
+        "stop_reason": "max_turns",
+        "wall_ms": 35480.3,
+        "llm_turns": 16,
+        "llm_ms": 30121,
+        "prompt_tokens": 94085,
+        "completion_tokens": 4425,
+        "total_tokens": 98510,
+        "call_count": 16,
+        "tool_ms": 4608,
+        "response_bytes": 155239,
+        "est_tokens": 38810,
+        "failed_calls": [
+          {
+            "action": "browser",
+            "error": "✗ step 1: click e7 — e7 isn't visible\nStep 2 not run\nPage: http://127.0.0.1:60687/level/L12_closed_shadow_nested_iframe?run=bmcp_ai_r1 — \"L12: SPA + Nested Iframes + Closed Shadow DOM\""
+          },
+          {
+            "action": "browser",
+            "error": "✗ step 1: eval \"() => fetch('http://127.0.0.1:60688/frame/l12-inner?run=bmcp_ai_r1&target=http%3A%2F%2F127.0.0.1%3A60687').then(r=>r.text()).then(t=>t.slice(0,6000))\" — TypeError: Failed to fetch\nPage: http://127.0.0.1:60687/level/L12_closed_shadow_nested_iframe/workspace?run=bmcp_ai_r1 — \"L12: SPA "
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ]
+  }
+}

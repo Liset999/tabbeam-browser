@@ -1,0 +1,248 @@
+{
+  "env": {
+    "date": "2026-12-12T01:39:58.543Z",
+    "mode": "ai_driven",
+    "tool": "tabbeam-browser",
+    "extension_version": "1.4.6",
+    "llm_base_url": "http://127.0.0.1:3425/v1",
+    "llm_model": "qy-ai/qy-deepseek-flash",
+    "batch_enabled": true,
+    "tools_exposed": [
+      "snapshot",
+      "read_page",
+      "find",
+      "fill",
+      "click",
+      "hover",
+      "motion_test",
+      "drag",
+      "wait_for_download",
+      "handle_dialog",
+      "wait",
+      "scroll",
+      "evaluate",
+      "upload",
+      "list_browser_tabs",
+      "attach_tab",
+      "send_keys",
+      "fill_form",
+      "batch"
+    ],
+    "node": "v22.23.4",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "os": "Darwin 27.2.0 arm64",
+    "rounds": 1
+  },
+  "totals": {
+    "levels_tested": 3,
+    "levels_passed_all_rounds": 3,
+    "levels_any_pass": 3,
+    "sum_total_tokens_r1": 199012
+  },
+  "cleanup_check": {
+    "leaked_before_sweep": 0,
+    "remaining_after_sweep": 0
+  },
+  "levels": [
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 18014.2,
+      "median_llm_turns": 15,
+      "median_calls": 15,
+      "median_total_tokens": 79529,
+      "median_tool_bytes": 9700,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "snapshot",
+          "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+        },
+        {
+          "action": "snapshot",
+          "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+        },
+        {
+          "action": "snapshot",
+          "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+        }
+      ],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L9_occluded_click",
+      "group": "L9",
+      "title": "Occluded Modal Overlay Click",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 10416.5,
+      "median_llm_turns": 11,
+      "median_calls": 11,
+      "median_total_tokens": 54555,
+      "median_tool_bytes": 9364,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "snapshot",
+          "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+        },
+        {
+          "action": "snapshot",
+          "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+        },
+        {
+          "action": "click",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        }
+      ],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L13_frontend_replicate",
+      "group": "L13",
+      "title": "Frontend Design Tokens + Hover + WAAPI Motion Replicate",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 13919.3,
+      "median_llm_turns": 11,
+      "median_calls": 11,
+      "median_total_tokens": 64928,
+      "median_tool_bytes": 13653,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "snapshot",
+          "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+        },
+        {
+          "action": "snapshot",
+          "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+        },
+        {
+          "action": "snapshot",
+          "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+        }
+      ],
+      "sample_final_text": ""
+    }
+  ],
+  "raw_runs": {
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 18014.2,
+        "llm_turns": 15,
+        "llm_ms": 16381.5,
+        "prompt_tokens": 77747,
+        "completion_tokens": 1782,
+        "total_tokens": 79529,
+        "call_count": 15,
+        "tool_ms": 1112.6,
+        "response_bytes": 9700,
+        "est_tokens": 2425,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+          },
+          {
+            "action": "snapshot",
+            "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+          },
+          {
+            "action": "snapshot",
+            "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L9_occluded_click": [
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 10416.5,
+        "llm_turns": 11,
+        "llm_ms": 9856.2,
+        "prompt_tokens": 53551,
+        "completion_tokens": 1004,
+        "total_tokens": 54555,
+        "call_count": 11,
+        "tool_ms": 127.3,
+        "response_bytes": 9364,
+        "est_tokens": 2341,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+          },
+          {
+            "action": "snapshot",
+            "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+          },
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L13_frontend_replicate": [
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 13919.3,
+        "llm_turns": 11,
+        "llm_ms": 13301.6,
+        "prompt_tokens": 62733,
+        "completion_tokens": 2195,
+        "total_tokens": 64928,
+        "call_count": 11,
+        "tool_ms": 138,
+        "response_bytes": 13653,
+        "est_tokens": 3413,
+        "failed_calls": [
+          {
+            "action": "snapshot",
+            "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+          },
+          {
+            "action": "snapshot",
+            "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+          },
+          {
+            "action": "snapshot",
+            "error": "{\"code\":\"command_error\",\"message\":\"Snapshot cursor unavailable. Request a fresh snapshot.\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ]
+  }
+}

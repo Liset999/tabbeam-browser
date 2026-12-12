@@ -24,6 +24,22 @@ async function refresh() {
 }
 
 const reconnect = document.getElementById('reconnect');
+const aiCursorToggle = document.getElementById('ai-cursor-toggle');
+const aiCursorSoundToggle = document.getElementById('ai-cursor-sound-toggle');
+if (aiCursorToggle || aiCursorSoundToggle) {
+  chrome.storage.local.get(['aiCursorEnabled', 'aiCursorSoundEnabled']).then((res) => {
+    if (aiCursorToggle) aiCursorToggle.checked = res?.aiCursorEnabled !== false;
+    if (aiCursorSoundToggle) aiCursorSoundToggle.checked = Boolean(res?.aiCursorSoundEnabled);
+  }).catch(() => {});
+  const syncCursorPrefs = async () => {
+    const enabled = Boolean(aiCursorToggle?.checked);
+    const soundEnabled = Boolean(aiCursorSoundToggle?.checked);
+    await chrome.storage.local.set({ aiCursorEnabled: enabled, aiCursorSoundEnabled: soundEnabled }).catch(() => {});
+    await chrome.runtime.sendMessage({ type: 'set_ai_cursor', enabled, soundEnabled }).catch(() => {});
+  };
+  aiCursorToggle?.addEventListener('change', syncCursorPrefs);
+  aiCursorSoundToggle?.addEventListener('change', syncCursorPrefs);
+}
 reconnect.addEventListener('click', async () => {
   reconnect.disabled = true;
   reconnect.textContent = '正在重连…';

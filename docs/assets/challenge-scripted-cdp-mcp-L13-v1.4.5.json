@@ -1,0 +1,83 @@
+{
+  "env": {
+    "date": "2026-12-11T18:48:42.765Z",
+    "tool": "chrome-devtools-mcp",
+    "mcp_version": "1.14.0",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "node": "v22.23.4",
+    "os": "Darwin 27.2.0 arm64",
+    "mode": "scripted",
+    "rounds": 3
+  },
+  "totals": {
+    "levels_tested": 1,
+    "levels_passed_all_rounds": 1,
+    "levels_any_pass": 1
+  },
+  "cleanup_check": {
+    "open_pages_remaining": 1
+  },
+  "levels": [
+    {
+      "id": "L13_frontend_replicate",
+      "group": "L13",
+      "title": "Frontend Design Tokens + Hover + WAAPI Motion Replicate",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 4577.6,
+      "median_calls": 21,
+      "median_bytes": 9879,
+      "median_est_tokens": 2470,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    }
+  ],
+  "raw_runs": {
+    "L13_frontend_replicate": [
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "wall_ms": 6573.4,
+        "call_count": 21,
+        "tool_ms": 6422.9,
+        "response_bytes": 10032,
+        "est_tokens": 2508,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "wall_ms": 4569.1,
+        "call_count": 21,
+        "tool_ms": 4553,
+        "response_bytes": 9879,
+        "est_tokens": 2470,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "wall_ms": 4577.6,
+        "call_count": 21,
+        "tool_ms": 4560,
+        "response_bytes": 9879,
+        "est_tokens": 2470,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ]
+  }
+}

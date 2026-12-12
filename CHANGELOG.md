@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.4.6 - 2026-12-12
+
+- Upgraded the default-OFF AI Cursor to a Figma-style vector pointer with smooth curved trajectory interpolation, target highlight box, click ripple, and an optional default-OFF Web Audio stereo Demo Sound toggle (`extension/popup.html`, `extension/popup.js`, `extension/background.js`); added `scripts/demo_multi_cursor.mjs` for 4-session concurrent same-page demo.
+- Added `list_browser_tabs` filtering and pagination (`query`, `url_contains`, `title_contains`, `current_window_only`, `limit` default 20, `offset`, `totalCount`) sorted by active + newest tab ID to eliminate multi-tab token bloat.
+- Added `snapshot` `collapse_repeats: true` to fold long repetitive sibling runs and `read_page` `mode: "structured"` for single-call structured extraction of headings, forms, tables, lists, and links.
+
+## 1.4.5 - 2026-12-12
+
+- Added hot reload (`reload_extension` in extension, `POST /reload` + `--watch-ext` in daemon, and `tabbeam-browser reload` CLI) so extension updates reload cleanly without manual `chrome://extensions` clicks.
+- Added `viewport_only` filtering to `snapshot` and tightened AI/MCP tool schemas for lower token usage.
+- Merged cross-platform Windows & robustness improvements: complete `resolveKeySpec` key table + `send_keys` `Input.insertText`/`text`/`unmodifiedText`, `screenshot` CDP fallback + `full_page: true` with immediate debugger detach, `TABBEAM_BROWSER_DATA_DIR` & `TABBEAM_BROWSER_OUTPUT_DIR` with `0700`/`0600` permissions, `scheduleReconnect()` on missing `wsUrl` + `.unref()`, and actionable `daemon_unreachable` MCP guidance.
+- Added default-OFF multi-session concurrent AI Cursor (`chrome.storage.local.aiCursorEnabled` + popup toggle + per-call `cursor` override) keyed by session name, using pure inline styles + `element.animate()` outside `<body>` with `[data-tabbeam-ui]` excluded from snapshots/reads/occlusion/motion probes and viewport anti-jitter `scrollIntoView` guards.
+
+## 1.4.4 - 2026-12-11
+
+- Compact `snapshot` defaults to concise text lines (`interactive`, `selector`, `depth`, and `delta` incremental diffing supported; `format: "tree"` preserved for structured compatibility) and appends `<select>` `<option>` value/label summaries plus `<label>`/`#id` hints.
+- Added `fill_form` batch form-filling (with single-call frame-0 fast path and multi-frame fallback) and `batch` `compact: true` / per-action `snapshot: true` piggyback options, alongside slimmer MCP schemas and `TABBEAM_MCP_TOOLSET=slim`.
+- `click` now detects disabled/`aria-disabled`/hidden elements and `elementFromPoint` overlay occlusion (`covered by ...`), unless `force: true` is passed.
+- Added `fill(..., { type: true, clear, press_enter, delay_ms })` for real CDP keyboard events on comboboxes, `drag` for stepped CDP mouse drag, and `wait_for_download` / `list_downloads` via `chrome.downloads` (`extension/manifest.json` adds `"downloads"` permission) with `read_text` preview in `daemon/server.mjs`; CDP attach remains on-demand and detaches immediately.
+- Added closed Shadow DOM traversal via MV3 `chrome.dom.openOrClosedShadowRoot`, nested multi-frame handling with stale-ref diagnostics, transient `Execution context was destroyed` retries, and tighter `wait`/`scroll` settle intervals.
+
+## 1.4.3 - 2026-12-11
+
+- `fill` now supports `<select>` elements via `HTMLSelectElement.prototype`, matching by option `value`, text, or label and dispatching bubbling `input` and `change` events for controlled components.
+- `snapshot`, `find`, `read_page`, `click`, `fill`, `wait`, `hover`, `mouse_click`, `screenshot`, `scroll`, and `upload` now traverse Open Shadow DOM recursively and target same-origin and cross-origin iframes via MV3 `chrome.scripting.executeScript({ allFrames: true })` and `@ef<frameId>-<n>` refs without attaching `chrome.debugger`.
+- `scroll` now uses instant scrolling and scrollable-container detection in hidden background tabs (`document.hidden`) and avoids attaching `chrome.debugger` for background `delta_y` scrolls, unblocking lazy-loading pages.
+- Added native JS `alert`/`confirm`/`prompt` dialog handling: `click`/`mouse_click`/`send_keys`/`evaluate` accept `dialog: "accept" | "dismiss" | { action, promptText }`, plus a standalone `handle_dialog` tool/action that detaches `chrome.debugger` immediately after handling.
+- `close_tab`, `close_session`, `finish_browser_work`, `handle_dialog`, and `detach_debugger` now bypass `tabQueues` and wipe per-tab runtime state, while `executeScript`, `cdpSend`, `withTabQueue`, and `handleCommand` enforce bounded timeouts to prevent tab deadlocks and leaks.
+
 ## Unreleased
 
 - The extension probes the daemon's `/status` over HTTP before opening the WebSocket. A stopped daemon now shows as "守护进程未运行" in the popup with the start command, instead of only failing WebSocket attempts.

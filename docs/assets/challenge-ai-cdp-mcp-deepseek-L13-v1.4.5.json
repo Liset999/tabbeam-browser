@@ -1,0 +1,68 @@
+{
+  "env": {
+    "date": "2026-12-11T18:48:42.765Z",
+    "tool": "chrome-devtools-mcp",
+    "mcp_version": "1.14.0",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "node": "v22.23.4",
+    "os": "Darwin 27.2.0 arm64",
+    "mode": "ai_driven",
+    "llm_model": "qy-ai/qy-deepseek-flash",
+    "llm_base_url": "http://127.0.0.1:3425/v1",
+    "rounds": 1
+  },
+  "totals": {
+    "levels_tested": 1,
+    "levels_passed_all_rounds": 1,
+    "levels_any_pass": 1,
+    "sum_total_tokens_r1": 41536
+  },
+  "cleanup_check": {
+    "open_pages_remaining": 1
+  },
+  "levels": [
+    {
+      "id": "L13_frontend_replicate",
+      "group": "L13",
+      "title": "Frontend Design Tokens + Hover + WAAPI Motion Replicate",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 15003.8,
+      "median_llm_turns": 10,
+      "median_total_tokens": 41536,
+      "sample_stop_reason": "server_passed",
+      "median_calls": 10,
+      "median_bytes": 7937,
+      "median_est_tokens": 1984,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    }
+  ],
+  "raw_runs": {
+    "L13_frontend_replicate": [
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 15003.8,
+        "llm_turns": 10,
+        "llm_ms": 12255,
+        "prompt_tokens": 39544,
+        "completion_tokens": 1992,
+        "total_tokens": 41536,
+        "call_count": 10,
+        "tool_ms": 2565.3,
+        "response_bytes": 7937,
+        "est_tokens": 1984,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ]
+  }
+}

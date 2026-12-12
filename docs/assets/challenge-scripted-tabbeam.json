@@ -1,0 +1,1049 @@
+{
+  "env": {
+    "date": "2026-12-11T15:02:21.616Z",
+    "mode": "scripted",
+    "tool": "tabbeam-browser",
+    "extension_version": "1.4.2",
+    "node": "v22.23.4",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "os": "Darwin 27.2.0 arm64",
+    "rounds": 3
+  },
+  "totals": {
+    "levels_tested": 12,
+    "levels_passed_all_rounds": 5,
+    "levels_any_pass": 5
+  },
+  "cleanup_check": {
+    "leaked_before_sweep": 0,
+    "remaining_after_sweep": 0
+  },
+  "levels": [
+    {
+      "id": "L1_long_form",
+      "group": "L1",
+      "title": "Long Dynamic Form & Validation Retry",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 5776.7,
+      "median_calls": 31,
+      "median_bytes": 5179,
+      "median_est_tokens": 1295,
+      "sample_notes": [
+        "fill #country failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}",
+        "fill #department failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}",
+        "fill #experience failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}",
+        "fill #account_type failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+      ],
+      "sample_server_error": "Field mismatches (4): country, department, experience, account_type",
+      "sample_failed_calls": [
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+        },
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+        },
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+        },
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+        }
+      ]
+    },
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 3997.2,
+      "median_calls": 8,
+      "median_bytes": 1095,
+      "median_est_tokens": 274,
+      "sample_notes": [
+        "fill #ctrl-priority failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+      ],
+      "sample_server_error": "Controlled state check failed (missingEvents=priority, mismatches=priority)",
+      "sample_failed_calls": [
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+        }
+      ]
+    },
+    {
+      "id": "L3a_shadow_dom",
+      "group": "L3",
+      "title": "Open Shadow DOM Form",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 512.4,
+      "median_calls": 4,
+      "median_bytes": 567,
+      "median_est_tokens": 142,
+      "sample_notes": [
+        "snapshot_sees_shadow=false",
+        "fill #shadow-secret: {\"code\":\"command_error\",\"message\":\"Element not found: #shadow-secret\"}",
+        "click #shadow-submit: {\"code\":\"command_error\",\"message\":\"Element not found: #shadow-submit\"}"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #shadow-secret\"}"
+        },
+        {
+          "action": "click",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #shadow-submit\"}"
+        }
+      ]
+    },
+    {
+      "id": "L3b_iframe_same_origin",
+      "group": "L3",
+      "title": "Same-Origin Iframe Form",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 537.5,
+      "median_calls": 4,
+      "median_bytes": 646,
+      "median_est_tokens": 162,
+      "sample_notes": [
+        "snapshot_sees_same_origin_iframe_controls=false",
+        "fill #frame-code: {\"code\":\"command_error\",\"message\":\"Element not found: #frame-code\"}",
+        "click #frame-submit: {\"code\":\"command_error\",\"message\":\"Element not found: #frame-submit\"}"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #frame-code\"}"
+        },
+        {
+          "action": "click",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #frame-submit\"}"
+        }
+      ]
+    },
+    {
+      "id": "L3c_iframe_cross_origin",
+      "group": "L3",
+      "title": "Cross-Origin Iframe Form",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 281.1,
+      "median_calls": 4,
+      "median_bytes": 723,
+      "median_est_tokens": 181,
+      "sample_notes": [
+        "snapshot_sees_cross_origin_iframe_controls=false",
+        "fill #cross-code: {\"code\":\"command_error\",\"message\":\"Element not found: #cross-code\"}",
+        "click #cross-submit: {\"code\":\"command_error\",\"message\":\"Element not found: #cross-submit\"}"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "fill",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #cross-code\"}"
+        },
+        {
+          "action": "click",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #cross-submit\"}"
+        }
+      ]
+    },
+    {
+      "id": "L4_async_lazy",
+      "group": "L4",
+      "title": "Async Wait, Toast & Lazy List",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 22661.5,
+      "median_calls": 26,
+      "median_bytes": 3839,
+      "median_est_tokens": 960,
+      "sample_notes": [
+        "last_scroll=y:0/max:1265 (0%)",
+        "lazy-item-42 did not load after scrolling",
+        "failed to read item42_key after scroll"
+      ],
+      "sample_server_error": "item42_key mismatch: got ",
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L5_strict_csp",
+      "group": "L5",
+      "title": "Strict CSP Page Evaluate",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 537.3,
+      "median_calls": 6,
+      "median_bytes": 488,
+      "median_est_tokens": 122,
+      "sample_notes": [
+        "evaluate_via=cdp, got_token=true"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L6_large_list",
+      "group": "L6",
+      "title": "3000-Item Large List Targeting",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 594.2,
+      "median_calls": 5,
+      "median_bytes": 22831,
+      "median_est_tokens": 5708,
+      "sample_notes": [
+        "snapshot_truncated=true (limit=400, candidates=3001), saw_2417_in_snapshot=false",
+        "find_returned_ref=@e401"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L7_new_tab",
+      "group": "L7",
+      "title": "New Tab (target=_blank) Flow",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 962.8,
+      "median_calls": 9,
+      "median_bytes": 3894,
+      "median_est_tokens": 974,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8a_file_upload",
+      "group": "L8",
+      "title": "File Input Upload",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 508.2,
+      "median_calls": 4,
+      "median_bytes": 349,
+      "median_est_tokens": 87,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8b_js_dialog",
+      "group": "L8",
+      "title": "Native JS Confirm Dialog",
+      "pass_count": 0,
+      "rounds": 3,
+      "pass_rate": 0,
+      "median_wall_ms": 465.4,
+      "median_calls": 3,
+      "median_bytes": 673,
+      "median_est_tokens": 168,
+      "sample_notes": [
+        "click returned without dialog handler; page_status=DISMISSED (Chrome auto-dismissed confirm in background tab)"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8c_contenteditable",
+      "group": "L8",
+      "title": "ContentEditable Rich Editor",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 467.7,
+      "median_calls": 4,
+      "median_bytes": 374,
+      "median_est_tokens": 94,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    }
+  ],
+  "raw_runs": {
+    "L1_long_form": [
+      {
+        "levelId": "L1_long_form",
+        "passed": false,
+        "wall_ms": 6082.7,
+        "call_count": 31,
+        "tool_ms": 6035,
+        "response_bytes": 5179,
+        "est_tokens": 1295,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          }
+        ],
+        "server_attempts": 2,
+        "server_rejected": 2,
+        "server_error": "Field mismatches (4): country, department, experience, account_type",
+        "notes": [
+          "fill #country failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}",
+          "fill #department failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}",
+          "fill #experience failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}",
+          "fill #account_type failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+        ]
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": false,
+        "wall_ms": 5776.7,
+        "call_count": 31,
+        "tool_ms": 5730.8,
+        "response_bytes": 5179,
+        "est_tokens": 1295,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          }
+        ],
+        "server_attempts": 2,
+        "server_rejected": 2,
+        "server_error": "Field mismatches (4): country, department, experience, account_type",
+        "notes": [
+          "fill #country failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}",
+          "fill #department failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}",
+          "fill #experience failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}",
+          "fill #account_type failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+        ]
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": false,
+        "wall_ms": 5516.9,
+        "call_count": 31,
+        "tool_ms": 5473.1,
+        "response_bytes": 5179,
+        "est_tokens": 1295,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          },
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          }
+        ],
+        "server_attempts": 2,
+        "server_rejected": 2,
+        "server_error": "Field mismatches (4): country, department, experience, account_type",
+        "notes": [
+          "fill #country failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}",
+          "fill #department failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}",
+          "fill #experience failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}",
+          "fill #account_type failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+        ]
+      }
+    ],
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": false,
+        "wall_ms": 4047.3,
+        "call_count": 8,
+        "tool_ms": 4025.9,
+        "response_bytes": 1095,
+        "est_tokens": 274,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "Controlled state check failed (missingEvents=priority, mismatches=priority)",
+        "notes": [
+          "fill #ctrl-priority failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+        ]
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": false,
+        "wall_ms": 3997.2,
+        "call_count": 8,
+        "tool_ms": 3964.6,
+        "response_bytes": 1095,
+        "est_tokens": 274,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "Controlled state check failed (missingEvents=priority, mismatches=priority)",
+        "notes": [
+          "fill #ctrl-priority failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+        ]
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": false,
+        "wall_ms": 3979.1,
+        "call_count": 8,
+        "tool_ms": 3957.9,
+        "response_bytes": 1095,
+        "est_tokens": 274,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "Controlled state check failed (missingEvents=priority, mismatches=priority)",
+        "notes": [
+          "fill #ctrl-priority failed: {\"code\":\"command_error\",\"message\":\"Fill failed\"}"
+        ]
+      }
+    ],
+    "L3a_shadow_dom": [
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": false,
+        "wall_ms": 584.5,
+        "call_count": 4,
+        "tool_ms": 564.5,
+        "response_bytes": 567,
+        "est_tokens": 142,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #shadow-secret\"}"
+          },
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #shadow-submit\"}"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_shadow=false",
+          "fill #shadow-secret: {\"code\":\"command_error\",\"message\":\"Element not found: #shadow-secret\"}",
+          "click #shadow-submit: {\"code\":\"command_error\",\"message\":\"Element not found: #shadow-submit\"}"
+        ]
+      },
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": false,
+        "wall_ms": 512.4,
+        "call_count": 4,
+        "tool_ms": 498.7,
+        "response_bytes": 567,
+        "est_tokens": 142,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #shadow-secret\"}"
+          },
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #shadow-submit\"}"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_shadow=false",
+          "fill #shadow-secret: {\"code\":\"command_error\",\"message\":\"Element not found: #shadow-secret\"}",
+          "click #shadow-submit: {\"code\":\"command_error\",\"message\":\"Element not found: #shadow-submit\"}"
+        ]
+      },
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": false,
+        "wall_ms": 503.6,
+        "call_count": 4,
+        "tool_ms": 485.6,
+        "response_bytes": 567,
+        "est_tokens": 142,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #shadow-secret\"}"
+          },
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #shadow-submit\"}"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_shadow=false",
+          "fill #shadow-secret: {\"code\":\"command_error\",\"message\":\"Element not found: #shadow-secret\"}",
+          "click #shadow-submit: {\"code\":\"command_error\",\"message\":\"Element not found: #shadow-submit\"}"
+        ]
+      }
+    ],
+    "L3b_iframe_same_origin": [
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": false,
+        "wall_ms": 588.3,
+        "call_count": 4,
+        "tool_ms": 569.6,
+        "response_bytes": 646,
+        "est_tokens": 162,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #frame-code\"}"
+          },
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #frame-submit\"}"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_same_origin_iframe_controls=false",
+          "fill #frame-code: {\"code\":\"command_error\",\"message\":\"Element not found: #frame-code\"}",
+          "click #frame-submit: {\"code\":\"command_error\",\"message\":\"Element not found: #frame-submit\"}"
+        ]
+      },
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": false,
+        "wall_ms": 528,
+        "call_count": 4,
+        "tool_ms": 510.8,
+        "response_bytes": 646,
+        "est_tokens": 162,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #frame-code\"}"
+          },
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #frame-submit\"}"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_same_origin_iframe_controls=false",
+          "fill #frame-code: {\"code\":\"command_error\",\"message\":\"Element not found: #frame-code\"}",
+          "click #frame-submit: {\"code\":\"command_error\",\"message\":\"Element not found: #frame-submit\"}"
+        ]
+      },
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": false,
+        "wall_ms": 537.5,
+        "call_count": 4,
+        "tool_ms": 525,
+        "response_bytes": 646,
+        "est_tokens": 162,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #frame-code\"}"
+          },
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #frame-submit\"}"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_same_origin_iframe_controls=false",
+          "fill #frame-code: {\"code\":\"command_error\",\"message\":\"Element not found: #frame-code\"}",
+          "click #frame-submit: {\"code\":\"command_error\",\"message\":\"Element not found: #frame-submit\"}"
+        ]
+      }
+    ],
+    "L3c_iframe_cross_origin": [
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": false,
+        "wall_ms": 556.8,
+        "call_count": 4,
+        "tool_ms": 523.3,
+        "response_bytes": 723,
+        "est_tokens": 181,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #cross-code\"}"
+          },
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #cross-submit\"}"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_cross_origin_iframe_controls=false",
+          "fill #cross-code: {\"code\":\"command_error\",\"message\":\"Element not found: #cross-code\"}",
+          "click #cross-submit: {\"code\":\"command_error\",\"message\":\"Element not found: #cross-submit\"}"
+        ]
+      },
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": false,
+        "wall_ms": 281.1,
+        "call_count": 4,
+        "tool_ms": 265.1,
+        "response_bytes": 723,
+        "est_tokens": 181,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #cross-code\"}"
+          },
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #cross-submit\"}"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_cross_origin_iframe_controls=false",
+          "fill #cross-code: {\"code\":\"command_error\",\"message\":\"Element not found: #cross-code\"}",
+          "click #cross-submit: {\"code\":\"command_error\",\"message\":\"Element not found: #cross-submit\"}"
+        ]
+      },
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": false,
+        "wall_ms": 278.7,
+        "call_count": 4,
+        "tool_ms": 265.8,
+        "response_bytes": 723,
+        "est_tokens": 181,
+        "failed_calls": [
+          {
+            "action": "fill",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #cross-code\"}"
+          },
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #cross-submit\"}"
+          }
+        ],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_cross_origin_iframe_controls=false",
+          "fill #cross-code: {\"code\":\"command_error\",\"message\":\"Element not found: #cross-code\"}",
+          "click #cross-submit: {\"code\":\"command_error\",\"message\":\"Element not found: #cross-submit\"}"
+        ]
+      }
+    ],
+    "L4_async_lazy": [
+      {
+        "levelId": "L4_async_lazy",
+        "passed": false,
+        "wall_ms": 22224.9,
+        "call_count": 26,
+        "tool_ms": 22193.9,
+        "response_bytes": 3839,
+        "est_tokens": 960,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "item42_key mismatch: got ",
+        "notes": [
+          "last_scroll=y:0/max:1265 (0%)",
+          "lazy-item-42 did not load after scrolling",
+          "failed to read item42_key after scroll"
+        ]
+      },
+      {
+        "levelId": "L4_async_lazy",
+        "passed": false,
+        "wall_ms": 22661.5,
+        "call_count": 26,
+        "tool_ms": 22635.3,
+        "response_bytes": 3839,
+        "est_tokens": 960,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "item42_key mismatch: got ",
+        "notes": [
+          "last_scroll=y:0/max:1265 (0%)",
+          "lazy-item-42 did not load after scrolling",
+          "failed to read item42_key after scroll"
+        ]
+      },
+      {
+        "levelId": "L4_async_lazy",
+        "passed": false,
+        "wall_ms": 22698.6,
+        "call_count": 26,
+        "tool_ms": 22669.4,
+        "response_bytes": 3839,
+        "est_tokens": 960,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 1,
+        "server_error": "item42_key mismatch: got ",
+        "notes": [
+          "last_scroll=y:0/max:1265 (0%)",
+          "lazy-item-42 did not load after scrolling",
+          "failed to read item42_key after scroll"
+        ]
+      }
+    ],
+    "L5_strict_csp": [
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 524.9,
+        "call_count": 6,
+        "tool_ms": 497.6,
+        "response_bytes": 488,
+        "est_tokens": 122,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "evaluate_via=cdp, got_token=true"
+        ]
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 537.3,
+        "call_count": 6,
+        "tool_ms": 514.1,
+        "response_bytes": 488,
+        "est_tokens": 122,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "evaluate_via=cdp, got_token=true"
+        ]
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 974.6,
+        "call_count": 6,
+        "tool_ms": 957.9,
+        "response_bytes": 488,
+        "est_tokens": 122,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "evaluate_via=cdp, got_token=true"
+        ]
+      }
+    ],
+    "L6_large_list": [
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 1373.5,
+        "call_count": 5,
+        "tool_ms": 1344.1,
+        "response_bytes": 22831,
+        "est_tokens": 5708,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_truncated=true (limit=400, candidates=3001), saw_2417_in_snapshot=false",
+          "find_returned_ref=@e401"
+        ]
+      },
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 574.7,
+        "call_count": 5,
+        "tool_ms": 563.4,
+        "response_bytes": 22831,
+        "est_tokens": 5708,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_truncated=true (limit=400, candidates=3001), saw_2417_in_snapshot=false",
+          "find_returned_ref=@e401"
+        ]
+      },
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 594.2,
+        "call_count": 5,
+        "tool_ms": 582.3,
+        "response_bytes": 22831,
+        "est_tokens": 5708,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_truncated=true (limit=400, candidates=3001), saw_2417_in_snapshot=false",
+          "find_returned_ref=@e401"
+        ]
+      }
+    ],
+    "L7_new_tab": [
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "wall_ms": 927.6,
+        "call_count": 9,
+        "tool_ms": 846.3,
+        "response_bytes": 3894,
+        "est_tokens": 974,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "wall_ms": 962.8,
+        "call_count": 10,
+        "tool_ms": 662.8,
+        "response_bytes": 6391,
+        "est_tokens": 1598,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "wall_ms": 980.7,
+        "call_count": 9,
+        "tool_ms": 902.5,
+        "response_bytes": 3894,
+        "est_tokens": 974,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L8a_file_upload": [
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "wall_ms": 473.2,
+        "call_count": 4,
+        "tool_ms": 456.5,
+        "response_bytes": 349,
+        "est_tokens": 87,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "wall_ms": 508.2,
+        "call_count": 4,
+        "tool_ms": 470.1,
+        "response_bytes": 349,
+        "est_tokens": 87,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "wall_ms": 742.6,
+        "call_count": 4,
+        "tool_ms": 724.6,
+        "response_bytes": 349,
+        "est_tokens": 87,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L8b_js_dialog": [
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": false,
+        "wall_ms": 465.4,
+        "call_count": 3,
+        "tool_ms": 432.9,
+        "response_bytes": 673,
+        "est_tokens": 168,
+        "failed_calls": [],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "click returned without dialog handler; page_status=DISMISSED (Chrome auto-dismissed confirm in background tab)"
+        ]
+      },
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": false,
+        "wall_ms": 449.8,
+        "call_count": 3,
+        "tool_ms": 427.6,
+        "response_bytes": 673,
+        "est_tokens": 168,
+        "failed_calls": [],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "click returned without dialog handler; page_status=DISMISSED (Chrome auto-dismissed confirm in background tab)"
+        ]
+      },
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": false,
+        "wall_ms": 499,
+        "call_count": 3,
+        "tool_ms": 464.5,
+        "response_bytes": 673,
+        "est_tokens": 168,
+        "failed_calls": [],
+        "server_attempts": 0,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "click returned without dialog handler; page_status=DISMISSED (Chrome auto-dismissed confirm in background tab)"
+        ]
+      }
+    ],
+    "L8c_contenteditable": [
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 467.7,
+        "call_count": 4,
+        "tool_ms": 450.7,
+        "response_bytes": 374,
+        "est_tokens": 94,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 456.1,
+        "call_count": 4,
+        "tool_ms": 444.6,
+        "response_bytes": 374,
+        "est_tokens": 94,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 481.2,
+        "call_count": 4,
+        "tool_ms": 469.9,
+        "response_bytes": 374,
+        "est_tokens": 94,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ]
+  }
+}
