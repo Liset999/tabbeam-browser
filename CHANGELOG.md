@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.8 - 2026-12-12
+
+- Added the local Swarm Ops demo with API-token forwarding, daemon-port discovery, live SSE metrics, and demo-tab reuse to avoid duplicate tabs.
+- Sanitized installation feedback so it contains reproducible guidance without personal machine paths.
+
+
 ## 1.4.7 - 2026-12-12
 
 - Switched multi-session AI Cursor (`aiCursorEnabled`) to default-ON (sound remains default-OFF; background tabs still skip rendering; `cursor: false` disables per call) and automatically hide `[data-tabbeam-ui]` during `screenshot` unless `include_cursor: true` is passed.
