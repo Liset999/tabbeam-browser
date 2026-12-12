@@ -1274,6 +1274,12 @@ function pageResolveClick(selector, options = {}) {
     }
   }
 
+  const previousTransform = el.style?.transform || '';
+  if (el.style) {
+    el.style.transition = 'transform 160ms cubic-bezier(0.23, 1, 0.32, 1)';
+    el.style.transform = 'scale(0.97)';
+    setTimeout(() => { if (el.isConnected) el.style.transform = previousTransform; }, 160);
+  }
   el.click();
   return {
     success: true,
@@ -1682,7 +1688,7 @@ function resolveCursorConfig(args, sessionName) {
 function pageRenderAiCursor(opts) {
   if (typeof document === 'undefined' || document.hidden) return { skipped: 'hidden' };
   const key = String(opts?.id || 'default');
-  const palette = ['#0D99FF', '#F24E1E', '#A259FF', '#0ACF83', '#E8467C', '#FF8A00', '#00B5CE', '#14AE5C'];
+  const palette = ['#1d4ed8', '#0f766e', '#0e7490', '#be185d', '#6d28d9', '#b45309', '#047857', '#3730a3'];
   let hash = 0;
   for (let i = 0; i < key.length; i++) hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0;
   const color = opts?.color || palette[(hash >>> 0) % palette.length];
@@ -1782,8 +1788,8 @@ function pageRenderAiCursor(opts) {
 
     const svgNS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(svgNS, 'svg');
-    svg.setAttribute('width', '22');
-    svg.setAttribute('height', '22');
+    svg.setAttribute('width', '20');
+    svg.setAttribute('height', '20');
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.style.display = 'block';
     svg.style.filter = 'drop-shadow(0 1.5px 3px rgba(0,0,0,0.28))';
@@ -1791,12 +1797,14 @@ function pageRenderAiCursor(opts) {
     path.setAttribute('d', 'M4.6 3.9 C4.2 3.1 4.9 2.4 5.7 2.8 L20.6 9.4 C21.5 9.8 21.4 11.1 20.4 11.3 L13.9 12.9 C13.4 13 13 13.4 12.9 13.9 L11.3 20.4 C11.1 21.4 9.8 21.5 9.4 20.6 Z');
     path.setAttribute('fill', color);
     path.setAttribute('stroke', '#ffffff');
-    path.setAttribute('stroke-width', '1.6');
+    path.setAttribute('stroke-width', '1.25');
     path.setAttribute('stroke-linejoin', 'round');
     svg.appendChild(path);
 
     const pill = document.createElement('span');
-    pill.style.marginTop = '14px';
+    pill.style.marginTop = '10px';
+    pill.style.opacity = '0';
+    pill.style.transition = 'opacity 120ms ease-out';
     pill.style.padding = '2px 8px';
     pill.style.borderRadius = '999px';
     pill.style.background = color;
@@ -1812,62 +1820,30 @@ function pageRenderAiCursor(opts) {
     root.appendChild(svg);
     root.appendChild(pill);
     mount.appendChild(root);
-    entry = { root, pill, lastX: tx, lastY: ty, timer: null, fadeAnim: null, color };
+    entry = { root, pill, lastX: tx, lastY: ty, vx: 0, vy: 0, timer: null, fadeAnim: null, color, raf: 0, labelTimer: null, targetBox: null, selection: null };
     window.__tabbeamCursors.set(key, entry);
-    root.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
   }
 
   const roleLabel = String(opts?.label || key).split(' · ')[0].trim().slice(0, 14);
-  const actionLabel = opts?.actionLabel ? String(opts.actionLabel).replace(/\.\.\.$/, '').slice(0, 12) : '';
-  const labelText = [roleLabel, actionLabel].filter(Boolean).join(' · ').slice(0, 27);
-  entry.pill.textContent = labelText || key;
-  entry.root.style.opacity = '1';
-  if (entry.fadeAnim) {
-    try { entry.fadeAnim.cancel(); } catch {}
-    entry.fadeAnim = null;
-  }
-
+  entry.pill.textContent = roleLabel || key;
+  entry.pill.style.opacity = '0';
+  if (entry.labelTimer) clearTimeout(entry.labelTimer);
+  entry.labelTimer = setTimeout(() => { entry.pill.style.opacity = '1'; }, 80);
   const prevX = entry.lastX;
   const prevY = entry.lastY;
-  entry.lastX = tx;
-  entry.lastY = ty;
-  if (typeof entry.root.animate === 'function' && (prevX !== tx || prevY !== ty)) {
-    const midX = Math.round((prevX + tx) / 2 + (ty - prevY) * 0.06);
-    const midY = Math.round((prevY + ty) / 2 - (tx - prevX) * 0.04);
-    entry.root.animate(
-      [
-        { transform: `translate3d(${prevX}px, ${prevY}px, 0)` },
-        { transform: `translate3d(${midX}px, ${midY}px, 0)`, offset: 0.55 },
-        { transform: `translate3d(${tx}px, ${ty}px, 0)` },
-      ],
-      { duration: 210, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
-    );
-  }
-  entry.root.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
-
-  // A tiny fading trail communicates motion without leaving page content or
-  // competing with another session's pointer.
-  if (prevX !== tx || prevY !== ty) {
-    const trail = document.createElement('span');
-    trail.setAttribute('data-tabbeam-ui', '1');
-    trail.style.position = 'fixed';
-    trail.style.left = `${tx - 3}px`;
-    trail.style.top = `${ty - 3}px`;
-    trail.style.width = '6px';
-    trail.style.height = '6px';
-    trail.style.borderRadius = '50%';
-    trail.style.background = entry.color;
-    trail.style.opacity = '0.42';
-    trail.style.pointerEvents = 'none';
-    trail.style.zIndex = '2147483644';
-    mount.appendChild(trail);
-    const trailAnim = typeof trail.animate === 'function'
-      ? trail.animate([{ transform: 'scale(1)', opacity: 0.42 }, { transform: 'scale(0.2)', opacity: 0 }], { duration: 360, easing: 'ease-out', fill: 'forwards' })
-      : null;
-    const removeTrail = () => trail.remove();
-    if (trailAnim) { trailAnim.onfinish = removeTrail; trailAnim.oncancel = removeTrail; }
-    else setTimeout(removeTrail, 380);
-  }
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  entry.goalX = tx; entry.goalY = ty;
+  const raf = window.requestAnimationFrame || ((fn) => setTimeout(fn, 16));
+  const cancelRaf = window.cancelAnimationFrame || clearTimeout;
+  if (entry.raf) cancelRaf(entry.raf);
+  const animate = () => {
+    const dx = entry.goalX - entry.lastX; const dy = entry.goalY - entry.lastY;
+    if (reduced) { entry.lastX = entry.goalX; entry.lastY = entry.goalY; entry.vx = 0; entry.vy = 0; }
+    else { entry.vx += dx * 0.22; entry.vy += dy * 0.22; entry.vx *= 0.68; entry.vy *= 0.68; entry.lastX += entry.vx; entry.lastY += entry.vy; }
+    entry.root.style.transform = `translate3d(${entry.lastX}px, ${entry.lastY}px, 0)`;
+    if (Math.abs(entry.goalX-entry.lastX)+Math.abs(entry.goalY-entry.lastY) > .5 || Math.abs(entry.vx)+Math.abs(entry.vy) > .5) entry.raf=raf(animate); else entry.raf=0;
+  };
+  entry.raf=raf(animate);
 
   if (targetBox && targetBox.width > 0 && targetBox.height > 0) {
     const box = document.createElement('div');
@@ -1879,58 +1855,18 @@ function pageRenderAiCursor(opts) {
     box.style.height = `${Math.round(targetBox.height) + 4}px`;
     box.style.borderRadius = '5px';
     box.style.border = `1.5px solid ${entry.color}`;
-    box.style.background = `${entry.color}14`;
     box.style.pointerEvents = 'none';
     box.style.userSelect = 'none';
     box.style.zIndex = '2147483645';
     mount.appendChild(box);
     if (typeof box.animate === 'function') {
-      const bAnim = box.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 420, easing: 'ease-out', fill: 'forwards' });
+      const bAnim = box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
       const cleanup = () => box.remove();
-      bAnim.onfinish = cleanup;
       bAnim.oncancel = cleanup;
-      setTimeout(cleanup, 600);
+      setTimeout(() => { const out = box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' }); out.onfinish = cleanup; out.oncancel = cleanup; }, 900);
     } else {
       setTimeout(() => box.remove(), 420);
     }
-  }
-
-  if (opts?.ripple) {
-    const ripple = document.createElement('div');
-    ripple.setAttribute('data-tabbeam-ui', '1');
-    ripple.style.position = 'fixed';
-    ripple.style.left = `${tx - 12}px`;
-    ripple.style.top = `${ty - 12}px`;
-    ripple.style.width = '24px';
-    ripple.style.height = '24px';
-    ripple.style.borderRadius = '999px';
-    ripple.style.border = `2px solid ${entry.color}`;
-    ripple.style.pointerEvents = 'none';
-    ripple.style.userSelect = 'none';
-    ripple.style.zIndex = '2147483646';
-    mount.appendChild(ripple);
-    if (typeof ripple.animate === 'function') {
-      const anim = ripple.animate(
-        [
-          { transform: 'scale(0.3)', opacity: 0.85 },
-          { transform: 'scale(1.8)', opacity: 0 },
-        ],
-        { duration: 360, easing: 'ease-out', fill: 'forwards' },
-      );
-      const cleanup = () => ripple.remove();
-      anim.onfinish = cleanup;
-      anim.oncancel = cleanup;
-      setTimeout(cleanup, 520);
-    } else {
-      setTimeout(() => ripple.remove(), 360);
-    }
-  }
-
-  if (opts?.actionLabel && !opts.ripple && typeof entry.root.animate === 'function') {
-    entry.root.animate(
-      [{ transform: `translate3d(${tx}px, ${ty}px, 0) scale(1)` }, { transform: `translate3d(${tx}px, ${ty}px, 0) scale(1.08)` }, { transform: `translate3d(${tx}px, ${ty}px, 0) scale(1)` }],
-      { duration: 260, easing: 'ease-out' },
-    );
   }
 
   if (opts?.sound) {
@@ -1944,11 +1880,10 @@ function pageRenderAiCursor(opts) {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           const now = ctx.currentTime;
-          const isClick = Boolean(opts?.ripple);
-          osc.type = isClick ? 'triangle' : 'sine';
-          osc.frequency.setValueAtTime(isClick ? 720 : 940, now);
-          osc.frequency.exponentialRampToValueAtTime(isClick ? 420 : 680, now + 0.038);
-          gain.gain.setValueAtTime(0.032, now);
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(340, now + 0.03);
+          gain.gain.setValueAtTime(0.012, now);
           gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
           if (typeof ctx.createStereoPanner === 'function') {
             const pan = ctx.createStereoPanner();

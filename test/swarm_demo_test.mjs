@@ -26,9 +26,9 @@ test('swarm demo publishes live state and reuses its work tab', () => {
 
 test('swarm demo exposes real phase states, compact comparison, and local audio controls', () => {
   assert.match(index, /id="audio-toggle"/);
-  assert.match(index, /id="compact-bar"/);
-  assert.match(index, /phaseAgents/);
-  assert.match(index, /startAudio/);
+  assert.match(index, /id="calls"/);
+  assert.match(index, /const phases/);
+  assert.match(index, /AudioContext/);
   assert.match(source, /sound:true/);
 });
 
