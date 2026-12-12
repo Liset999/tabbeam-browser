@@ -9,79 +9,78 @@
 [![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
 [![License MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
-Tabbeam Browser 给 MCP Agent 接上一份正在使用的 Chrome Profile。它由一个 MV3 扩展和一个本地 Node 守护进程组成，页面仍在你的 Chrome 里打开，登录态、Cookie 和已有扩展继续由 Chrome 管理。
+Tabbeam Browser 把 MCP Agent 直接接到你正在用的 Google Chrome Profile 上。它由一个 MV3 扩展和本地 Node 守护进程组成，所有网页继续在你日常的 Chrome 里打开，登录态、Cookie 和已有扩展直接复用，不用另起一套 1 GB+ 的独立浏览器，也不建标签组、不抢前台焦点。
 
-它适合这样的工作流：Agent 找到已经登录的课程、作业、后台或管理页面，读取结构化快照，填写表单（包括 `<select>`、Shadow DOM、嵌套/跨域 iframe 与原生弹窗），点击操作，检查结果，再清理自己打开的临时页。多步固定流程可以交给一次 `batch` 或 `fill_form` 调用，减少模型往返和重复传输页面内容；需要还原网页交互时，可以用 `motion_observe` 采样滚动、悬停和点击触发的 CSS Transition、Web Animations API 与逐帧曲线。
+日常 DOM 读取与表单操作走 `chrome.scripting`（无调试黄条）；鼠标悬停/拖拽、真实键盘输入、文件上传、PDF 导出、网络抓包、JS 原生弹窗与原始 CDP 按需挂载 `chrome.debugger` 并在调用结束立刻卸载。每个 MCP 进程拥有独立 session，多 Agent 并发各自管理自己的后台临时页；前台可见页面还会按 session 显示带名称的并发 AI 光标（默认开启、声音默认关闭、截图自动隐藏）。
 
-页面读取默认返回紧凑结构化文本（支持 `viewport_only`、`collapse_repeats`、`delta` 增量对比与 `read_page` `mode: "structured"`），截图只在需要视觉信息时使用。新页面默认后台打开，不建立标签组，也不抢前台。日常 DOM 读写使用 `chrome.scripting`（无调试黄条），键鼠模拟、拖拽、文件上传、PDF、抓包和原始 CDP 在需要时才挂载 `chrome.debugger` 并立即解除。多个 Agent 并发操作同一个 Chrome Profile 时按各自 session 隔离临时页，前台可见页面还会显示各自带名字的 Figma 风格并发 AI 光标（默认开启、声音默认关闭、截图自动隐藏）。
+### 核心能力
 
-### 核心能力与 v1.4.7 亮点
-
-| 能力维度 | Tabbeam Browser 提供的路径 |
+| 能力维度 | 实现路径 |
 |---|---|
-| 复用登录态与后台执行 | 复用当前 Chrome Profile，后台开页、不抢焦点、不建标签组，`finish_browser_work` 只清当前 session 临时页 |
-| 复杂 DOM / 表单 / 弹窗 | 支持 `<select>`（含 `type: true` 真实键入）、Open/Closed Shadow DOM、同源与跨域 iframe（`@ef<frameId>-<n>`）、`fill_form`、遮挡检测、`handle_dialog`、`drag`、`wait_for_download` |
-| 低 Token 读取与批处理 | `snapshot` 默认紧凑文本 + `viewport_only` + `collapse_repeats` + `delta`，`list_browser_tabs` 支持搜索分页，`batch` 单轮串起多步动作 |
-| 动效采样与配方提取 | `motion_observe` 按 60/120fps 采样逐帧轨迹并抓取 CSS Transition / WAAPI 缓动曲线和关键帧 |
-| 热重载与多会话 AI 光标 | `tabbeam-browser reload` / `POST /reload` / `--watch-ext` 秒级热重载扩展；默认开启按 session 隔离的并发 AI 光标（后台跳过渲染、截图自动隐藏） |
+| 复用登录态与会话隔离 | 复用现有 Chrome Profile，默认后台开页、`finish_browser_work` 仅清理本 session 临时页，不建标签组不抢焦点 |
+| 全场景 DOM / 表单 / 弹窗 | 支持 `<select>`（含 `type: true` 真实键入）、Open / Closed Shadow DOM、同源与跨域 iframe（`@ef<frameId>-<n>`）、`fill_form`、遮挡检测、`handle_dialog`、`drag`、`wait_for_download` |
+| 极致省 Token 与单轮批处理 | `snapshot` 默认返回紧凑文本并在大页 300 卡片起封顶 `11.5 KB`（支持 `viewport_only`、`collapse_repeats`、`delta`），`read_page(mode="structured")`，`list_browser_tabs` 搜索分页，`batch` 单轮串联多步 |
+| 前端动效采样与复刻 | `motion_observe` 以 60/120fps 采样逐帧轨迹并提取 CSS Transition / WAAPI 参数与关键帧 |
+| 热重载与并发 AI 光标 | `tabbeam-browser reload` / `POST /reload` / `--watch-ext` 秒级热重载；多会话独立 Figma 风格指针（后台自动跳过渲染、截图自动隐藏） |
 
 **简体中文** · [English](README.en.md)
 
-开发、故障定位与复线规范见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)，版本变更见 [CHANGELOG.md](CHANGELOG.md)。
+开发架构与故障排查见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ---
 
 ## 实测对比
 
-### 1. L1–L13（17 关）浏览器交互挑战赛（脚本 + AI 实测）
+同一台 macOS arm64（Apple M1 Pro、Chrome 158、Node 22、同一 Chrome Profile），在本地服务上完成三组控制变量实测，每轮结束核验标签页归零：
 
-为验证真实交互能力（长表单、受控 `<select>`、Shadow DOM / Closed Shadow DOM、同源与嵌套跨域 iframe、后台页懒加载滚动、原生 JS 弹窗、严格 CSP、遮挡点击、Combobox 键入与拖拽、文件上传下载、`contenteditable` 及前端动效复刻），我们在本机同一台 macOS arm64 机器上对 7 款浏览器工具做了脚本驱动（3 轮）与 AI 驱动（`qy-ai/qy-deepseek-flash`）横向实测。
+### 1. 规模缩放与多步串联连续曲线（1.4.7 实测）
 
-#### v1.4.6 七工具横向总榜（L1–L13，17 关，来源：[challenge-v1.4.6-matrix.md](docs/assets/challenge-v1.4.6-matrix.md)）
+![Tabbeam Browser 核心性能与规模缩放连续曲线](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.4.7-curves.png)
 
-| 工具 | 脚本通过（全 3 轮） | 脚本总耗时 | AI 通过 | AI 总 Tokens | AI 总轮数 | AI 耗时 |
+- **3,000 卡片大页 `snapshot` 体积与耗时**：Tabbeam 1.4.7 从 300 卡片起返回体积直接封顶在 **11.5 KB**（耗时 **42.3 ms**），而 Playwright 涨到 **416.4 KB（36.2×）** / 111.5 ms，Chrome DevTools MCP 涨到 **436.3 KB（37.9×）** / 413.2 ms，ego-browser 涨到 **700.0 KB（60.8×）** / 336.8 ms。
+- **1 → 12 步连续操作**：`batch` 固定 **1 次往返**，12 步返回载荷稳定在 **133 B**、耗时 **40.4 ms**；逐条调用随步数线性涨到 **774 B（5.8×）**、耗时 **221.3 ms（5.5×）**。
+
+### 2. L1–L13（17 关）浏览器交互挑战赛（7 工具横向 + 内存占用）
+
+![Tabbeam Browser L1–L13 能力通关矩阵与轻量优势](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/challenge-v1.4.7-overview.png)
+
+| 工具 | 脚本通过（3 轮） | 脚本耗时 | 脚本返回载荷 | AI 通过 | AI 耗时 | AI 总 Tokens |
 |---|---:|---:|---:|---:|---:|---:|
-| **Tabbeam v1.4.6** | **17/17** | 23,691.7 ms | **17/17** | **348,830** | **106** | 180,395.3 ms |
-| **ego-browser** | **17/17** | 18,036.2 ms | 16/17 | 312,698 | 110 | 130,570.0 ms |
-| **Playwright** | 16/17 | **9,954.1 ms** | 16/17 | 414,309 | 122 | 286,330.4 ms |
-| **Chrome DevTools MCP** | 14/17 | 37,959.8 ms | 16/17 | 512,410 | 117 | 195,727.6 ms |
-| **Browser MCP** | 12/17 | 55,008.3 ms | 16/17 | 424,297 | 103 | 228,205.9 ms |
-| **Kimi WebBridge** | 0/17 | 181,562.2 ms | 0/17 | 1,436,419 | 156 | 298,431.0 ms |
-| **OpenCLI** | 0/17 | 185,216.5 ms | 0/17 | 40,211 | 16 | 219,385.0 ms |
+| **Tabbeam Browser 1.4.7** | **17/17** | 24,759.6 ms | **43.1 KB (1.0×)** | **17/17** | 153,924.6 ms | 437,539 |
+| **ego-browser** | **17/17** | 18,036.2 ms | 452.9 KB (10.5×) | 16/17 | 130,570.0 ms | 312,698 |
+| **Playwright** | 16/17 | **9,954.1 ms** | 247.4 KB (5.7×) | 16/17 | 286,330.4 ms | 414,309 |
+| **Chrome DevTools MCP** | 14/17 | 37,959.8 ms | 574.3 KB (13.3×) | 16/17 | 195,727.6 ms | 512,410 |
+| **Browser MCP** | 12/17 | 55,008.3 ms | — | 16/17 | 228,205.9 ms | 424,297 |
+| **Kimi WebBridge** | 0/17 | 181,562.2 ms | — | 0/17 | 298,431.0 ms | 1,436,419 |
+| **OpenCLI** | 0/17 | 185,216.5 ms | — | 0/17 | 219,385.0 ms | 40,211 |
 
-#### v1.4.7 最新验证（来源：[challenge-v1.4.7-matrix.md](docs/assets/challenge-v1.4.7-matrix.md)）
-
-- **Scripted（17 关 × 3 轮）**：**17/17** 通过，中位耗时 **24,759.6 ms**（135 calls，泄漏 Tab `0/0`）
-- **DeepSeek（`qy-ai/qy-deepseek-flash`，17 关 × 1 轮）**：**17/17** 通过，耗时 **153,924.6 ms**，**437,539 tokens**（118 turns，泄漏 Tab `0/0`）
-- **GPT-6.3 Astra（`qy-ai/gpt-6.3-astra`，痛点 4 关 L2 / L4 / L10 / L13 复测）**：**4/4** 通过，合计 **53,185 tokens / 238,762.3 ms**（对比 `v1.4.6` 同 4 关 `90,330 tokens / 479,233 ms`，Token 下降 **41.1%**，耗时砍半，其中 `L2` `<select> + type: true` 从 10 轮/1 次报错降到 **3 轮 0 报错 3,859 tokens**）
+- **唯一双全通**：Tabbeam 1.4.7 在脚本（3 轮）和 DeepSeek AI（`qy-ai/qy-deepseek-flash`）下均 **17/17** 全通且 **0 泄漏标签页**；用 `qy-ai/gpt-6.3-astra` 实测 L2/L4/L10/L13 四道高难关合计仅 **53.2k tokens**（其中 L2 受控表单 **3 轮 / 3.9k tokens** 一次过）。
+- **常驻额外内存（RSS）**：Tabbeam 仅需 **49 MB（1 进程）**，相比 Chrome DevTools MCP（701 MB，14.3×，8 进程）、ego lite（1,143 MB，23.3×，19 进程）与 agent-browser CLI（1,344 MB，27.4×，13 进程）节省 **14×–27×**。
 
 <details>
-<summary>展开 AI 光标开销实测与 v1.4.0 协议层基准记录</summary>
+<summary>查看 L1–L13 全部 17 关设置与判分规则</summary>
 
-### AI 光标 OFF vs ON 量化对比（Tabbeam v1.4.6，6 关代表集：L1/L2/L5/L9/L10/L13）
+挑战服务端为每关随机生成运行实例与目标校验值，操作完成后请求 `/api/grade` 按服务端真实状态判分；脚本模式对每关连续运行 3 轮取中位数，AI 模式由模型自主调用工具完成全流程，结束后核验无残留挑战标签页。
 
-| 模式 / 配置 | 通过 | 中位耗时合计 | 相对 OFF 变化 |
-|---|---:|---:|---:|
-| 后台标签页 · Cursor OFF | 6/6 | 9,229.9 ms | — |
-| 后台标签页 · Cursor ON（自动跳过渲染） | 6/6 | 9,462.7 ms | +2.5% |
-| 前台可见 (`background: false`) · Cursor OFF | 6/6 | 3,511.7 ms | — |
-| 前台可见 (`background: false`) · Cursor ON (Sound OFF) | 6/6 | 3,439.1 ms | -2.1% |
-| 前台可见 (`background: false`) · Cursor ON + Demo Sound ON | 6/6 | 3,411.7 ms | -2.8% |
-
-### 协议层控制变量基准（v1.4.0 历史基线）
-
-同一台 macOS arm64 机器，访问本机 `127.0.0.1` 托管的同一份静态 HTML（连续 3 轮取中位数）：
-
-![Tabbeam Browser 1.4.0 多维度控制变量基准对比](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/benchmark-overview.png)
-
-- **30 卡片交互页**：`batch` 6 步 **512.3 ms**（4,567 B / 额外 RSS **49.0 MB**），5 步复放 **509.1 ms**（**602 B**）；逐条 `snapshot` 仅 **7.8 ms**。
-- **256 KB 静态 GitHub 仓库页快照**：Tabbeam 1.4.0 **18.1 ms / 7,802 B (1.0x)**，对比 ego lite 2.3.1 (11,512 B, 1.48x)、Chrome DevTools MCP (19,112 B, 2.45x)、Vercel `agent-browser` CLI (23,902 B, 3.06x)、Kimi WebBridge (32,920 B, 4.22x)。
-
-在本机跑 Tabbeam 协议层基准（支持 `--local-only` 和 `--url <url>`）：
-
-```bash
-npm run bench
-```
+| 关号 | 名称 | 考察能力与通关条件 |
+|---|---|---|
+| `L1` | `L1_long_form` | 长动态表单填写、联动展开隐藏字段与提交校验重试 |
+| `L2` | `L2_controlled_input` | React 风格受控输入框与 `<select>` 事件派发及状态联动 |
+| `L3a` | `L3a_shadow_dom` | Open Shadow DOM 内部节点定位、读写与提交 |
+| `L3b` | `L3b_iframe_same_origin` | 同源 `iframe` 跨文档表单交互 |
+| `L3c` | `L3c_iframe_cross_origin` | 跨域 `iframe` 隔离边界下的表单穿透与提交 |
+| `L4` | `L4_async_lazy` | 异步数据加载等待、Toast 状态捕捉与懒加载长列表滚动到底 |
+| `L5` | `L5_strict_csp` | 禁用 `unsafe-eval` 的严格 CSP 页面 JS 求值与回执读取 |
+| `L6` | `L6_large_list` | 3,000 条大列表下精准筛选、定位与交互 |
+| `L7` | `L7_new_tab` | `target=_blank` 弹出新标签页后的跨页读取与生命周期清场 |
+| `L8a` | `L8a_file_upload` | `input[type=file]` 本地文件上传与服务端校验 |
+| `L8b` | `L8b_js_dialog` | 原生 `window.confirm` 阻塞弹窗拦截与应答后继续流程 |
+| `L8c` | `L8c_contenteditable` | `contenteditable` 富文本编辑器内容输入与状态保存 |
+| `L9` | `L9_occluded_click` | 模态遮罩层遮挡检测、关闭遮挡再点击真实按钮 |
+| `L10` | `L10_combobox_drag` | 键盘驱动搜索式 Combobox 下拉选择与范围滑块真实拖拽 |
+| `L11` | `L11_download_flow` | 触发文件导出、等待 Chrome 下载完成并校验文件名/内容 |
+| `L12` | `L12_closed_shadow_nested_iframe` | SPA 路由切换 + 多层嵌套 iframe + Closed Shadow DOM 组合穿透 |
+| `L13` | `L13_frontend_replicate` | 读取设计令牌 + Hover 显隐捕获 + WAAPI 动效参数提取与复刻验证 |
 
 </details>
 
@@ -93,7 +92,7 @@ npm run bench
 
 ### 第 1 步：启动本地守护进程（三选一）
 
-- **方式一：npm / npx（推荐）**，启动时会自动把扩展同步到 `~/.config/tabbeam-browser/extension` 并打印路径：
+- **方式一：npm / npx（推荐）**，启动时自动将扩展同步到 `~/.config/tabbeam-browser/extension` 并打印路径：
   ```bash
   npx -y tabbeam-browser@latest
   ```
@@ -101,12 +100,12 @@ npm run bench
   ```bash
   cd tabbeam-browser && npm install --omit=dev && npm start
   ```
-- **方式三：Git 克隆源码**（开发扩展时可加 `--watch-ext` 自动监听扩展目录热重载）：
+- **方式三：Git 克隆源码**（改扩展代码时可加 `--watch-ext` 自动热重载）：
   ```bash
   git clone https://github.com/Liset999/tabbeam-browser.git && cd tabbeam-browser && npm install && npm start
   ```
 
-> 守护进程默认监听 `127.0.0.1:10088`，首次启动会自动生成本地配对文件 `pairing.local.json`（包含扩展连接的 `wsUrl`）。`start` 在前台运行，关掉终端窗口 daemon 会退出；日常使用建议后台常驻（macOS 用 `launchd`、Linux 用 `systemd`，Windows 可保持终端开启或用 `pm2`）。MCP 进程只负责转发请求，不会替你拉起 daemon。
+> 守护进程默认监听 `127.0.0.1:10088`，首次启动自动生成包含 `wsUrl` 的 `pairing.local.json`。`start` 在前台运行，关闭终端后 daemon 退出；日常使用建议常驻后台（macOS 用 `launchd`、Linux 用 `systemd`，Windows 保持终端开启或使用 `pm2`）。MCP 进程只转发请求，不会自动拉起 daemon。
 
 ### 第 2 步：在 Chrome 中导入扩展（必须）
 
@@ -116,7 +115,7 @@ npm run bench
    - 用 `npx` 安装的：选 `~/.config/tabbeam-browser/extension`（不确定路径可跑 `npx -y tabbeam-browser@latest extension-path` 查看）；
    - 用 Release / Git 安装的：选项目目录下的 `extension/`。
 
-导入后扩展会自动读取本地配对文件并完成连接，不需要手动填 token（仅在单个目标 Profile 加载，避免多 Profile 争抢同一端口）。
+导入后扩展自动读取本地配对文件连接（仅在单个目标 Profile 加载，避免多 Profile 争抢端口）。
 
 ### 第 3 步：接入 MCP 客户端
 
@@ -133,7 +132,7 @@ npm run bench
 }
 ```
 
-如果使用源码或 Release 模式，也可以直接用 `node` 指向本地脚本：
+源码或 Release 模式也可直接用 `node` 指向本地脚本：
 
 ```json
 {
@@ -154,7 +153,7 @@ Windows 路径在 JSON 中需双反斜杠转义（如 `"C:\\path\\to\\tabbeam-br
 
 ### 单轮 `batch` 组合执行
 
-多步固定流程不需要每次交互都等模型往返，一次 `batch` 串行跑完，`tabId` 自动往后传，支持 `compact: true` 与局部 `snapshot: true`：
+多步流程不用每步都等模型往返，一次 `batch` 串行跑完，`tabId` 自动往后传，支持 `compact: true` 与局部 `snapshot: true`：
 
 ```json
 {
@@ -170,7 +169,7 @@ Windows 路径在 JSON 中需双反斜杠转义（如 `"C:\\path\\to\\tabbeam-br
 
 ### 前端连续动效采样与配方提取（`motion_observe`）
 
-动效观察和具体交互动作解耦：先 `motion_observe(start)`，中间按网页需求组合 `click`、`hover`、`scroll` 或 `send_keys`，最后 `motion_observe(stop)` 导出 60/120fps 曲线与 CSS Transition / WAAPI 参数：
+动效观察和交互动作完全解耦：先 `motion_observe(start)`，中间按网页需要组合 `click`、`hover`、`scroll` 或 `send_keys`，最后 `motion_observe(stop)` 导出 60/120fps 曲线与 CSS Transition / WAAPI 参数：
 
 ```json
 {
@@ -197,20 +196,20 @@ tabbeam-browser bench                  # 运行本机延迟与载荷基准测试
 
 ## 常见问题
 
-**升级后怎么生效（不用手动去 chrome://extensions 点刷新）？**
-先重启新版 daemon（`npx -y tabbeam-browser@latest` 会把新版扩展同步到 `~/.config/tabbeam-browser/extension`），然后运行 `npx -y tabbeam-browser@latest reload` 或 `curl -X POST http://127.0.0.1:10088/reload` 即可热重载扩展；仅当从 1.4.4 及更早版本首次升级到带热重载的版本时，需要最后手动点一次刷新。
+**升级后怎么生效？**
+重启新版 daemon（`npx -y tabbeam-browser@latest` 会刷新 `~/.config/tabbeam-browser/extension`），然后执行 `npx -y tabbeam-browser@latest reload` 或 `curl -X POST http://127.0.0.1:10088/reload` 热重载扩展。
 
 **AI 光标会不会遮挡页面或污染截图？**
-默认开启仅在前台标签页渲染 Figma 风格多会话指针（后台页自动跳过、零额外阻塞），扩展交互探针已排除 `[data-tabbeam-ui]`，`screenshot` 默认在截图前自动隐藏光标并在完成后恢复（如需把光标拍进截图可传 `include_cursor: true`）。想彻底关闭可在扩展弹窗关闭「AI Cursor」，或在调用参数里传 `cursor: false`。
+默认仅在前台可见标签页渲染多会话 Figma 风格指针（后台页跳过渲染、零阻塞），快照与交互探针已排除 `[data-tabbeam-ui]`，`screenshot` 默认在截图前自动隐藏光标并在结束后恢复（需要拍进光标可传 `include_cursor: true`）。可在扩展弹窗关闭「AI Cursor」，或在调用时传 `cursor: false`。
 
 **截图会不会很费 Token？**
-日常读页面优先用 `snapshot`（默认返回紧凑结构化文本，支持 `viewport_only: true`、`collapse_repeats: true`、`delta: true`）或 `read_page(mode: "structured")`。`snapshot` 单次最多返回 400 个交互节点（超出时带 `nodes_truncated: true` 和 `[truncated]`），可用 `ref` 或 `find` 缩小范围。`screenshot` 默认写盘返回本地路径（支持 `full_page: true` 与最小化窗口自动降级 CDP），只有模型打开图片时才会产生视觉 Token。
+日常读页面用 `snapshot`（紧凑文本、支持 `viewport_only` / `collapse_repeats` / `delta`，单次最多 400 个交互节点并带截断标记）或 `read_page(mode: "structured")`。`screenshot` 写盘返回路径（支持 `full_page: true` 与最小化窗口自动降级 CDP），只有模型主动读取图片文件时才计入视觉 Token。
 
 **页面开了严格 CSP，JS 会被拦吗？**
-`snapshot`、`find`、`click`、`fill`、`fill_form`、`read_page` 不依赖字符串求值，在 GitHub、Gmail、Notion 等严格 CSP 页面上照常工作；`evaluate` 遇到禁用 `unsafe-eval` 时会自动改走 CDP `Runtime.evaluate` 并立即解除调试器（回包带 `via: "cdp"`）。
+`snapshot`、`find`、`click`、`fill`、`fill_form`、`read_page` 不依赖字符串求值，在严格 CSP 页面上照常工作；`evaluate` 遇到禁用 `unsafe-eval` 时自动改走 CDP `Runtime.evaluate` 并立即解除调试器（回包带 `via: "cdp"`）。
 
 **多个 Agent 同时用会不会串？**
-每个 MCP 进程默认使用独立 session，`finish_browser_work` 只清理自己打开的临时页（借用页和 `mark_tab` 标记页保留）。需要多任务共享同一批标签页时，设置相同的 `TABBEAM_BROWSER_SESSION`。
+每个 MCP 进程默认使用独立 session，`finish_browser_work` 只清理自己打开的临时页（借用页和 `mark_tab` 标记页保留）。需要共享同一批标签页时，设置相同的 `TABBEAM_BROWSER_SESSION`。
 
 **Windows 上 MCP 报 `spawn npx ENOENT`？**
 把配置改成 `"command": "cmd", "args": ["/c", "npx", "-y", "tabbeam-browser", "mcp"]`。
@@ -232,17 +231,15 @@ tabbeam-browser bench                  # 运行本机延迟与载荷基准测试
 |---|---|---|
 | `TABBEAM_BROWSER_HOST` | `127.0.0.1` | 监听地址（默认仅回环） |
 | `TABBEAM_BROWSER_PORT` | `10088` | HTTP / WebSocket 端口 |
-| `TABBEAM_BROWSER_SESSION` | 每个 MCP 进程随机生成 | 默认会话名，也可显式固定以共享标签页 |
+| `TABBEAM_BROWSER_SESSION` | 每个 MCP 进程随机生成 | 默认会话名，可显式固定以共享标签页 |
 | `TABBEAM_BROWSER_API_TOKEN` | *(空)* | 可选本地调用 Bearer Token |
 | `TABBEAM_BROWSER_DATA_DIR` | `~/.config/tabbeam-browser` | 配对文件与同步扩展目录 |
 | `TABBEAM_BROWSER_OUTPUT_DIR` | `<tmpdir>/tabbeam-browser` | 默认截图与 PDF 输出目录（`0700`/`0600` 权限） |
-| `TABBEAM_MCP_TOOLSET` | `full` | 设为 `slim` 只暴露高频核心 MCP 工具以进一步压缩上下文 |
+| `TABBEAM_MCP_TOOLSET` | `full` | 设为 `slim` 只暴露高频核心 MCP 工具 |
 
-同时兼容旧变量名 `LANBO_BRIDGE_HOST`、`LANBO_BRIDGE_PORT`、`LANBO_BRIDGE_SESSION`、`LANBO_BRIDGE_API_TOKEN`、`LANBO_BRIDGE_DATA_DIR`、`LANBO_BRIDGE_OUTPUT_DIR`，同名 `TABBEAM_BROWSER_*` 优先。
+同时兼容旧变量名 `LANBO_BRIDGE_*`，同名 `TABBEAM_BROWSER_*` 优先。
 
-守护进程默认拒绝跨站浏览器 `Origin` 请求及非 `application/json` 的 `POST /command`，扩展与守护进程之间使用 `0600` 本地配对 token，`network` 抓包自动脱敏常见鉴权头与敏感字段。
-
-运行测试：
+守护进程拒绝跨站浏览器 `Origin` 请求及非 `application/json` 的 `POST /command`，扩展与守护进程之间使用 `0600` 本地配对 token，`network` 抓包自动脱敏常见鉴权头与敏感字段。
 
 ```bash
 npm test

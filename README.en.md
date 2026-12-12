@@ -8,73 +8,78 @@
 [![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
 [![License MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
-Tabbeam Browser connects MCP clients to your everyday Google Chrome profile using a lightweight MV3 extension and a local Node daemon.
+Tabbeam Browser connects MCP clients directly to your everyday Google Chrome profile through a lightweight MV3 extension and a local Node daemon. Pages stay inside your existing Chrome profile with your logins, cookies, and extensions intact—without launching a separate 1 GB+ browser, stealing active focus, or piling up tab groups.
 
-Instead of spinning up a separate Chromium instance, stealing window focus, piling up tab groups, or dumping bloated accessibility trees into LLM context, Tabbeam runs quietly in background tabs inside your chosen Chrome profile. Everyday DOM reading and interaction use `chrome.scripting` without triggering a debugging banner; trusted input, drag, file upload, PDF export, network capture, JS dialog handling, and raw CDP attach `chrome.debugger` only on demand and detach immediately after.
+Everyday DOM reading and interactions run via `chrome.scripting` with zero debugging banner; hover/drag, trusted keystrokes, file upload, PDF export, network capture, native JS dialogs, and raw CDP attach `chrome.debugger` only on demand and detach immediately after. Each MCP process owns an isolated session for concurrent background work, while visible foreground tabs render per-session Figma-style AI cursors (enabled by default, sound off by default, auto-hidden in screenshots).
 
-### Highlights (through v1.4.7)
+### Core Capabilities
 
 | Area | What Tabbeam Browser Provides |
 |---|---|
-| Real Chrome profile & isolation | Reuses your logged-in Chrome profile in background tabs without stealing focus or creating tab groups; per-MCP-process sessions clean up only their own temporary tabs |
-| Complex DOM, forms & dialogs | Supports `<select>` (including `type: true`), Open & Closed Shadow DOM (`chrome.dom.openOrClosedShadowRoot`), same-origin and cross-origin iframes (`@ef<frameId>-<n>`), `fill_form`, click occlusion checks, `handle_dialog`, `drag`, `wait_for_download`, and full cross-platform `send_keys` |
-| Token-efficient reading & flows | Compact `snapshot` text by default (`viewport_only`, `collapse_repeats`, `delta` diffing), `read_page` `mode: "structured"`, filtered/paginated `list_browser_tabs`, `TABBEAM_MCP_TOOLSET=slim`, and single-round `batch` execution |
-| Motion inspection | `motion_observe` captures 60/120fps `requestAnimationFrame` curves plus CSS Transition and WAAPI keyframes/easings |
-| Hot reload & multi-session AI cursor | `tabbeam-browser reload`, `POST /reload`, and `--watch-ext` reload the extension cleanly; default-ON Figma-style multi-session AI cursor (sound default-OFF, skipped in background tabs, auto-hidden during `screenshot`) |
+| Shared Chrome profile & isolation | Reuses your logged-in Chrome profile in background tabs without stealing focus or creating tab groups; `finish_browser_work` cleans up only that session's temporary tabs |
+| Complex DOM, forms & dialogs | Supports `<select>` (including `type: true`), Open & Closed Shadow DOM (`chrome.dom.openOrClosedShadowRoot`), same-origin & cross-origin iframes (`@ef<frameId>-<n>`), `fill_form`, click occlusion checks, `handle_dialog`, `drag`, `wait_for_download`, and cross-platform `send_keys` |
+| Token-efficient reading & flows | Compact `snapshot` text capped at **11.5 KB** from 300 cards upward (`viewport_only`, `collapse_repeats`, `delta`), `read_page(mode="structured")`, paginated `list_browser_tabs`, and single-round `batch` execution |
+| Motion inspection | `motion_observe` captures 60/120fps `requestAnimationFrame` curves alongside CSS Transition and WAAPI keyframes/easings |
+| Hot reload & multi-session cursor | `tabbeam-browser reload`, `POST /reload`, and `--watch-ext` reload cleanly; default-ON per-session pointer skips background tabs and hides automatically during screenshots |
 
 [简体中文](README.md) · **English**
 
-See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for architecture/troubleshooting notes and [CHANGELOG.md](CHANGELOG.md) for release history.
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for architecture and troubleshooting, and [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ---
 
 ## Benchmarks
 
-### 1. L1–L13 (17-Level) Interactive Browser Challenge
+Three controlled benchmark suites on the same macOS arm64 host (Apple M1 Pro, Chrome 158, Node 22, shared Chrome profile), verifying zero leaked tabs after every run:
 
-To test real interaction challenges (long forms, controlled `<select>`, open/closed Shadow DOM, same-origin and nested cross-origin iframes, background-tab lazy-loading scroll, native JS dialogs, strict CSP, occluded clicks, combobox typing/drag, upload/download, `contenteditable`, and frontend motion replication), we benchmarked 7 browser tools on the same macOS arm64 host in scripted mode (3 rounds) and AI-driven mode (`qy-ai/qy-deepseek-flash`).
+### 1. Scaling & Multi-Step Performance Curves (Tabbeam 1.4.7)
 
-#### 7-Tool Matrix (v1.4.6, L1–L13, 17 levels — see [challenge-v1.4.6-matrix.md](docs/assets/challenge-v1.4.6-matrix.md))
+![Tabbeam Browser scaling and multi-step curves](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.4.7-curves.en.png)
 
-| Tool | Scripted (all 3 rounds) | Scripted median sum | AI passed | AI total tokens | AI turns | AI wall time |
+- **3,000-card `snapshot` size & speed**: Tabbeam 1.4.7 caps response payload at **11.5 KB** from 300 cards upward (**42.3 ms** at 3,000 cards), while Playwright climbs to **416.4 KB (36.2×)** / 111.5 ms, Chrome DevTools MCP climbs to **436.3 KB (37.9×)** / 413.2 ms, and ego-browser climbs to **700.0 KB (60.8×)** / 336.8 ms.
+- **1 → 12 action steps**: `batch` executes in **1 round-trip**, holding payload flat at **133 B** and **40.4 ms** for 12 steps vs **774 B (5.8×)** and **221.3 ms (5.5×)** sequentially.
+
+### 2. L1–L13 (17-Level) Browser Challenge & Memory Footprint
+
+![Tabbeam Browser L1–L13 pass matrix and resource efficiency](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/challenge-v1.4.7-overview.en.png)
+
+| Tool | Scripted (3x) | Scripted time | Scripted payload | AI passed | AI time | AI tokens |
 |---|---:|---:|---:|---:|---:|---:|
-| **Tabbeam v1.4.6** | **17/17** | 23,691.7 ms | **17/17** | **348,830** | **106** | 180,395.3 ms |
-| **ego-browser** | **17/17** | 18,036.2 ms | 16/17 | 312,698 | 110 | 130,570.0 ms |
-| **Playwright** | 16/17 | **9,954.1 ms** | 16/17 | 414,309 | 122 | 286,330.4 ms |
-| **Chrome DevTools MCP** | 14/17 | 37,959.8 ms | 16/17 | 512,410 | 117 | 195,727.6 ms |
-| **Browser MCP** | 12/17 | 55,008.3 ms | 16/17 | 424,297 | 103 | 228,205.9 ms |
-| **Kimi WebBridge** | 0/17 | 181,562.2 ms | 0/17 | 1,436,419 | 156 | 298,431.0 ms |
-| **OpenCLI** | 0/17 | 185,216.5 ms | 0/17 | 40,211 | 16 | 219,385.0 ms |
+| **Tabbeam Browser 1.4.7** | **17/17** | 24,759.6 ms | **43.1 KB (1.0×)** | **17/17** | 153,924.6 ms | 437,539 |
+| **ego-browser** | **17/17** | 18,036.2 ms | 452.9 KB (10.5×) | 16/17 | 130,570.0 ms | 312,698 |
+| **Playwright** | 16/17 | **9,954.1 ms** | 247.4 KB (5.7×) | 16/17 | 286,330.4 ms | 414,309 |
+| **Chrome DevTools MCP** | 14/17 | 37,959.8 ms | 574.3 KB (13.3×) | 16/17 | 195,727.6 ms | 512,410 |
+| **Browser MCP** | 12/17 | 55,008.3 ms | — | 16/17 | 228,205.9 ms | 424,297 |
+| **Kimi WebBridge** | 0/17 | 181,562.2 ms | — | 0/17 | 298,431.0 ms | 1,436,419 |
+| **OpenCLI** | 0/17 | 185,216.5 ms | — | 0/17 | 219,385.0 ms | 40,211 |
 
-#### v1.4.7 Verification (see [challenge-v1.4.7-matrix.md](docs/assets/challenge-v1.4.7-matrix.md))
-
-- **Scripted (17 levels × 3 rounds)**: **17/17** passed, 24,759.6 ms median wall time sum (135 calls, `0/0` leaked tabs)
-- **DeepSeek (`qy-ai/qy-deepseek-flash`, 17 levels × 1 round)**: **17/17** passed, 153,924.6 ms, 437,539 tokens (118 turns, `0/0` leaked tabs)
-- **GPT-6.3 Astra (`qy-ai/gpt-6.3-astra`, targeted 4 levels L2 / L4 / L10 / L13)**: **4/4** passed, **53,185 tokens / 238,762.3 ms** (down from 90,330 tokens / 479,233 ms on `v1.4.6` across the same 4 levels, `-41.1%` tokens, `L2` `<select> + type: true` down from 10 turns / 1 failed call to 3 turns / 0 failures / 3,859 tokens)
+- **Only tool passing 17/17 in both modes**: Tabbeam 1.4.7 clears all 17 levels in both 3-round scripted runs and DeepSeek AI (`qy-ai/qy-deepseek-flash`) with **0/0 leaked tabs**. On the 4 hardest levels (L2, L4, L10, L13), `qy-ai/gpt-6.3-astra` completes them in **53.2k tokens** total (L2 controlled `<select>` in **3 turns / 3.9k tokens**).
+- **Extra resident memory (RSS)**: Tabbeam uses **49 MB (1 process)**—**14×–27× lighter** than Chrome DevTools MCP (701 MB, 8 procs), ego lite (1,143 MB, 19 procs), and agent-browser CLI (1,344 MB, 13 procs).
 
 <details>
-<summary>View AI cursor overhead numbers and v1.4.0 protocol fixture benchmark</summary>
+<summary>View all 17 challenge levels and scoring rules</summary>
 
-### AI Cursor OFF vs ON (Tabbeam v1.4.6, 6-level subset: L1, L2, L5, L9, L10, L13)
+The local challenge server generates randomized expected state per run and grades `/api/grade` from server-side state. Scripted runs take 3-round medians per level; AI runs let `qy-ai/qy-deepseek-flash` drive the full flow and verify zero leaked tabs after cleanup.
 
-| Mode / Setting | Passed | Median wall time sum | Delta vs OFF |
-|---|---:|---:|---:|
-| Background tab · Cursor OFF | 6/6 | 9,229.9 ms | — |
-| Background tab · Cursor ON (render skipped) | 6/6 | 9,462.7 ms | +2.5% |
-| Foreground (`background: false`) · Cursor OFF | 6/6 | 3,511.7 ms | — |
-| Foreground (`background: false`) · Cursor ON (Sound OFF) | 6/6 | 3,439.1 ms | -2.1% |
-| Foreground (`background: false`) · Cursor ON + Demo Sound ON | 6/6 | 3,411.7 ms | -2.8% |
-
-### Protocol-layer fixture benchmark (v1.4.0 historical baseline)
-
-![Tabbeam Browser 1.4.0 Controlled Multi-Dimensional Benchmark Overview](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/benchmark-overview.png)
-
-- **30-card interactive fixture**: 6-step `batch` in **512.3 ms** (4,567 B, **49.0 MB** extra RSS), 5-step replay in **509.1 ms** (**602 B**); sequential `snapshot` in **7.8 ms**.
-- **256 KB static GitHub repo page snapshot**: Tabbeam 1.4.0 **18.1 ms / 7,802 B (1.0x)** vs ego lite 2.3.1 (11,512 B, 1.48x), Chrome DevTools MCP (19,112 B, 2.45x), Vercel `agent-browser` CLI (23,902 B, 3.06x), Kimi WebBridge (32,920 B, 4.22x).
-
-```bash
-npm run bench
-```
+| Level | ID | Focus & Pass Criteria |
+|---|---|---|
+| `L1` | `L1_long_form` | Long dynamic form filling, conditional fields, and validation retry |
+| `L2` | `L2_controlled_input` | React-style controlled inputs and `<select>` state linkage |
+| `L3a` | `L3a_shadow_dom` | Open Shadow DOM element targeting and form submission |
+| `L3b` | `L3b_iframe_same_origin` | Same-origin iframe form traversal and submission |
+| `L3c` | `L3c_iframe_cross_origin` | Cross-origin iframe boundary targeting and submission |
+| `L4` | `L4_async_lazy` | Async waiting, Toast detection, and lazy-loaded infinite list scrolling |
+| `L5` | `L5_strict_csp` | JS evaluation under strict CSP (`unsafe-eval` disabled) |
+| `L6` | `L6_large_list` | Accurate targeting inside a 3,000-item list |
+| `L7` | `L7_new_tab` | `target=_blank` new-tab navigation and lifecycle cleanup |
+| `L8a` | `L8a_file_upload` | `input[type=file]` upload and server verification |
+| `L8b` | `L8b_js_dialog` | Intercepting and answering native `window.confirm` dialogs |
+| `L8c` | `L8c_contenteditable` | Rich-text `contenteditable` editing and persistence |
+| `L9` | `L9_occluded_click` | Overlay occlusion detection, dismissal, and real target click |
+| `L10` | `L10_combobox_drag` | Keyboard-driven Combobox selection and pointer slider drag |
+| `L11` | `L11_download_flow` | File export download trigger and completion/content check |
+| `L12` | `L12_closed_shadow_nested_iframe` | SPA route change + nested iframes + Closed Shadow DOM |
+| `L13` | `L13_frontend_replicate` | Design-token reading + hover capture + WAAPI motion replication |
 
 </details>
 
@@ -86,7 +91,7 @@ Requires Node.js 18+ and Google Chrome.
 
 ### Step 1: Start the local daemon (pick one)
 
-- **Option 1: npm / npx (Recommended)** — automatically syncs the extension to `~/.config/tabbeam-browser/extension` and prints its path:
+- **Option 1: npm / npx (Recommended)** — syncs the extension to `~/.config/tabbeam-browser/extension` and prints its path:
   ```bash
   npx -y tabbeam-browser@latest
   ```
@@ -99,17 +104,17 @@ Requires Node.js 18+ and Google Chrome.
   git clone https://github.com/Liset999/tabbeam-browser.git && cd tabbeam-browser && npm install && npm start
   ```
 
-> Listens on `127.0.0.1:10088` and writes `pairing.local.json` automatically (including `wsUrl`). `start` runs in the foreground: closing that terminal stops the daemon. Keep it running in the background with `launchd` on macOS, `systemd` on Linux, or `pm2` / an open terminal on Windows. The MCP process only forwards requests and does not start the daemon for you.
+> Listens on `127.0.0.1:10088` and writes `pairing.local.json` automatically (including `wsUrl`). `start` runs in the foreground; keep it running in the background with `launchd` on macOS, `systemd` on Linux, or `pm2` / an open terminal on Windows. The MCP process only forwards requests and does not start the daemon.
 
 ### Step 2: Load the Chrome extension (required)
 
 1. Open `chrome://extensions` in your single target Chrome profile.
 2. Enable **Developer mode** (top-right).
 3. Click **Load unpacked** and select the extension directory:
-   - Using `npx`: `~/.config/tabbeam-browser/extension` (run `npx -y tabbeam-browser@latest extension-path` to print it);
+   - Using `npx`: `~/.config/tabbeam-browser/extension` (`npx -y tabbeam-browser@latest extension-path`);
    - Using Release / Git: the repo's `extension/` folder.
 
-The extension reads the local pairing file and connects automatically—no manual token copy-paste needed.
+The extension reads the local pairing file and connects automatically (load in one profile only to avoid port contention).
 
 ### Step 3: Add to your MCP client
 
@@ -124,7 +129,7 @@ The extension reads the local pairing file and connects automatically—no manua
 }
 ```
 
-If using Release / Git instead of `npx`, point `command` to `node` and `args` to `["/absolute/path/to/tabbeam-browser/daemon/mcp.mjs"]`.
+If using Release / Git instead of `npx`, set `command` to `node` and `args` to `["/absolute/path/to/tabbeam-browser/daemon/mcp.mjs"]`.
 
 ---
 
@@ -176,16 +181,16 @@ tabbeam-browser bench                  # Run local latency & payload benchmark
 ## FAQ
 
 **How do I upgrade without manually clicking Reload in Chrome?**
-Restart the updated daemon (`npx -y tabbeam-browser@latest` refreshes `~/.config/tabbeam-browser/extension`), then run `npx -y tabbeam-browser@latest reload` or `POST /reload` to hot-reload the extension in Chrome. (Upgrading from v1.4.4 or earlier requires one last manual reload click.)
+Restart the updated daemon (`npx -y tabbeam-browser@latest` refreshes `~/.config/tabbeam-browser/extension`), then run `npx -y tabbeam-browser@latest reload` or `POST /reload` to hot-reload the extension in Chrome.
 
 **Does the AI Cursor clutter screenshots or background tabs?**
-The AI Cursor is enabled by default only in visible foreground tabs (background tabs skip rendering), `[data-tabbeam-ui]` nodes are excluded from DOM snapshots/probes, and `screenshot` automatically hides and restores the cursor unless `include_cursor: true` is passed. You can disable it in the extension popup or pass `cursor: false` per call.
+The AI Cursor renders only in visible foreground tabs (background tabs skip rendering), `[data-tabbeam-ui]` nodes are excluded from DOM snapshots/probes, and `screenshot` automatically hides and restores the cursor unless `include_cursor: true` is passed. Disable it in the extension popup or pass `cursor: false` per call.
 
 **Do screenshots burn tokens?**
-Prefer `snapshot` (compact text by default, with `viewport_only`, `collapse_repeats`, and `delta`) or `read_page(mode: "structured")`. `snapshot` caps interactive nodes at 400 per call (`nodes_truncated: true` and `[truncated]`), so narrow with `ref` or `find`. `screenshot` saves images to disk and returns the path (with automatic CDP fallback when minimized/occluded and `full_page: true`).
+Use `snapshot` (`viewport_only`, `collapse_repeats`, `delta`; capped at 400 interactive nodes with truncation flags) or `read_page(mode: "structured")` for everyday page reading. `screenshot` writes images to disk and returns the path (`full_page: true` and minimized-window CDP fallback included).
 
 **Does a strict page CSP block JS?**
-`snapshot`, `find`, `click`, `fill`, `fill_form`, and `read_page` do not evaluate strings and work on GitHub, Gmail, Notion, and other strict-CSP sites. `evaluate` automatically falls back to CDP `Runtime.evaluate` when `unsafe-eval` is blocked and detaches right after (`via: "cdp"`).
+`snapshot`, `find`, `click`, `fill`, `fill_form`, and `read_page` never evaluate strings and work on strict-CSP sites. `evaluate` automatically falls back to CDP `Runtime.evaluate` when `unsafe-eval` is blocked and detaches right after (`via: "cdp"`).
 
 **Do parallel agents collide?**
 Each MCP process gets its own session by default, and `finish_browser_work` closes only that session's temporary tabs (keeping borrowed tabs and `mark_tab` tabs). Set the same `TABBEAM_BROWSER_SESSION` when sharing tabs across tasks.

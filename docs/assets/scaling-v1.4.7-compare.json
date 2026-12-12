@@ -1,0 +1,179 @@
+{
+  "generated_at": "2026-12-12T03:35:39.058Z",
+  "sizes": [
+    10,
+    30,
+    100,
+    300,
+    1000,
+    3000
+  ],
+  "rounds": 5,
+  "snapshot_scaling": {
+    "tabbeam": [
+      {
+        "cards": 10,
+        "ms": 9.69,
+        "bytes": 901
+      },
+      {
+        "cards": 30,
+        "ms": 4.2,
+        "bytes": 2001
+      },
+      {
+        "cards": 100,
+        "ms": 6.76,
+        "bytes": 5965
+      },
+      {
+        "cards": 300,
+        "ms": 10.31,
+        "bytes": 11793
+      },
+      {
+        "cards": 1000,
+        "ms": 17.37,
+        "bytes": 11798
+      },
+      {
+        "cards": 3000,
+        "ms": 42.31,
+        "bytes": 11798
+      }
+    ],
+    "playwright": [
+      {
+        "cards": 10,
+        "ms": 3.06,
+        "bytes": 1768
+      },
+      {
+        "cards": 30,
+        "ms": 3.39,
+        "bytes": 4508
+      },
+      {
+        "cards": 100,
+        "ms": 6.11,
+        "bytes": 14125
+      },
+      {
+        "cards": 300,
+        "ms": 13.59,
+        "bytes": 42125
+      },
+      {
+        "cards": 1000,
+        "ms": 38.85,
+        "bytes": 140359
+      },
+      {
+        "cards": 3000,
+        "ms": 111.52,
+        "bytes": 426359
+      }
+    ],
+    "cdp_mcp": [
+      {
+        "cards": 10,
+        "ms": 3.8,
+        "bytes": 2182
+      },
+      {
+        "cards": 30,
+        "ms": 6.7,
+        "bytes": 4892
+      },
+      {
+        "cards": 100,
+        "ms": 14.7,
+        "bytes": 14900
+      },
+      {
+        "cards": 300,
+        "ms": 40.3,
+        "bytes": 43700
+      },
+      {
+        "cards": 1000,
+        "ms": 130.4,
+        "bytes": 146758
+      },
+      {
+        "cards": 3000,
+        "ms": 413.2,
+        "bytes": 446758
+      }
+    ],
+    "ego": [
+      {
+        "cards": 10,
+        "ms": 6.51,
+        "bytes": 3247
+      },
+      {
+        "cards": 30,
+        "ms": 7.02,
+        "bytes": 7856
+      },
+      {
+        "cards": 100,
+        "ms": 9.74,
+        "bytes": 24053
+      },
+      {
+        "cards": 300,
+        "ms": 22.67,
+        "bytes": 71098
+      },
+      {
+        "cards": 1000,
+        "ms": 77.19,
+        "bytes": 236316
+      },
+      {
+        "cards": 3000,
+        "ms": 336.84,
+        "bytes": 716847
+      }
+    ]
+  },
+  "batch_scaling": [
+    {
+      "steps": 1,
+      "seq_ms": 5.19,
+      "seq_bytes": 64,
+      "batch_ms": 28.95,
+      "batch_bytes": 130
+    },
+    {
+      "steps": 2,
+      "seq_ms": 73.48,
+      "seq_bytes": 129,
+      "batch_ms": 86.3,
+      "batch_bytes": 131
+    },
+    {
+      "steps": 4,
+      "seq_ms": 174.41,
+      "seq_bytes": 258,
+      "batch_ms": 195.2,
+      "batch_bytes": 131
+    },
+    {
+      "steps": 8,
+      "seq_ms": 38.18,
+      "seq_bytes": 516,
+      "batch_ms": 37.59,
+      "batch_bytes": 131
+    },
+    {
+      "steps": 12,
+      "seq_ms": 221.27,
+      "seq_bytes": 774,
+      "batch_ms": 40.42,
+      "batch_bytes": 133
+    }
+  ]
+}
