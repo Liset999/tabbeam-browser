@@ -171,6 +171,8 @@ Decouple 60/120fps `requestAnimationFrame` sampling and CSS/WAAPI recipe extract
 ```bash
 tabbeam-browser [start] [--watch-ext]  # Start local daemon (optional auto-reload on extension edits)
 tabbeam-browser reload                 # Trigger hot-reload of the connected Chrome extension
+tabbeam-browser status                 # Show daemon and extension connection status
+tabbeam-browser doctor                 # Diagnose port, config directory, and extension path
 tabbeam-browser mcp                    # Start MCP stdio server
 tabbeam-browser extension-path         # Sync extension to stable path and print it
 tabbeam-browser bench                  # Run local latency & payload benchmark

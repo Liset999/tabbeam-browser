@@ -704,6 +704,9 @@ test('Shadow DOM traversal works in snapshot, find, fill, click, and read_page',
 
     const found = __test.pageFind('Submit Shadow');
     assert.equal(found.matches.length, 1);
+    const limited = __test.pageFind('Submit Shadow', 1);
+    assert.equal(limited.matches.length, 1);
+    assert.equal(limited.truncated, false);
 
     const fillRes = __test.pageResolveFill('#shadow-secret', 'SEC-42');
     assert.equal(fillRes.success, true);

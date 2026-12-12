@@ -35,6 +35,7 @@ const attachedDebuggers = new Set();
 const networkCaptures = new Map(); // tabId -> { active, requests: Map<reqId, obj>, order: [] }
 const snapshotCursors = new Map(); // cursorId -> { url, title, text, createdAt }
 const snapshotBaselines = new Map(); // `${sessionName}:${tabId}:${key}` -> { url, lines, tree }
+const snapshotCache = new Map(); // short-lived identical reads avoid duplicate DOM/frame work
 const recentDownloads = new Map(); // downloadId -> download metadata
 const busyTabs = new Map(); // tabId -> { depth, timer, shown }
 const tabQueues = new Map(); // tabId -> promise chain for commands targeting that tab
@@ -150,6 +151,9 @@ function clearTabRuntimeState(tabId) {
   networkCaptures.delete(tabId);
   for (const [k, v] of snapshotBaselines) {
     if (v.tabId === tabId) snapshotBaselines.delete(k);
+  }
+  for (const [k, v] of snapshotCache) {
+    if (v.tabId === tabId) snapshotCache.delete(k);
   }
   const busy = busyTabs.get(tabId);
   if (busy?.timer) clearTimeout(busy.timer);
@@ -851,7 +855,7 @@ function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
   };
 }
 
-function pageFind(query) {
+function pageFind(query, maxResults = 40) {
   if (!window.__tabbeamRefs) window.__tabbeamRefs = new Map();
   if (!window.__tabbeamRefIds) {
     window.__tabbeamRefIds = new WeakMap();
@@ -897,7 +901,10 @@ function pageFind(query) {
   }
 
   const q = String(query || '').toLowerCase().trim();
+  if (!q) return { matches: [], totalMatches: 0, truncated: false };
+  const limit = Math.min(100, Math.max(1, Number(maxResults) || 40));
   const matches = [];
+  let truncated = false;
   for (const el of els) {
     if (el.closest?.('[data-tabbeam-ui]')) continue;
     const txt = (
@@ -918,10 +925,13 @@ function pageFind(query) {
       window.__tabbeamRefIds.set(el, ref);
       window.__tabbeamRefs.set(ref, el);
     }
+    if (matches.length >= limit) {
+      truncated = true;
+      continue;
+    }
     matches.push({ ref, tag: el.tagName.toLowerCase(), text: txt.slice(0, 120) });
-    if (matches.length >= 40) break;
   }
-  return { matches, totalMatches: matches.length };
+  return { matches, totalMatches: matches.length, truncated, ...(truncated ? { result_limit: limit } : {}) };
 }
 
 function pageRead(maxChars, start, frameSelector, mode = 'text') {
@@ -3226,6 +3236,11 @@ async function handleCommand(action, args, sessionName) {
 
     await beginBusyTab(tabId);
     try {
+      if (tabWriteActions.has(action) && Number.isInteger(tabId)) {
+        for (const [key, cached] of snapshotCache) {
+          if (cached.tabId === tabId) snapshotCache.delete(key);
+        }
+      }
       return await executeCommand(action, args, sessionName);
     } finally {
       await endBusyTab(tabId);
@@ -3481,7 +3496,13 @@ async function executeCommand(action, args, sessionName) {
 
     case 'snapshot': {
       const tabId = getTargetTabId(sessionName, args);
-      await ensureTabExists(tabId);
+      const targetTab = await ensureTabExists(tabId);
+      const cacheKey = !args.cursor && !args.delta && !args.ref
+        ? `${sessionName}:${tabId}:${targetTab.url || ''}:${JSON.stringify({ interactive: Boolean(args.interactive), viewport_only: Boolean(args.viewport_only), collapse_repeats: Boolean(args.collapse_repeats), depth: args.depth ?? null, selector: args.selector || null, format: args.format || 'compact', max_chars: args.max_chars || null })}`
+        : null;
+      const cachedSnapshot = cacheKey ? snapshotCache.get(cacheKey) : null;
+      if (cachedSnapshot && cachedSnapshot.expires > Date.now()) return cachedSnapshot.value;
+      if (cacheKey) snapshotCache.delete(cacheKey);
       const now = Date.now();
       for (const [id, cached] of snapshotCursors) {
         if (cached.expires <= now) snapshotCursors.delete(id);
@@ -3626,23 +3647,28 @@ async function executeCommand(action, args, sessionName) {
           };
         }
       }
+      if (cacheKey && snap) {
+        snapshotCache.set(cacheKey, { tabId, expires: Date.now() + 250, value: snap });
+        if (snapshotCache.size > 32) snapshotCache.delete(snapshotCache.keys().next().value);
+      }
       return snap;
     }
 
     case 'find': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
-      const frameResults = await runInFrames(tabId, pageFind, [args.query || ''], 'ISOLATED', { timeoutMs: 12000 });
+      const maxResults = Math.min(100, Math.max(1, Number(args.max_results) || 40));
+      const frameResults = await runInFrames(tabId, pageFind, [args.query || '', maxResults], 'ISOLATED', { timeoutMs: 12000 });
       frameResults.sort((a, b) => a.frameId - b.frameId);
       const matches = [];
       for (const fr of frameResults) {
         for (const item of fr.result?.matches || []) {
-          if (matches.length >= 40) break;
+          if (matches.length >= maxResults) break;
           matches.push(fr.frameId ? { ...item, ref: rewriteRef(item.ref, fr.frameId), frameId: fr.frameId } : item);
         }
-        if (matches.length >= 40) break;
+        if (matches.length >= maxResults) break;
       }
-      return { matches, totalMatches: matches.length };
+      return { matches, totalMatches: matches.length, ...(matches.length >= maxResults ? { truncated: true, result_limit: maxResults } : { truncated: false }) };
     }
 
     case 'read_page': {
@@ -4976,6 +5002,7 @@ export const __test = {
   tabQueues,
   snapshotCursors,
   snapshotBaselines,
+  snapshotCache,
   recentDownloads,
   networkCaptures,
   attachedDebuggers,

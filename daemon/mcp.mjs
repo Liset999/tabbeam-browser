@@ -243,6 +243,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         query: { type: 'string' },
+        max_results: { type: 'number', minimum: 1, maximum: 100, description: 'Maximum matches to return, defaults to 40' },
         tabId: { type: 'number' },
         session: { type: 'string' },
       },

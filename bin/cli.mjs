@@ -37,6 +37,35 @@ function runScript(relPath, extraArgs = []) {
   });
 }
 
+async function fetchDaemonStatus(cfg) {
+  const baseUrl = `http://${hostForUrl(cfg.host)}:${cfg.port}`;
+  const headers = cfg.apiToken ? { Authorization: `Bearer ${cfg.apiToken}` } : {};
+  const response = await fetch(`${baseUrl}/status`, { headers, signal: AbortSignal.timeout(5000) });
+  const text = await response.text();
+  let body;
+  try { body = JSON.parse(text); } catch { body = { ok: false, raw: text }; }
+  if (!response.ok) throw new Error(body?.error?.message || `HTTP ${response.status}`);
+  return body;
+}
+
+async function printDoctor() {
+  const cfg = resolveConfig();
+  const extDir = syncStableExtension();
+  console.log(`Tabbeam Browser doctor v${PKG_JSON.version}`);
+  console.log(`  config     http://${hostForUrl(cfg.host)}:${cfg.port}`);
+  console.log(`  extension  ${extDir}`);
+  try {
+    const status = await fetchDaemonStatus(cfg);
+    console.log(`  daemon     reachable (extension_connected=${Boolean(status.extension_connected)})`);
+    if (!status.extension_connected) console.log('  next       load the unpacked extension from the path above in chrome://extensions');
+    process.exitCode = status.extension_connected ? 0 : 1;
+  } catch (error) {
+    console.error(`  daemon     unreachable (${error.message})`);
+    console.error(`  next       run "tabbeam-browser start" or set TABBEAM_BROWSER_PORT to a permitted free port`);
+    process.exitCode = 1;
+  }
+}
+
 const [cmd = 'start', ...rest] = process.argv.slice(2);
 
 if (cmd === '-h' || cmd === '--help' || cmd === 'help') {
@@ -45,6 +74,8 @@ if (cmd === '-h' || cmd === '--help' || cmd === 'help') {
 Usage:
   tabbeam-browser [start] [--watch-ext]  Start the local daemon (optional auto-reload on extension edits)
   tabbeam-browser reload                 Trigger hot-reload of the connected Chrome extension
+  tabbeam-browser status                 Check daemon and extension connection status
+  tabbeam-browser doctor                 Diagnose config, extension path, and daemon reachability
   tabbeam-browser mcp                    Start the MCP stdio server
   tabbeam-browser extension-path         Sync extension to a stable path and print it
   tabbeam-browser bench                  Run the local latency & payload benchmark
@@ -66,6 +97,12 @@ if (cmd === 'mcp') {
   process.exit(0);
 } else if (cmd === 'bench') {
   runScript('scripts/benchmark.mjs', rest);
+} else if (cmd === 'status') {
+  fetchDaemonStatus(resolveConfig())
+    .then((status) => console.log(JSON.stringify(status, null, 2)))
+    .catch((error) => { console.error(`[tabbeam-browser] daemon status failed: ${error.message}`); process.exitCode = 1; });
+} else if (cmd === 'doctor') {
+  printDoctor().catch((error) => { console.error(`[tabbeam-browser] doctor failed: ${error.message}`); process.exitCode = 1; });
 } else if (cmd === 'reload') {
   const cfg = resolveConfig();
   const baseUrl = `http://${hostForUrl(cfg.host)}:${cfg.port}`;

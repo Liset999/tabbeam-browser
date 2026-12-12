@@ -754,9 +754,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     server = createBridgeServer({ port: config.port, wsUrl: config.wsUrl, apiToken: config.apiToken });
     server.once('error', (error) => {
       if (error.code === 'EADDRINUSE') {
-        console.error(`[tabbeam-browser] Cannot start on ${config.host}:${config.port}: the port is already in use. Set TABBEAM_BROWSER_PORT to another port.`);
+        console.error(`[tabbeam-browser] Cannot start on ${config.host}:${config.port}: the port is already in use. Set TABBEAM_BROWSER_PORT to another port, then run tabbeam-browser doctor.`);
       } else if (error.code === 'EACCES') {
-        console.error(`[tabbeam-browser] Cannot listen on ${config.host}:${config.port}: permission was denied. Choose a permitted port.`);
+        console.error(`[tabbeam-browser] Cannot listen on ${config.host}:${config.port}: permission was denied. Choose a permitted port with TABBEAM_BROWSER_PORT, then run tabbeam-browser doctor.`);
       } else {
         console.error(`[tabbeam-browser] Cannot start on ${config.host}:${config.port}: ${error.message}`);
       }

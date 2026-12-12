@@ -4,6 +4,8 @@
 
 - Added the local Swarm Ops demo with API-token forwarding, daemon-port discovery, live SSE metrics, and demo-tab reuse to avoid duplicate tabs.
 - Sanitized installation feedback so it contains reproducible guidance without personal machine paths.
+- Added `status` and `doctor` CLI diagnostics with actionable daemon and extension setup guidance.
+- Added bounded `find` results with explicit truncation metadata and a short-lived per-tab snapshot cache that invalidates on writes and tab cleanup.
 
 
 ## 1.4.7 - 2026-12-12

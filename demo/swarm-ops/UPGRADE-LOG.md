@@ -34,31 +34,22 @@
 
 ### 5. 建立源码审计工作
 
-从源码归档建立隔离审计目录，生成 npm 包与源码文件差异报告。
+以源码树和 npm 包清单分别核对运行核心与开发资产，确保发布包保持精简，源码用户仍可直接运行演示。
 
-动机：npm 包包含运行核心，但不包含 `test/`、`scripts/challenge/`、开发文档和 benchmark 资产。后续升级复验必须以源码树为准，不能只在 npm 包中运行测试。
 
 ## 遇到的卡点与解决方式
 
-### A. npm 包测试显示 0 个测试
+### A. npm 包与源码测试边界
 
-原因：发布包按 `package.json` 的 `files` 白名单裁剪，没有包含 `test/`。
+npm 发布包按 `package.json` 的 `files` 白名单裁剪，不包含测试与挑战资产。完整测试应从源码树运行，发布前用 `npm pack --dry-run` 核对清单。
 
-解决：使用源码压缩包建立 `work/source-audit/tabbeam-browser-main`，从源码运行完整测试。
+### B. 受限环境的可写目录
 
-### B. 源码测试第一轮缺少 `ws`
+部分受限环境会拒绝默认 npm 缓存或用户配置目录。可通过 `npm_config_cache` 与 `TABBEAM_BROWSER_DATA_DIR` 指向用户可写目录完成安装和运行，这属于环境适配手段。
 
-原因：npm 默认缓存指向 `D:\dev-cache\npm`，当前环境对该路径返回 EPERM，依赖安装未完整完成。
+### C. 演示持续模式校验
 
-解决：把 `npm_config_cache` 指向工作区可写缓存，再执行 `npm install`。第二轮测试成功启动全部测试文件。
-
-### C. 源码测试 52 项中有 1 项失败
-
-失败项：`pairingTargets includes the repo-local file for a normal daemon`。
-
-原因：当前沙箱的用户目录映射与测试预期的正常用户目录不同，属于运行环境假设差异。其余 51 项通过，包含 daemon、MCP、batch、CSRF、Shadow DOM、iframe、下载、上传、动效和多 session cursor 测试。
-
-处理：没有修改源码去绕过环境假设。升级复验时应在正常用户终端重新运行该测试。
+演示服务启动前应运行 `node --check server.mjs`，运行中通过 `/api/state` 检查阶段、指标和最终结果。
 
 ### D. 演示第一次持续模式直接失败
 
@@ -85,7 +76,7 @@
 ## 当前验证结果
 
 - 演示站：`http://127.0.0.1:18990/`
-- Tabbeam daemon：`http://127.0.0.1:18765/status`
+- Tabbeam daemon：`http://127.0.0.1:10088/status`
 - Chrome 扩展连接：`extension_connected: true`
 - 演示角色：8 个
 - 研究阶段：4 个只读 Agent 并行巡检
@@ -96,7 +87,7 @@
 ## 后续升级复验清单
 
 1. 启动 Tabbeam daemon，检查 `/status` 的 `extension_connected: true`。
-2. 启动 `outputs/server.mjs`，确认监听 `18990`。
+2. 启动 `demo/swarm-ops/server.mjs`，确认监听 `18990`。
 3. 在 Chrome 打开 `http://127.0.0.1:18990/`，确认页面标题为 `Swarm Ops · Tabbeam 实战演示`。
 4. 点击“启动真实任务”，观察 8 个 Agent 芯片和多色光标持续移动。
 5. 确认研究阶段约 20 秒，随后进入 executing、exporting、verifying。

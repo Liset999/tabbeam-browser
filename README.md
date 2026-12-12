@@ -187,6 +187,8 @@ Windows 路径在 JSON 中需双反斜杠转义（如 `"C:\\path\\to\\tabbeam-br
 ```bash
 tabbeam-browser [start] [--watch-ext]  # 启动本地守护进程（可选自动监听扩展改动热重载）
 tabbeam-browser reload                 # 触发已连接 Chrome 扩展热重载
+tabbeam-browser status                 # 查看守护进程与扩展连接状态
+tabbeam-browser doctor                 # 诊断端口、配置目录和扩展加载路径
 tabbeam-browser mcp                    # 启动 MCP stdio 服务
 tabbeam-browser extension-path         # 同步扩展到固定目录并打印路径
 tabbeam-browser bench                  # 运行本机延迟与载荷基准测试
