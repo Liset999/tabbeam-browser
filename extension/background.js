@@ -250,10 +250,15 @@ function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
       chrome.tabs.onRemoved.removeListener(removed);
     };
     const isHashOnly = (url) => Boolean(prevUrl && url && url !== prevUrl && stripHash(url) === stripHash(prevUrl));
-    const settle = (tab) => {
+    const settle = async (tab) => {
       if (!tab || tab.pendingUrl || (readyState === 'complete' && tab.status !== 'complete')) return false;
       if (targetUrl && !isBlank(targetUrl) && isBlank(tab.url)) return false;
       if (!sawLoading && !isHashOnly(tab.url)) return false;
+      if (readyState === 'domcontentloaded') {
+        const probe = await runInPage(tabId, () => document.readyState, [], 'ISOLATED', { timeoutMs: 1200, frameId: 0 }).catch(() => null);
+        const state = probe?.result ?? probe;
+        if (state === 'loading' || !state) return false;
+      }
       cleanup();
       resolve(tab);
       return true;
@@ -261,7 +266,7 @@ function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
     const updated = (id, change, tab) => {
       if (id !== tabId) return;
       if (change.status === 'loading' || (change.url && change.url !== prevUrl)) sawLoading = true;
-      if (change.status === 'complete' || (readyState === 'domcontentloaded' && change.status === 'loading') || isHashOnly(change.url)) settle(tab);
+      if (change.status === 'complete' || isHashOnly(change.url)) settle(tab);
     };
     const removed = (id) => {
       if (id === tabId) {

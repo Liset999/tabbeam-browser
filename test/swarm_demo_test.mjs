@@ -19,9 +19,9 @@ test('swarm demo follows the daemon port and forwards an API token', () => {
 
 test('swarm demo publishes live state and reuses its work tab', () => {
   assert.match(source, /function broadcastState\(\)/);
-  assert.match(source, /broadcastState\(\); return JSON\.parse\(text\)/);
+  assert.match(source, /broadcastState\(\)\s*;\s*return JSON\.parse\(text\)/);
   assert.match(source, /Number\.isInteger\(demoTabId\)\?\{tabId:demoTabId\}/);
-  assert.match(source, /if \(!nav\?\.ok && Number\.isInteger\(demoTabId\)\)/);
+  assert.match(source, /if\s*\(!nav\?\.ok\s*&&\s*Number\.isInteger\(demoTabId\)\)/);
 });
 
 test('swarm demo exposes real phase states, compact comparison, and local audio controls', () => {
@@ -38,5 +38,7 @@ test('v1.4.9 exposes fast navigation, batch terminal snapshots, and write receip
   assert.match(mcp, /include_snapshot/);
   assert.match(daemon, /args\.include_snapshot/);
   assert.match(background, /waitUntil/);
+  assert.match(background, /document\.readyState/);
+  assert.doesNotMatch(background, /domcontentloaded.*change\.status === 'loading'.*settle/);
   assert.match(background, /addWriteSummary/);
 });
