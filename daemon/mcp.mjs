@@ -106,7 +106,7 @@ const TOOLS = [
   },
   {
     name: 'navigate',
-    description: 'Open or navigate a Chrome tab (background=true by default).',
+    description: 'Open or navigate a Chrome tab. Use wait_until=domcontentloaded for fast readiness or wait_for for a selector/text condition.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -115,6 +115,10 @@ const TOOLS = [
         background: { type: 'boolean' },
         tabId: { type: 'number' },
         group_title: { type: 'string' },
+        wait_until: { type: 'string', enum: ['domcontentloaded', 'complete'] },
+        wait_for: { type: 'string', description: 'Selector that must be ready before returning' },
+        wait_for_text: { type: 'string', description: 'Text condition used with wait_for' },
+        timeout_ms: { type: 'number' },
         session: { type: 'string' },
       },
       required: ['url'],
@@ -626,7 +630,7 @@ const TOOLS = [
   },
   {
     name: 'batch',
-    description: 'Run up to 30 sequential actions in one round-trip (propagates tabId; return_mode="last", compact=true omits step list).',
+    description: 'Run up to 30 actions in one round-trip. Prefer batch with fill_form, then include_snapshot or snapshot(delta=true) and navigate(wait_for) to avoid extra round-trips.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -648,6 +652,7 @@ const TOOLS = [
         stop_on_error: { type: 'boolean' },
         return_mode: { type: 'string', enum: ['last', 'all'] },
         compact: { type: 'boolean' },
+        include_snapshot: { oneOf: [{ type: 'boolean' }, { type: 'object' }], description: 'Append a compact delta snapshot after the final action' },
         timeout_ms: { type: 'number' },
         session: { type: 'string' },
       },

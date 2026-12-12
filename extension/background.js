@@ -238,7 +238,8 @@ async function ensureTabExists(tabId) {
 }
 
 function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
-  const { expectNavigation = false, prevUrl = '', targetUrl = '' } = opts;
+  const { expectNavigation = false, prevUrl = '', targetUrl = '', waitUntil = 'complete' } = opts;
+  const readyState = waitUntil === 'domcontentloaded' ? 'domcontentloaded' : 'complete';
   const stripHash = (u) => String(u || '').split('#')[0];
   const isBlank = (u) => !u || u === 'about:blank';
   return new Promise((resolve, reject) => {
@@ -250,7 +251,7 @@ function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
     };
     const isHashOnly = (url) => Boolean(prevUrl && url && url !== prevUrl && stripHash(url) === stripHash(prevUrl));
     const settle = (tab) => {
-      if (!tab || tab.status !== 'complete' || tab.pendingUrl) return false;
+      if (!tab || tab.pendingUrl || (readyState === 'complete' && tab.status !== 'complete')) return false;
       if (targetUrl && !isBlank(targetUrl) && isBlank(tab.url)) return false;
       if (!sawLoading && !isHashOnly(tab.url)) return false;
       cleanup();
@@ -260,7 +261,7 @@ function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
     const updated = (id, change, tab) => {
       if (id !== tabId) return;
       if (change.status === 'loading' || (change.url && change.url !== prevUrl)) sawLoading = true;
-      if (change.status === 'complete' || isHashOnly(change.url)) settle(tab);
+      if (change.status === 'complete' || (readyState === 'domcontentloaded' && change.status === 'loading') || isHashOnly(change.url)) settle(tab);
     };
     const removed = (id) => {
       if (id === tabId) {
@@ -1627,8 +1628,13 @@ function pageLocateRect(selector) {
     : findDeep(document, selector);
   if (!el || !el.isConnected) return { found: false };
   const preRect = el.getBoundingClientRect();
-  if (preRect.top < 0 || preRect.bottom > (window.innerHeight || 0) || preRect.left < 0 || preRect.right > (window.innerWidth || 0)) {
-    el.scrollIntoView({ block: 'center', inline: 'center' });
+  const viewportH = window.innerHeight || 0;
+  const viewportW = window.innerWidth || 0;
+  // Keep nearby content and page headers stable. `nearest` only nudges the
+  // smallest scroll container when a target is genuinely outside the view.
+  const margin = 28;
+  if (preRect.top < -margin || preRect.bottom > viewportH + margin || preRect.left < -margin || preRect.right > viewportW + margin) {
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   const r = el.getBoundingClientRect();
   let offsetX = 0;
@@ -1732,10 +1738,24 @@ function pageRenderAiCursor(opts) {
   if (!Number.isFinite(tx) || !Number.isFinite(ty)) return { skipped: 'no_coords' };
   const vw = window.innerWidth || 1280;
   const vh = window.innerHeight || 800;
-  tx = Math.max(4, Math.min(vw - 4, Math.round(tx)));
-  ty = Math.max(4, Math.min(vh - 4, Math.round(ty)));
+  const targetX = Math.round(tx);
+  const targetY = Math.round(ty);
 
   if (!window.__tabbeamCursors) window.__tabbeamCursors = new Map();
+  // Keep labels readable when several sessions converge on one control. The
+  // offsets are deliberately small so the pointer still clearly belongs to
+  // its highlighted target and never leaves the viewport.
+  const offsets = [[0, 0], [0, -26], [0, 26], [-34, 0], [34, 0], [-26, -22], [26, -22], [-26, 22], [26, 22]];
+  const occupied = [...window.__tabbeamCursors.values()]
+    .filter((cursor) => cursor?.root?.isConnected)
+    .map((cursor) => [cursor.lastX, cursor.lastY]);
+  const placed = offsets.find(([ox, oy]) => {
+    const x = Math.max(12, Math.min(vw - 12, targetX + ox));
+    const y = Math.max(12, Math.min(vh - 12, targetY + oy));
+    return occupied.every(([px, py]) => Math.hypot(x - px, y - py) > 28);
+  }) || [0, 0];
+  tx = Math.max(12, Math.min(vw - 12, targetX + placed[0]));
+  ty = Math.max(12, Math.min(vh - 12, targetY + placed[1]));
   const mount = document.documentElement || document.body;
   if (!mount) return { skipped: 'no_mount' };
 
@@ -1792,7 +1812,9 @@ function pageRenderAiCursor(opts) {
     root.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
   }
 
-  const labelText = [opts?.label || key, opts?.actionLabel].filter(Boolean).join(' · ').slice(0, 32);
+  const roleLabel = String(opts?.label || key).split(' · ')[0].trim().slice(0, 14);
+  const actionLabel = opts?.actionLabel ? String(opts.actionLabel).replace(/\.\.\.$/, '').slice(0, 12) : '';
+  const labelText = [roleLabel, actionLabel].filter(Boolean).join(' · ').slice(0, 27);
   entry.pill.textContent = labelText || key;
   entry.root.style.opacity = '1';
   if (entry.fadeAnim) {
@@ -1817,6 +1839,30 @@ function pageRenderAiCursor(opts) {
     );
   }
   entry.root.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+
+  // A tiny fading trail communicates motion without leaving page content or
+  // competing with another session's pointer.
+  if (prevX !== tx || prevY !== ty) {
+    const trail = document.createElement('span');
+    trail.setAttribute('data-tabbeam-ui', '1');
+    trail.style.position = 'fixed';
+    trail.style.left = `${tx - 3}px`;
+    trail.style.top = `${ty - 3}px`;
+    trail.style.width = '6px';
+    trail.style.height = '6px';
+    trail.style.borderRadius = '50%';
+    trail.style.background = entry.color;
+    trail.style.opacity = '0.42';
+    trail.style.pointerEvents = 'none';
+    trail.style.zIndex = '2147483644';
+    mount.appendChild(trail);
+    const trailAnim = typeof trail.animate === 'function'
+      ? trail.animate([{ transform: 'scale(1)', opacity: 0.42 }, { transform: 'scale(0.2)', opacity: 0 }], { duration: 360, easing: 'ease-out', fill: 'forwards' })
+      : null;
+    const removeTrail = () => trail.remove();
+    if (trailAnim) { trailAnim.onfinish = removeTrail; trailAnim.oncancel = removeTrail; }
+    else setTimeout(removeTrail, 380);
+  }
 
   if (targetBox && targetBox.width > 0 && targetBox.height > 0) {
     const box = document.createElement('div');
@@ -1873,6 +1919,13 @@ function pageRenderAiCursor(opts) {
     } else {
       setTimeout(() => ripple.remove(), 360);
     }
+  }
+
+  if (opts?.actionLabel && !opts.ripple && typeof entry.root.animate === 'function') {
+    entry.root.animate(
+      [{ transform: `translate3d(${tx}px, ${ty}px, 0) scale(1)` }, { transform: `translate3d(${tx}px, ${ty}px, 0) scale(1.08)` }, { transform: `translate3d(${tx}px, ${ty}px, 0) scale(1)` }],
+      { duration: 260, easing: 'ease-out' },
+    );
   }
 
   if (opts?.sound) {
@@ -3234,6 +3287,23 @@ async function maybeRenderAiCursor(tabId, args, sessionName, actionLabel, extra 
   }
 }
 
+async function addWriteSummary(tabId, outcome, selector = null) {
+  if (!outcome || typeof outcome !== 'object') return outcome;
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    return {
+      ...outcome,
+      status: {
+        url: tab.url || '',
+        title: tab.title || '',
+        ...(selector ? { affected: String(selector).slice(0, 100) } : {}),
+      },
+    };
+  } catch {
+    return outcome;
+  }
+}
+
 async function handleCommand(action, args, sessionName) {
   await sessionsReady;
   const tabId = operationTabId(sessionName, args);
@@ -3286,7 +3356,7 @@ async function executeCommand(action, args, sessionName) {
       let tab;
       if (Number.isInteger(args.tabId)) {
         const existing = await ensureTabExists(args.tabId);
-        const waiter = waitForTabComplete(args.tabId, 15000, { expectNavigation: true, prevUrl: existing.url || '', targetUrl: url });
+        const waiter = waitForTabComplete(args.tabId, 15000, { expectNavigation: true, prevUrl: existing.url || '', targetUrl: url, waitUntil: args.wait_until });
         waiter.catch(() => {});
         const update = { url };
         if (args.background === false) update.active = true;
@@ -3294,7 +3364,7 @@ async function executeCommand(action, args, sessionName) {
         tab = await waiter;
       } else if (!openNew && Number.isInteger(st.currentTabId)) {
         const existing = await ensureTabExists(st.currentTabId);
-        const waiter = waitForTabComplete(st.currentTabId, 15000, { expectNavigation: true, prevUrl: existing.url || '', targetUrl: url });
+        const waiter = waitForTabComplete(st.currentTabId, 15000, { expectNavigation: true, prevUrl: existing.url || '', targetUrl: url, waitUntil: args.wait_until });
         waiter.catch(() => {});
         const update = { url };
         if (args.background === false) update.active = true;
@@ -3308,7 +3378,7 @@ async function executeCommand(action, args, sessionName) {
         // re-attach it so the tab we just opened is owned (and later cleaned up) by this session.
         if (sessions.get(sessionName) !== st) sessions.set(sessionName, st);
         await saveSessions();
-        tab = await waitForTabComplete(tab.id, 15000, { targetUrl: url });
+        tab = await waitForTabComplete(tab.id, 15000, { targetUrl: url, waitUntil: args.wait_until });
         // Only create Chrome tab group if explicitly requested
         if (args.group_title) {
           try {
@@ -3324,7 +3394,13 @@ async function executeCommand(action, args, sessionName) {
         }
       }
       st.currentTabId = tab.id;
-      return { success: true, url: tab.url || url, tabId: tab.id, workId: st.workId };
+      const result = { success: true, url: tab.url || url, title: tab.title || '', tabId: tab.id, workId: st.workId, wait_until: args.wait_until === 'domcontentloaded' ? 'domcontentloaded' : 'complete' };
+      if (args.wait_for) {
+        const wait = await waitAcrossFrames(tab.id, { selector: args.wait_for, text: args.wait_for_text, timeout_ms: args.timeout_ms, visible: true });
+        result.wait_for = wait;
+        result.ready = !wait.timedOut;
+      }
+      return result;
     }
 
     case 'list_tabs': {
@@ -3804,7 +3880,7 @@ async function executeCommand(action, args, sessionName) {
             clickOutcome.observation = await executeCommand('snapshot', { tabId, interactive: true }, sessionName);
           } catch {}
         }
-        return clickOutcome;
+        return await addWriteSummary(tabId, clickOutcome, args.selector);
       }
       // The click has happened. Observation errors must not invite a second click.
       try {
@@ -3813,14 +3889,14 @@ async function executeCommand(action, args, sessionName) {
           timeout_ms: args.timeout_ms,
           visible: true,
         });
-        if (wait.timedOut) return { ...clickOutcome, wait };
+        if (wait.timedOut) return await addWriteSummary(tabId, { ...clickOutcome, wait }, args.selector);
         const obsFrameId = Number.isInteger(wait.frameId) ? wait.frameId : 0;
         const observation = await runInPage(tabId, pageSnapshot, [null, false, args.wait_for], 'ISOLATED', {
           frameId: obsFrameId,
         });
-        return { ...clickOutcome, wait, observation };
+        return await addWriteSummary(tabId, { ...clickOutcome, wait, observation }, args.selector);
       } catch (error) {
-        return { ...clickOutcome, observation_error: error.message };
+        return await addWriteSummary(tabId, { ...clickOutcome, observation_error: error.message }, args.selector);
       }
     }
 
@@ -3895,7 +3971,7 @@ async function executeCommand(action, args, sessionName) {
           fillOutcome.observation = await executeCommand('snapshot', { tabId, interactive: true }, sessionName);
         } catch {}
       }
-      return fillOutcome;
+      return await addWriteSummary(tabId, fillOutcome, args.selector);
     }
 
     case 'fill_form': {
@@ -3989,7 +4065,7 @@ async function executeCommand(action, args, sessionName) {
           out.observation = await executeCommand('snapshot', { tabId, interactive: true }, sessionName);
         } catch {}
       }
-      return out;
+      return await addWriteSummary(tabId, out, rawFields[0]?.selector || args.submit);
     }
 
     case 'drag': {

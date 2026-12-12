@@ -70,3 +70,9 @@
 - Kept the existing tab-closing behavior unchanged.
 - Renamed the project to Tabbeam Browser and kept legacy LANBO_BRIDGE environment names and pairing files readable during migration.
 - Redacted common sensitive fields returned by the normal network inspection tool.
+
+## 1.4.9 - 2026-12-12
+
+- Added fast navigation readiness with `wait_until` and `wait_for` selector or text conditions.
+- Added optional terminal compact delta snapshots to `batch` and concise page state summaries to write receipts.
+- Refined the multi-agent Studio canvas with live composition, nested preview, drag-and-drop modules, cursor choreography, and opt-in audio feedback.

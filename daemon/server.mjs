@@ -462,6 +462,14 @@ async function executeBatch(getActiveWs, pendingRequests, args, session, default
     data.last = lastData;
     if (captured.length) data.captured = captured;
   }
+  if (args.include_snapshot && currentTabId !== null && !lastError) {
+    const snapshotArgs = typeof args.include_snapshot === 'object'
+      ? { ...args.include_snapshot, tabId: currentTabId }
+      : { tabId: currentTabId, delta: true, format: 'compact' };
+    const snapshotReply = await dispatchToExtension(getActiveWs(), pendingRequests, 'snapshot', snapshotArgs, session, Math.max(1000, Math.min(30000, batchDeadline - Date.now())));
+    if (snapshotReply?.ok) data.snapshot = snapshotReply.data;
+    else data.snapshot_error = snapshotReply?.error || { code: 'snapshot_failed', message: 'Batch snapshot failed' };
+  }
   if (lastError) {
     return { ok: false, error: lastError.error, data: { ...data, failedStep: lastError } };
   }
