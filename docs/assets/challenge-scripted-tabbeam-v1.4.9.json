@@ -1,0 +1,4151 @@
+{
+  "env": {
+    "date": "2026-12-13T04:56:19.945Z",
+    "mode": "scripted",
+    "tool": "tabbeam-browser",
+    "extension_version": "1.4.9",
+    "node": "v22.23.4",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "os": "Darwin 27.2.0 arm64",
+    "rounds": 3
+  },
+  "totals": {
+    "levels_tested": 17,
+    "levels_passed_all_rounds": 17,
+    "levels_any_pass": 17
+  },
+  "cleanup_check": {
+    "leaked_before_sweep": 0,
+    "remaining_after_sweep": 0
+  },
+  "round_metrics": [
+    {
+      "run_id": "run_7f4a902d56",
+      "cleanup": {
+        "leaked_before_sweep": 0,
+        "remaining_after_sweep": 0
+      },
+      "rss": {
+        "port": 10088,
+        "pid": 43935,
+        "before": {
+          "at": "2026-12-13T04:56:20.176Z",
+          "daemon_kib": 16176,
+          "renderer_kib": 2714000,
+          "renderers": 87
+        },
+        "during": [
+          {
+            "at": "2026-12-13T04:56:21.329Z",
+            "daemon_kib": 14608,
+            "renderer_kib": 3848624,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:22.233Z",
+            "daemon_kib": 25824,
+            "renderer_kib": 3997456,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:23.246Z",
+            "daemon_kib": 25584,
+            "renderer_kib": 4010992,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:24.266Z",
+            "daemon_kib": 26240,
+            "renderer_kib": 4023424,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:25.308Z",
+            "daemon_kib": 25920,
+            "renderer_kib": 4055056,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:26.267Z",
+            "daemon_kib": 25744,
+            "renderer_kib": 4204688,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:27.243Z",
+            "daemon_kib": 25136,
+            "renderer_kib": 4102336,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:28.282Z",
+            "daemon_kib": 25168,
+            "renderer_kib": 4060912,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:29.342Z",
+            "daemon_kib": 25152,
+            "renderer_kib": 4042160,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:30.267Z",
+            "daemon_kib": 25168,
+            "renderer_kib": 4158464,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:31.307Z",
+            "daemon_kib": 25184,
+            "renderer_kib": 3981856,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:32.263Z",
+            "daemon_kib": 25984,
+            "renderer_kib": 3871008,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:33.256Z",
+            "daemon_kib": 26464,
+            "renderer_kib": 3743360,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:34.284Z",
+            "daemon_kib": 25744,
+            "renderer_kib": 3745056,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:35.276Z",
+            "daemon_kib": 26272,
+            "renderer_kib": 3677232,
+            "renderers": 91
+          },
+          {
+            "at": "2026-12-13T04:56:36.289Z",
+            "daemon_kib": 25872,
+            "renderer_kib": 3606576,
+            "renderers": 91
+          },
+          {
+            "at": "2026-12-13T04:56:37.275Z",
+            "daemon_kib": 25712,
+            "renderer_kib": 3697456,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:38.265Z",
+            "daemon_kib": 24560,
+            "renderer_kib": 3915664,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:39.277Z",
+            "daemon_kib": 25664,
+            "renderer_kib": 3752064,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:40.279Z",
+            "daemon_kib": 24944,
+            "renderer_kib": 3972448,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:41.301Z",
+            "daemon_kib": 24944,
+            "renderer_kib": 3885040,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:42.314Z",
+            "daemon_kib": 24944,
+            "renderer_kib": 3906272,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:43.313Z",
+            "daemon_kib": 25280,
+            "renderer_kib": 3941840,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:44.316Z",
+            "daemon_kib": 25328,
+            "renderer_kib": 3945200,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:45.304Z",
+            "daemon_kib": 25216,
+            "renderer_kib": 3897056,
+            "renderers": 92
+          }
+        ],
+        "after": {
+          "at": "2026-12-13T04:56:45.542Z",
+          "daemon_kib": 25664,
+          "renderer_kib": 3620592,
+          "renderers": 91
+        },
+        "renderer_rss_kib_peak_delta": 1490688,
+        "renderer_rss_kib_after_delta": 906592,
+        "daemon_rss_kib_peak_delta": 10288,
+        "daemon_rss_kib_after_delta": 9488
+      }
+    },
+    {
+      "run_id": "run_e144b69547",
+      "cleanup": {
+        "leaked_before_sweep": 0,
+        "remaining_after_sweep": 0
+      },
+      "rss": {
+        "port": 10088,
+        "pid": 43935,
+        "before": {
+          "at": "2026-12-13T04:56:45.634Z",
+          "daemon_kib": 25664,
+          "renderer_kib": 3626624,
+          "renderers": 91
+        },
+        "during": [
+          {
+            "at": "2026-12-13T04:56:46.714Z",
+            "daemon_kib": 27200,
+            "renderer_kib": 3643120,
+            "renderers": 91
+          },
+          {
+            "at": "2026-12-13T04:56:47.708Z",
+            "daemon_kib": 27232,
+            "renderer_kib": 3857600,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:48.715Z",
+            "daemon_kib": 27344,
+            "renderer_kib": 3832704,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:49.710Z",
+            "daemon_kib": 26112,
+            "renderer_kib": 3880496,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:50.728Z",
+            "daemon_kib": 26256,
+            "renderer_kib": 3995888,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:51.745Z",
+            "daemon_kib": 26304,
+            "renderer_kib": 4035776,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:52.743Z",
+            "daemon_kib": 26256,
+            "renderer_kib": 4011280,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:53.729Z",
+            "daemon_kib": 26192,
+            "renderer_kib": 3946352,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:54.742Z",
+            "daemon_kib": 26016,
+            "renderer_kib": 3891248,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:55.744Z",
+            "daemon_kib": 25664,
+            "renderer_kib": 3881200,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:56.751Z",
+            "daemon_kib": 25824,
+            "renderer_kib": 3533232,
+            "renderers": 91
+          },
+          {
+            "at": "2026-12-13T04:56:57.745Z",
+            "daemon_kib": 26896,
+            "renderer_kib": 3794592,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:56:58.844Z",
+            "daemon_kib": 26304,
+            "renderer_kib": 3818560,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T04:56:59.727Z",
+            "daemon_kib": 27504,
+            "renderer_kib": 2846736,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:00.723Z",
+            "daemon_kib": 28016,
+            "renderer_kib": 2826512,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:01.734Z",
+            "daemon_kib": 27712,
+            "renderer_kib": 2902720,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:02.743Z",
+            "daemon_kib": 28304,
+            "renderer_kib": 2944880,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:03.734Z",
+            "daemon_kib": 27520,
+            "renderer_kib": 2970832,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:04.740Z",
+            "daemon_kib": 27104,
+            "renderer_kib": 2989328,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:05.845Z",
+            "daemon_kib": 26752,
+            "renderer_kib": 3375744,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:06.774Z",
+            "daemon_kib": 26256,
+            "renderer_kib": 3371040,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:07.766Z",
+            "daemon_kib": 26320,
+            "renderer_kib": 3355792,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:08.758Z",
+            "daemon_kib": 26320,
+            "renderer_kib": 3373536,
+            "renderers": 92
+          }
+        ],
+        "after": {
+          "at": "2026-12-13T04:57:09.636Z",
+          "daemon_kib": 27456,
+          "renderer_kib": 3095328,
+          "renderers": 91
+        },
+        "renderer_rss_kib_peak_delta": 409152,
+        "renderer_rss_kib_after_delta": -531296,
+        "daemon_rss_kib_peak_delta": 2640,
+        "daemon_rss_kib_after_delta": 1792
+      }
+    },
+    {
+      "run_id": "run_4ccaa49fa5",
+      "cleanup": {
+        "leaked_before_sweep": 0,
+        "remaining_after_sweep": 0
+      },
+      "rss": {
+        "port": 10088,
+        "pid": 43935,
+        "before": {
+          "at": "2026-12-13T04:57:09.728Z",
+          "daemon_kib": 27456,
+          "renderer_kib": 3096688,
+          "renderers": 91
+        },
+        "during": [
+          {
+            "at": "2026-12-13T04:57:10.807Z",
+            "daemon_kib": 28112,
+            "renderer_kib": 3074336,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:11.798Z",
+            "daemon_kib": 27536,
+            "renderer_kib": 3038288,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:12.808Z",
+            "daemon_kib": 27040,
+            "renderer_kib": 3328352,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:13.799Z",
+            "daemon_kib": 26640,
+            "renderer_kib": 3292448,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:14.839Z",
+            "daemon_kib": 26592,
+            "renderer_kib": 3411968,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:15.858Z",
+            "daemon_kib": 26592,
+            "renderer_kib": 3415792,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:16.835Z",
+            "daemon_kib": 26592,
+            "renderer_kib": 3417008,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:17.858Z",
+            "daemon_kib": 26528,
+            "renderer_kib": 3309152,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:18.852Z",
+            "daemon_kib": 26528,
+            "renderer_kib": 3282192,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:19.846Z",
+            "daemon_kib": 26512,
+            "renderer_kib": 3244112,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:20.898Z",
+            "daemon_kib": 26720,
+            "renderer_kib": 3259792,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:21.843Z",
+            "daemon_kib": 26448,
+            "renderer_kib": 3510512,
+            "renderers": 91
+          },
+          {
+            "at": "2026-12-13T04:57:22.822Z",
+            "daemon_kib": 26528,
+            "renderer_kib": 3492688,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:23.819Z",
+            "daemon_kib": 27984,
+            "renderer_kib": 3360080,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:24.819Z",
+            "daemon_kib": 28640,
+            "renderer_kib": 3299888,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:25.834Z",
+            "daemon_kib": 28176,
+            "renderer_kib": 3160096,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:26.881Z",
+            "daemon_kib": 27392,
+            "renderer_kib": 3101392,
+            "renderers": 91
+          },
+          {
+            "at": "2026-12-13T04:57:27.862Z",
+            "daemon_kib": 27600,
+            "renderer_kib": 3280704,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:28.821Z",
+            "daemon_kib": 27792,
+            "renderer_kib": 3445776,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:29.829Z",
+            "daemon_kib": 27056,
+            "renderer_kib": 3357344,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:30.868Z",
+            "daemon_kib": 25392,
+            "renderer_kib": 3542592,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:31.887Z",
+            "daemon_kib": 25344,
+            "renderer_kib": 3566464,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:32.878Z",
+            "daemon_kib": 25952,
+            "renderer_kib": 3597920,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:57:33.861Z",
+            "daemon_kib": 25936,
+            "renderer_kib": 3619312,
+            "renderers": 92
+          }
+        ],
+        "after": {
+          "at": "2026-12-13T04:57:34.612Z",
+          "daemon_kib": 27248,
+          "renderer_kib": 3232832,
+          "renderers": 91
+        },
+        "renderer_rss_kib_peak_delta": 522624,
+        "renderer_rss_kib_after_delta": 136144,
+        "daemon_rss_kib_peak_delta": 1184,
+        "daemon_rss_kib_after_delta": -208
+      }
+    }
+  ],
+  "levels": [
+    {
+      "id": "L1_long_form",
+      "group": "L1",
+      "title": "Long Dynamic Form & Validation Retry",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 1085.5,
+      "median_calls": 31,
+      "median_bytes": 9207,
+      "median_est_tokens": 2302,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 609,
+      "median_calls": 8,
+      "median_bytes": 1949,
+      "median_est_tokens": 487,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3a_shadow_dom",
+      "group": "L3",
+      "title": "Open Shadow DOM Form",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 480.9,
+      "median_calls": 5,
+      "median_bytes": 1016,
+      "median_est_tokens": 254,
+      "sample_notes": [
+        "snapshot_sees_shadow=true"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3b_iframe_same_origin",
+      "group": "L3",
+      "title": "Same-Origin Iframe Form",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 657.5,
+      "median_calls": 5,
+      "median_bytes": 1343,
+      "median_est_tokens": 336,
+      "sample_notes": [
+        "snapshot_sees_same_origin_iframe_controls=true"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L3c_iframe_cross_origin",
+      "group": "L3",
+      "title": "Cross-Origin Iframe Form",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 364.4,
+      "median_calls": 5,
+      "median_bytes": 1517,
+      "median_est_tokens": 379,
+      "sample_notes": [
+        "snapshot_sees_cross_origin_iframe_controls=true"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L4_async_lazy",
+      "group": "L4",
+      "title": "Async Wait, Toast & Lazy List",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 8046.8,
+      "median_calls": 18,
+      "median_bytes": 5543,
+      "median_est_tokens": 1386,
+      "sample_notes": [
+        "last_scroll=y:2791/max:3281 (85.07%)"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L5_strict_csp",
+      "group": "L5",
+      "title": "Strict CSP Page Evaluate",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 603.4,
+      "median_calls": 6,
+      "median_bytes": 816,
+      "median_est_tokens": 204,
+      "sample_notes": [
+        "evaluate_via=cdp, got_token=true"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L6_large_list",
+      "group": "L6",
+      "title": "3000-Item Large List Targeting",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 636.4,
+      "median_calls": 5,
+      "median_bytes": 12768,
+      "median_est_tokens": 3192,
+      "sample_notes": [
+        "snapshot_truncated=true (limit=400, candidates=3001), saw_2417_in_snapshot=false",
+        "find_returned_ref=@e401"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L7_new_tab",
+      "group": "L7",
+      "title": "New Tab (target=_blank) Flow",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 1074.4,
+      "median_calls": 9,
+      "median_bytes": 2017,
+      "median_est_tokens": 504,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8a_file_upload",
+      "group": "L8",
+      "title": "File Input Upload",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 591.8,
+      "median_calls": 4,
+      "median_bytes": 541,
+      "median_est_tokens": 135,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8b_js_dialog",
+      "group": "L8",
+      "title": "Native JS Confirm Dialog",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 505.8,
+      "median_calls": 3,
+      "median_bytes": 764,
+      "median_est_tokens": 191,
+      "sample_notes": [
+        "dialog_handled=true"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L8c_contenteditable",
+      "group": "L8",
+      "title": "ContentEditable Rich Editor",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 488.4,
+      "median_calls": 4,
+      "median_bytes": 756,
+      "median_est_tokens": 189,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L9_occluded_click",
+      "group": "L9",
+      "title": "Occluded Modal Overlay Click",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 554.6,
+      "median_calls": 5,
+      "median_bytes": 915,
+      "median_est_tokens": 229,
+      "sample_notes": [
+        "occlusion detected: {\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+      ],
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "click",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        }
+      ]
+    },
+    {
+      "id": "L10_combobox_drag",
+      "group": "L10",
+      "title": "Keyboard Combobox & Slider Drag",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 1286.3,
+      "median_calls": 7,
+      "median_bytes": 1146,
+      "median_est_tokens": 287,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L11_download_flow",
+      "group": "L11",
+      "title": "File Export Download Verification",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 813.7,
+      "median_calls": 6,
+      "median_bytes": 1452,
+      "median_est_tokens": 363,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L12_closed_shadow_nested_iframe",
+      "group": "L12",
+      "title": "SPA + Nested Iframes + Closed Shadow DOM",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 1102.9,
+      "median_calls": 7,
+      "median_bytes": 1954,
+      "median_est_tokens": 489,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    },
+    {
+      "id": "L13_frontend_replicate",
+      "group": "L13",
+      "title": "Frontend Design Tokens + Hover + WAAPI Motion Replicate",
+      "pass_count": 3,
+      "rounds": 3,
+      "pass_rate": 1,
+      "median_wall_ms": 5662.6,
+      "median_calls": 6,
+      "median_bytes": 2079,
+      "median_est_tokens": 520,
+      "sample_notes": [],
+      "sample_server_error": null,
+      "sample_failed_calls": []
+    }
+  ],
+  "raw_runs": {
+    "L1_long_form": [
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "wall_ms": 1470.3,
+        "call_count": 31,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 1061.2,
+            "bytes": 246
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 26.5,
+            "bytes": 1648
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 13.6,
+            "bytes": 219
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 8.1,
+            "bytes": 215
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 61.7,
+            "bytes": 215
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 5.6,
+            "bytes": 220
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 5.6,
+            "bytes": 214
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 20.8,
+            "bytes": 221
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 8.1,
+            "bytes": 232
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 18.3,
+            "bytes": 241
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 4.7,
+            "bytes": 236
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 2.9,
+            "bytes": 245
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 3.4,
+            "bytes": 58
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 4.6,
+            "bytes": 222
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 9.5,
+            "bytes": 219
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 15.9,
+            "bytes": 223
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 19.2,
+            "bytes": 216
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 8.4,
+            "bytes": 218
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 4.7,
+            "bytes": 224
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 23.8,
+            "bytes": 219
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 11.5,
+            "bytes": 216
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 3.3,
+            "bytes": 217
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 6.8,
+            "bytes": 223
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 4.6,
+            "bytes": 221
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 4.9,
+            "bytes": 216
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 26.1,
+            "bytes": 234
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 5,
+            "bytes": 54
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 4,
+            "bytes": 1490
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 9.7,
+            "bytes": 221
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 10.8,
+            "bytes": 234
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 3.5,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 1416.8,
+        "response_bytes": 9131,
+        "est_tokens": 2283,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "wall_ms": 1085.5,
+        "call_count": 31,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 454.3,
+            "bytes": 246
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 13.4,
+            "bytes": 1648
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 8.2,
+            "bytes": 219
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 9,
+            "bytes": 215
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 5.6,
+            "bytes": 215
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 5.1,
+            "bytes": 220
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 6.4,
+            "bytes": 214
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 54.9,
+            "bytes": 221
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 9,
+            "bytes": 232
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 12.8,
+            "bytes": 241
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 7.6,
+            "bytes": 236
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 19.4,
+            "bytes": 245
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 14.6,
+            "bytes": 58
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 35.2,
+            "bytes": 222
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 30.8,
+            "bytes": 219
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 31,
+            "bytes": 223
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 35,
+            "bytes": 216
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 10.9,
+            "bytes": 218
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 10.3,
+            "bytes": 224
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 17.3,
+            "bytes": 219
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 8,
+            "bytes": 216
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 11.7,
+            "bytes": 217
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 8.8,
+            "bytes": 223
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 12.3,
+            "bytes": 221
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 61.2,
+            "bytes": 216
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 23.8,
+            "bytes": 234
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 92.5,
+            "bytes": 54
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 3.9,
+            "bytes": 1566
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 4.2,
+            "bytes": 221
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 23.5,
+            "bytes": 234
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 24.2,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 1064.9,
+        "response_bytes": 9207,
+        "est_tokens": 2302,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "wall_ms": 891.7,
+        "call_count": 31,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 398.5,
+            "bytes": 246
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 16.7,
+            "bytes": 1648
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 5.2,
+            "bytes": 219
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 12.6,
+            "bytes": 215
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 5,
+            "bytes": 215
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 7,
+            "bytes": 220
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 5.3,
+            "bytes": 214
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 30.8,
+            "bytes": 221
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 37.4,
+            "bytes": 232
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 12.6,
+            "bytes": 241
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 12.8,
+            "bytes": 236
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 12.1,
+            "bytes": 245
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 10.4,
+            "bytes": 58
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 21.8,
+            "bytes": 222
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 4.9,
+            "bytes": 219
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 13.7,
+            "bytes": 223
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 12,
+            "bytes": 216
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 7.2,
+            "bytes": 218
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 8.7,
+            "bytes": 224
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 7,
+            "bytes": 219
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 12.7,
+            "bytes": 216
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 9.4,
+            "bytes": 217
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 9.4,
+            "bytes": 223
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 43.5,
+            "bytes": 221
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 8.9,
+            "bytes": 216
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 26.7,
+            "bytes": 234
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 88,
+            "bytes": 54
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 16,
+            "bytes": 1566
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 4.6,
+            "bytes": 221
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 6.7,
+            "bytes": 234
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 3.3,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 870.8,
+        "response_bytes": 9207,
+        "est_tokens": 2302,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 677.5,
+        "call_count": 8,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 467.8,
+            "bytes": 246
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 10.7,
+            "bytes": 509
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 5.8,
+            "bytes": 220
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 6.2,
+            "bytes": 219
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 5.4,
+            "bytes": 240
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 2.9,
+            "bytes": 223
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 33.7,
+            "bytes": 238
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 124,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 656.6,
+        "response_bytes": 1949,
+        "est_tokens": 487,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 609,
+        "call_count": 8,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 393.6,
+            "bytes": 246
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 7.3,
+            "bytes": 509
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 7.9,
+            "bytes": 220
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 5.3,
+            "bytes": 219
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 4.3,
+            "bytes": 240
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 50,
+            "bytes": 223
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 10.7,
+            "bytes": 238
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 111.7,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 590.7,
+        "response_bytes": 1949,
+        "est_tokens": 487,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "wall_ms": 559.8,
+        "call_count": 8,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 417.6,
+            "bytes": 246
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 11.6,
+            "bytes": 509
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 14.5,
+            "bytes": 220
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 13.9,
+            "bytes": 219
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 9.2,
+            "bytes": 240
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 5.7,
+            "bytes": 223
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 58.4,
+            "bytes": 238
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 3.9,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 534.7,
+        "response_bytes": 1949,
+        "est_tokens": 487,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L3a_shadow_dom": [
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": true,
+        "wall_ms": 496.7,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 418.2,
+            "bytes": 233
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 9.1,
+            "bytes": 300
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 11.9,
+            "bytes": 210
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 9.8,
+            "bytes": 219
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 4,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 453,
+        "response_bytes": 1016,
+        "est_tokens": 254,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_shadow=true"
+        ]
+      },
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": true,
+        "wall_ms": 468.2,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 390.9,
+            "bytes": 233
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 10.7,
+            "bytes": 300
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 8,
+            "bytes": 210
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 8.3,
+            "bytes": 219
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 3,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 420.9,
+        "response_bytes": 1016,
+        "est_tokens": 254,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_shadow=true"
+        ]
+      },
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": true,
+        "wall_ms": 480.9,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 413.9,
+            "bytes": 233
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 7.2,
+            "bytes": 300
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 11.8,
+            "bytes": 210
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 12.4,
+            "bytes": 219
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 4.1,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 449.3,
+        "response_bytes": 1016,
+        "est_tokens": 254,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_shadow=true"
+        ]
+      }
+    ],
+    "L3b_iframe_same_origin": [
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "wall_ms": 606.7,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 495.5,
+            "bytes": 244
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 18,
+            "bytes": 554
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 7.6,
+            "bytes": 233
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 11.1,
+            "bytes": 243
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 42.7,
+            "bytes": 69
+          }
+        ],
+        "tool_ms": 574.9,
+        "response_bytes": 1343,
+        "est_tokens": 336,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_same_origin_iframe_controls=true"
+        ]
+      },
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "wall_ms": 657.5,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 487.7,
+            "bytes": 244
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 10.7,
+            "bytes": 554
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 9.1,
+            "bytes": 233
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 8,
+            "bytes": 243
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 122,
+            "bytes": 69
+          }
+        ],
+        "tool_ms": 637.4,
+        "response_bytes": 1343,
+        "est_tokens": 336,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_same_origin_iframe_controls=true"
+        ]
+      },
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "wall_ms": 691.1,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 497.1,
+            "bytes": 244
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 10.2,
+            "bytes": 554
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 6.4,
+            "bytes": 233
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 58,
+            "bytes": 243
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 99.3,
+            "bytes": 69
+          }
+        ],
+        "tool_ms": 671,
+        "response_bytes": 1343,
+        "est_tokens": 336,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_same_origin_iframe_controls=true"
+        ]
+      }
+    ],
+    "L3c_iframe_cross_origin": [
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "wall_ms": 307,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 217,
+            "bytes": 246
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 24.6,
+            "bytes": 715
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 8.9,
+            "bytes": 235
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 8.5,
+            "bytes": 252
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 6.4,
+            "bytes": 69
+          }
+        ],
+        "tool_ms": 265.3,
+        "response_bytes": 1517,
+        "est_tokens": 379,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_cross_origin_iframe_controls=true"
+        ]
+      },
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "wall_ms": 364.4,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 209.9,
+            "bytes": 246
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 22.4,
+            "bytes": 715
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 6.8,
+            "bytes": 235
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 7.1,
+            "bytes": 252
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 88.4,
+            "bytes": 69
+          }
+        ],
+        "tool_ms": 334.6,
+        "response_bytes": 1517,
+        "est_tokens": 379,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_cross_origin_iframe_controls=true"
+        ]
+      },
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "wall_ms": 438.8,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 228.6,
+            "bytes": 246
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 7.1,
+            "bytes": 715
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 7.8,
+            "bytes": 235
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 59.9,
+            "bytes": 252
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 113.2,
+            "bytes": 69
+          }
+        ],
+        "tool_ms": 416.6,
+        "response_bytes": 1517,
+        "est_tokens": 379,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_sees_cross_origin_iframe_controls=true"
+        ]
+      }
+    ],
+    "L4_async_lazy": [
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "wall_ms": 8046.8,
+        "call_count": 18,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 196.7,
+            "bytes": 240
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 410.7,
+            "bytes": 58
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 9.5,
+            "bytes": 229
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 415.7,
+            "bytes": 54
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 7,
+            "bytes": 1151
+          },
+          {
+            "action": "scroll",
+            "ok": true,
+            "ms": 728.2,
+            "bytes": 90
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 1018.6,
+            "bytes": 36
+          },
+          {
+            "action": "scroll",
+            "ok": true,
+            "ms": 1157.5,
+            "bytes": 89
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 994.1,
+            "bytes": 36
+          },
+          {
+            "action": "scroll",
+            "ok": true,
+            "ms": 864.2,
+            "bytes": 90
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 973.5,
+            "bytes": 36
+          },
+          {
+            "action": "scroll",
+            "ok": true,
+            "ms": 1122.5,
+            "bytes": 90
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 10.5,
+            "bytes": 58
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 11.6,
+            "bytes": 2581
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 30.3,
+            "bytes": 215
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 14.8,
+            "bytes": 218
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 17.5,
+            "bytes": 218
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 10,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 7993,
+        "response_bytes": 5543,
+        "est_tokens": 1386,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "last_scroll=y:2791/max:3281 (85.07%)"
+        ]
+      },
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "wall_ms": 7904.6,
+        "call_count": 18,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 191.6,
+            "bytes": 240
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 448.7,
+            "bytes": 58
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 7.3,
+            "bytes": 229
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 379.6,
+            "bytes": 54
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 3.4,
+            "bytes": 1151
+          },
+          {
+            "action": "scroll",
+            "ok": true,
+            "ms": 733.4,
+            "bytes": 90
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 967.2,
+            "bytes": 36
+          },
+          {
+            "action": "scroll",
+            "ok": true,
+            "ms": 1132.5,
+            "bytes": 89
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 943.8,
+            "bytes": 36
+          },
+          {
+            "action": "scroll",
+            "ok": true,
+            "ms": 915.2,
+            "bytes": 90
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 962.9,
+            "bytes": 36
+          },
+          {
+            "action": "scroll",
+            "ok": true,
+            "ms": 1130.1,
+            "bytes": 90
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 3.4,
+            "bytes": 58
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 4.9,
+            "bytes": 2581
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 6.9,
+            "bytes": 215
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 9.7,
+            "bytes": 218
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 27.5,
+            "bytes": 218
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 10.6,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 7878.6,
+        "response_bytes": 5543,
+        "est_tokens": 1386,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "last_scroll=y:2791/max:3281 (85.07%)"
+        ]
+      },
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "wall_ms": 8346,
+        "call_count": 18,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 189,
+            "bytes": 240
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 430.5,
+            "bytes": 58
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 9.7,
+            "bytes": 229
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 426.3,
+            "bytes": 54
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 5.2,
+            "bytes": 1151
+          },
+          {
+            "action": "scroll",
+            "ok": true,
+            "ms": 725.1,
+            "bytes": 90
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 978.7,
+            "bytes": 36
+          },
+          {
+            "action": "scroll",
+            "ok": true,
+            "ms": 1033,
+            "bytes": 89
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 962,
+            "bytes": 36
+          },
+          {
+            "action": "scroll",
+            "ok": true,
+            "ms": 1112.8,
+            "bytes": 90
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 971.4,
+            "bytes": 36
+          },
+          {
+            "action": "scroll",
+            "ok": true,
+            "ms": 936.4,
+            "bytes": 90
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 9.1,
+            "bytes": 58
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 9.1,
+            "bytes": 2581
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 11.8,
+            "bytes": 215
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 20.2,
+            "bytes": 218
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 8.1,
+            "bytes": 218
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 463.5,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 8302,
+        "response_bytes": 5543,
+        "est_tokens": 1386,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "last_scroll=y:2791/max:3281 (85.07%)"
+        ]
+      }
+    ],
+    "L5_strict_csp": [
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 603.4,
+        "call_count": 6,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 416.5,
+            "bytes": 226
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 7.7,
+            "bytes": 54
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 11,
+            "bytes": 71
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 4,
+            "bytes": 199
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 11.5,
+            "bytes": 212
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 124.4,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 575.1,
+        "response_bytes": 816,
+        "est_tokens": 204,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "evaluate_via=cdp, got_token=true"
+        ]
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 487.5,
+        "call_count": 6,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 427.3,
+            "bytes": 226
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 8,
+            "bytes": 54
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 8.1,
+            "bytes": 71
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 8,
+            "bytes": 199
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 8.8,
+            "bytes": 212
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 3.7,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 463.8,
+        "response_bytes": 816,
+        "est_tokens": 204,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "evaluate_via=cdp, got_token=true"
+        ]
+      },
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "wall_ms": 694.4,
+        "call_count": 6,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 475.4,
+            "bytes": 226
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 6.6,
+            "bytes": 54
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 8.3,
+            "bytes": 71
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 3.7,
+            "bytes": 199
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 12.2,
+            "bytes": 212
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 103.1,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 609.4,
+        "response_bytes": 816,
+        "est_tokens": 204,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "evaluate_via=cdp, got_token=true"
+        ]
+      }
+    ],
+    "L6_large_list": [
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 629.1,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 475.6,
+            "bytes": 241
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 48.5,
+            "bytes": 12132
+          },
+          {
+            "action": "find",
+            "ok": true,
+            "ms": 37.8,
+            "bytes": 122
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 12,
+            "bytes": 219
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 30.6,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 604.5,
+        "response_bytes": 12768,
+        "est_tokens": 3192,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_truncated=true (limit=400, candidates=3001), saw_2417_in_snapshot=false",
+          "find_returned_ref=@e401"
+        ]
+      },
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 665.7,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 519.1,
+            "bytes": 241
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 48.1,
+            "bytes": 12132
+          },
+          {
+            "action": "find",
+            "ok": true,
+            "ms": 37.7,
+            "bytes": 122
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 11.4,
+            "bytes": 219
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 17.5,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 633.9,
+        "response_bytes": 12768,
+        "est_tokens": 3192,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_truncated=true (limit=400, candidates=3001), saw_2417_in_snapshot=false",
+          "find_returned_ref=@e401"
+        ]
+      },
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "wall_ms": 636.4,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 491.4,
+            "bytes": 241
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 56.6,
+            "bytes": 12132
+          },
+          {
+            "action": "find",
+            "ok": true,
+            "ms": 35.6,
+            "bytes": 122
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 14.4,
+            "bytes": 219
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 19.4,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 617.5,
+        "response_bytes": 12768,
+        "est_tokens": 3192,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "snapshot_truncated=true (limit=400, candidates=3001), saw_2417_in_snapshot=false",
+          "find_returned_ref=@e401"
+        ]
+      }
+    ],
+    "L7_new_tab": [
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "wall_ms": 1129,
+        "call_count": 9,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 392,
+            "bytes": 236
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 12,
+            "bytes": 511
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 189.2,
+            "bytes": 223
+          },
+          {
+            "action": "list_browser_tabs",
+            "ok": true,
+            "ms": 13.5,
+            "bytes": 295
+          },
+          {
+            "action": "attach_tab",
+            "ok": true,
+            "ms": 4,
+            "bytes": 213
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 288.6,
+            "bytes": 58
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 28.7,
+            "bytes": 206
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 31.8,
+            "bytes": 221
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 88.9,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 1048.7,
+        "response_bytes": 2017,
+        "est_tokens": 504,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "wall_ms": 1074.4,
+        "call_count": 9,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 396.2,
+            "bytes": 236
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 12.4,
+            "bytes": 511
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 55.6,
+            "bytes": 223
+          },
+          {
+            "action": "list_browser_tabs",
+            "ok": true,
+            "ms": 36.7,
+            "bytes": 295
+          },
+          {
+            "action": "attach_tab",
+            "ok": true,
+            "ms": 17.1,
+            "bytes": 213
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 292.8,
+            "bytes": 58
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 34.4,
+            "bytes": 206
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 79,
+            "bytes": 221
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 42.2,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 966.2,
+        "response_bytes": 2017,
+        "est_tokens": 504,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "wall_ms": 949.5,
+        "call_count": 9,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 428.6,
+            "bytes": 236
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 8,
+            "bytes": 511
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 52.4,
+            "bytes": 223
+          },
+          {
+            "action": "list_browser_tabs",
+            "ok": true,
+            "ms": 14.8,
+            "bytes": 295
+          },
+          {
+            "action": "attach_tab",
+            "ok": true,
+            "ms": 18.2,
+            "bytes": 213
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 297,
+            "bytes": 58
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 26,
+            "bytes": 206
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 21.5,
+            "bytes": 221
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 5.3,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 871.7,
+        "response_bytes": 2017,
+        "est_tokens": 504,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L8a_file_upload": [
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "wall_ms": 603.2,
+        "call_count": 4,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 431.6,
+            "bytes": 225
+          },
+          {
+            "action": "upload",
+            "ok": true,
+            "ms": 25.8,
+            "bytes": 49
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 8.4,
+            "bytes": 213
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 118.3,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 584.1,
+        "response_bytes": 541,
+        "est_tokens": 135,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "wall_ms": 591.8,
+        "call_count": 4,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 475.8,
+            "bytes": 225
+          },
+          {
+            "action": "upload",
+            "ok": true,
+            "ms": 36.6,
+            "bytes": 49
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 30.2,
+            "bytes": 213
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 4.8,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 547.3,
+        "response_bytes": 541,
+        "est_tokens": 135,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "wall_ms": 559.1,
+        "call_count": 4,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 414.1,
+            "bytes": 225
+          },
+          {
+            "action": "upload",
+            "ok": true,
+            "ms": 28,
+            "bytes": 49
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 5.6,
+            "bytes": 213
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 91,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 538.6,
+        "response_bytes": 541,
+        "est_tokens": 135,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L8b_js_dialog": [
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "wall_ms": 505.8,
+        "call_count": 3,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 392.9,
+            "bytes": 236
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 76.8,
+            "bytes": 474
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 11.1,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 480.8,
+        "response_bytes": 764,
+        "est_tokens": 191,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "dialog_handled=true"
+        ]
+      },
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "wall_ms": 521,
+        "call_count": 3,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 417.8,
+            "bytes": 236
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 54.7,
+            "bytes": 474
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 6.3,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 478.8,
+        "response_bytes": 764,
+        "est_tokens": 191,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "dialog_handled=true"
+        ]
+      },
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "wall_ms": 482.5,
+        "call_count": 3,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 404.7,
+            "bytes": 236
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 36.7,
+            "bytes": 474
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 7.2,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 448.6,
+        "response_bytes": 764,
+        "est_tokens": 191,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "dialog_handled=true"
+        ]
+      }
+    ],
+    "L8c_contenteditable": [
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 488.4,
+        "call_count": 4,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 394.5,
+            "bytes": 245
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 60.6,
+            "bytes": 228
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 10.4,
+            "bytes": 229
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 6.4,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 471.9,
+        "response_bytes": 756,
+        "est_tokens": 189,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 485,
+        "call_count": 4,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 414.4,
+            "bytes": 245
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 25.8,
+            "bytes": 228
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 13.5,
+            "bytes": 229
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 14.1,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 467.9,
+        "response_bytes": 756,
+        "est_tokens": 189,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "wall_ms": 603,
+        "call_count": 4,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 405.5,
+            "bytes": 245
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 7.5,
+            "bytes": 228
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 11.7,
+            "bytes": 229
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 102.7,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 527.4,
+        "response_bytes": 756,
+        "est_tokens": 189,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L9_occluded_click": [
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "wall_ms": 554.6,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 418.5,
+            "bytes": 243
+          },
+          {
+            "action": "click",
+            "ok": false,
+            "ms": 18.1,
+            "bytes": 152
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 5,
+            "bytes": 236
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 28.8,
+            "bytes": 230
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 27.5,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 498,
+        "response_bytes": 915,
+        "est_tokens": 229,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "occlusion detected: {\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        ]
+      },
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "wall_ms": 558.5,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 452.5,
+            "bytes": 243
+          },
+          {
+            "action": "click",
+            "ok": false,
+            "ms": 9.1,
+            "bytes": 152
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 5.9,
+            "bytes": 236
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 5.9,
+            "bytes": 230
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 28.9,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 502.3,
+        "response_bytes": 915,
+        "est_tokens": 229,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "occlusion detected: {\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        ]
+      },
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "wall_ms": 490.8,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 419.9,
+            "bytes": 243
+          },
+          {
+            "action": "click",
+            "ok": false,
+            "ms": 20.7,
+            "bytes": 152
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 7.1,
+            "bytes": 236
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 8.8,
+            "bytes": 230
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 3.9,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 460.3,
+        "response_bytes": 915,
+        "est_tokens": 229,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": [
+          "occlusion detected: {\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        ]
+      }
+    ],
+    "L10_combobox_drag": [
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "wall_ms": 1286.3,
+        "call_count": 7,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 410,
+            "bytes": 247
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 284.6,
+            "bytes": 236
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 6.9,
+            "bytes": 58
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 11.4,
+            "bytes": 231
+          },
+          {
+            "action": "drag",
+            "ok": true,
+            "ms": 489.2,
+            "bytes": 93
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 50,
+            "bytes": 227
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 9.4,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 1261.5,
+        "response_bytes": 1146,
+        "est_tokens": 287,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "wall_ms": 1098.5,
+        "call_count": 7,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 401.3,
+            "bytes": 247
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 248.3,
+            "bytes": 236
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 3.2,
+            "bytes": 58
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 13.2,
+            "bytes": 231
+          },
+          {
+            "action": "drag",
+            "ok": true,
+            "ms": 377.8,
+            "bytes": 93
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 30,
+            "bytes": 227
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 5.5,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 1079.3,
+        "response_bytes": 1146,
+        "est_tokens": 287,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "wall_ms": 1299,
+        "call_count": 7,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 425.2,
+            "bytes": 247
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 245.8,
+            "bytes": 236
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 14.3,
+            "bytes": 58
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 15.4,
+            "bytes": 231
+          },
+          {
+            "action": "drag",
+            "ok": true,
+            "ms": 528.3,
+            "bytes": 93
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 15.5,
+            "bytes": 227
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 15.1,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 1259.6,
+        "response_bytes": 1146,
+        "est_tokens": 287,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L11_download_flow": [
+      {
+        "levelId": "L11_download_flow",
+        "passed": true,
+        "wall_ms": 813.7,
+        "call_count": 6,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 415,
+            "bytes": 249
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 12.9,
+            "bytes": 234
+          },
+          {
+            "action": "wait_for_download",
+            "ok": true,
+            "ms": 304.3,
+            "bytes": 461
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 40.9,
+            "bytes": 221
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 11.5,
+            "bytes": 233
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 12.3,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 796.9,
+        "response_bytes": 1452,
+        "est_tokens": 363,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L11_download_flow",
+        "passed": true,
+        "wall_ms": 672.3,
+        "call_count": 6,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 393.7,
+            "bytes": 249
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 14.3,
+            "bytes": 234
+          },
+          {
+            "action": "wait_for_download",
+            "ok": true,
+            "ms": 215.5,
+            "bytes": 461
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 5.8,
+            "bytes": 221
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 14.1,
+            "bytes": 233
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 5,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 648.3,
+        "response_bytes": 1452,
+        "est_tokens": 363,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L11_download_flow",
+        "passed": true,
+        "wall_ms": 894.3,
+        "call_count": 6,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 424.1,
+            "bytes": 249
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 16.6,
+            "bytes": 234
+          },
+          {
+            "action": "wait_for_download",
+            "ok": true,
+            "ms": 208.2,
+            "bytes": 461
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 62.4,
+            "bytes": 221
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 30.1,
+            "bytes": 233
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 136.2,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 877.7,
+        "response_bytes": 1452,
+        "est_tokens": 363,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L12_closed_shadow_nested_iframe": [
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": true,
+        "wall_ms": 1446.1,
+        "call_count": 7,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 425.6,
+            "bytes": 270
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 17.4,
+            "bytes": 271
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 863.9,
+            "bytes": 69
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 5.5,
+            "bytes": 747
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 7,
+            "bytes": 267
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 13.1,
+            "bytes": 276
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 90.4,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 1423,
+        "response_bytes": 1954,
+        "est_tokens": 489,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": true,
+        "wall_ms": 1004,
+        "call_count": 7,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 456.8,
+            "bytes": 270
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 14.9,
+            "bytes": 271
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 361.7,
+            "bytes": 69
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 6.8,
+            "bytes": 747
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 41.7,
+            "bytes": 267
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 11.6,
+            "bytes": 276
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 91.9,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 985.5,
+        "response_bytes": 1954,
+        "est_tokens": 489,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": true,
+        "wall_ms": 1102.9,
+        "call_count": 7,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 413.9,
+            "bytes": 270
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 19.9,
+            "bytes": 271
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 522.3,
+            "bytes": 69
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 12.9,
+            "bytes": 747
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 13.6,
+            "bytes": 267
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 8,
+            "bytes": 276
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 95.7,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 1086.3,
+        "response_bytes": 1954,
+        "est_tokens": 489,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ],
+    "L13_frontend_replicate": [
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "wall_ms": 5620.5,
+        "call_count": 6,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 167.1,
+            "bytes": 255
+          },
+          {
+            "action": "hover",
+            "ok": true,
+            "ms": 5385.6,
+            "bytes": 80
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 16,
+            "bytes": 245
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 5.7,
+            "bytes": 987
+          },
+          {
+            "action": "fill_form",
+            "ok": true,
+            "ms": 23.1,
+            "bytes": 470
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 3.8,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 5601.2,
+        "response_bytes": 2091,
+        "est_tokens": 523,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "wall_ms": 5662.6,
+        "call_count": 6,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 197.3,
+            "bytes": 255
+          },
+          {
+            "action": "hover",
+            "ok": true,
+            "ms": 5400.5,
+            "bytes": 80
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 13.9,
+            "bytes": 245
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 6.3,
+            "bytes": 974
+          },
+          {
+            "action": "fill_form",
+            "ok": true,
+            "ms": 20.7,
+            "bytes": 470
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 3.5,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 5642.2,
+        "response_bytes": 2078,
+        "est_tokens": 520,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      },
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "wall_ms": 5684.9,
+        "call_count": 6,
+        "calls": [
+          {
+            "action": "navigate",
+            "ok": true,
+            "ms": 186.7,
+            "bytes": 255
+          },
+          {
+            "action": "hover",
+            "ok": true,
+            "ms": 5402.4,
+            "bytes": 80
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 22.6,
+            "bytes": 245
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 9.3,
+            "bytes": 975
+          },
+          {
+            "action": "fill_form",
+            "ok": true,
+            "ms": 22.2,
+            "bytes": 470
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 10.4,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 5653.6,
+        "response_bytes": 2079,
+        "est_tokens": 520,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "notes": []
+      }
+    ]
+  }
+}

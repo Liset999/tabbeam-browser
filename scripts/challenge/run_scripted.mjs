@@ -7,7 +7,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { startChallengeServer, LEVELS } from './server.mjs';
-import { checkTabbeamStatus, TabbeamSession, sweepFixtureTabs } from './tabbeam_client.mjs';
+import { checkTabbeamStatus, TabbeamSession, measureRound, totalLeaks } from './tabbeam_client.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (name, def) => {
@@ -55,7 +55,7 @@ async function runLevel(levelId, srv, run, sessionId) {
     tabId = nav.data?.tabId ?? null;
     if (!nav.ok || tabId == null) {
       notes.push(`navigate failed: ${nav.error}`);
-      return { tabId };
+      throw new Error('Challenge navigation failed: ' + nav.error);
     }
 
     switch (levelId) {
@@ -235,9 +235,9 @@ async function runLevel(levelId, srv, run, sessionId) {
         // Poll list_browser_tabs for the newly opened target=_blank tab
         let detailTabId = null;
         for (let i = 0; i < 15; i++) {
-          const lt = await tb.call('list_browser_tabs', {});
+          const lt = await tb.call('list_browser_tabs', { url_contains: srv.levelUrl('L7_new_tab_detail', run.runId) });
           const tabs = lt.data?.tabs || [];
-          const hit = tabs.find((t) => String(t.url || '').includes(`L7_new_tab_detail?run=${run.runId}`));
+          const hit = tabs.find((t) => t.url === srv.levelUrl('L7_new_tab_detail', run.runId));
           if (hit) {
             detailTabId = hit.tabId;
             break;
@@ -331,6 +331,7 @@ async function runLevel(levelId, srv, run, sessionId) {
         const dl = await tb.call('wait_for_download', {
           since_ms: sinceMs,
           filename_includes: 'tabbeam-l11',
+          url_includes: `${srv.mainOrigin}/api/l11/download?run=${run.runId}`,
           read_text: true,
           timeout_ms: 8000,
         });
@@ -459,22 +460,24 @@ async function main() {
     rounds: ROUNDS,
   };
 
+  const rounds = [];
   const perLevelRuns = Object.fromEntries(targetLevels.map((l) => [l.id, []]));
   try {
     console.log(`Running Tabbeam scripted challenge (${targetLevels.length} levels x ${ROUNDS} rounds) on ${srv.mainOrigin} (cross: ${srv.crossOrigin})`);
     for (let r = 1; r <= ROUNDS; r++) {
-      const run = srv.createRun(`scripted_r${r}`);
-      console.log(`\n--- Round ${r}/${ROUNDS} (runId=${run.runId}) ---`);
-      for (const lvl of targetLevels) {
-        const res = await runLevel(lvl.id, srv, run, `chal-sc-r${r}-${lvl.id}`);
-        perLevelRuns[lvl.id].push(res);
-        const tag = res.passed ? 'PASS' : 'FAIL';
-        const reason = res.passed ? '' : ` | err=${res.server_error || res.failed_calls[0]?.error || res.notes.join('; ')}`;
-        console.log(`  [${tag}] ${lvl.id.padEnd(24)} ${String(res.wall_ms).padStart(7)} ms | calls=${String(res.call_count).padStart(2)} | ${String(res.response_bytes).padStart(6)} B${reason}`);
-      }
+      await measureRound(srv, rounds, async run => {
+        console.log(`\n--- Round ${r}/${ROUNDS} (runId=${run.runId}) ---`);
+        for (const lvl of targetLevels) {
+          const res = await runLevel(lvl.id, srv, run, `chal-sc-${run.runId}-r${r}-${lvl.id}`);
+          perLevelRuns[lvl.id].push(res);
+          const tag = res.passed ? 'PASS' : 'FAIL';
+          const reason = res.passed ? '' : ` | err=${res.server_error || res.failed_calls[0]?.error || res.notes.join('; ')}`;
+          console.log(`  [${tag}] ${lvl.id.padEnd(24)} ${String(res.wall_ms).padStart(7)} ms | calls=${String(res.call_count).padStart(2)} | ${String(res.response_bytes).padStart(6)} B${reason}`);
+        }
+      });
     }
   } finally {
-    const cleanup = await sweepFixtureTabs([srv.mainPort, srv.crossPort]);
+    const cleanup = totalLeaks(rounds);
     await srv.close();
 
     const summary = targetLevels.map((lvl) => {
@@ -497,7 +500,7 @@ async function main() {
       };
     });
 
-    const totalPassedAllRounds = summary.filter((s) => s.pass_count === s.rounds).length;
+    const totalPassedAllRounds = summary.filter((s) => s.rounds === ROUNDS && s.pass_count === ROUNDS).length;
     const output = {
       env,
       totals: {
@@ -506,6 +509,7 @@ async function main() {
         levels_any_pass: summary.filter((s) => s.pass_count > 0).length,
       },
       cleanup_check: cleanup,
+      round_metrics: rounds,
       levels: summary,
       raw_runs: perLevelRuns,
     };

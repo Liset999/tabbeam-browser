@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Scheme B: AI-driven browser capability challenge runner using DeepSeek via Magpie gateway + Tabbeam tools.
-// Usage: node scripts/challenge/run_ai.mjs [--rounds 1] [--levels L1_long_form,...] [--out docs/assets/challenge-ai-tabbeam-deepseek.json]
+// Usage: node scripts/challenge/run_ai.mjs [--rounds 1] [--cursor auto|off|on] [--rss] [--levels L1_long_form,...] [--out docs/assets/challenge-ai-tabbeam-deepseek.json]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { startChallengeServer, LEVELS } from './server.mjs';
-import { checkTabbeamStatus, TabbeamSession, sweepFixtureTabs } from './tabbeam_client.mjs';
+import { checkTabbeamStatus, TabbeamSession, measureRound, totalLeaks } from './tabbeam_client.mjs';
 
 const LLM_BASE_URL = process.env.CHALLENGE_LLM_BASE_URL || 'http://127.0.0.1:3425/v1';
 const LLM_API_KEY = process.env.CHALLENGE_LLM_API_KEY || 'magpie';
@@ -19,6 +19,8 @@ const opt = (name, def) => {
   return i >= 0 && argv[i + 1] ? argv[i + 1] : def;
 };
 const ROUNDS = Math.max(1, Number(opt('--rounds', 1)));
+const CURSOR = opt('--cursor', argv.includes('--cursor') ? '' : 'auto');
+if (!['auto', 'on', 'off'].includes(CURSOR)) throw new Error('--cursor expects auto, on or off');
 const ENABLE_BATCH = !process.argv.includes('--no-batch');
 const OUT = opt('--out', path.resolve('docs/assets/challenge-ai-tabbeam-deepseek-v1.4.6.json'));
 const FILTER = opt('--levels', '')
@@ -344,7 +346,7 @@ const BATCH_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'batch',
-      description: 'Run ordered actions in one call (compact=true).',
+      description: 'Run up to 30 ordered same-tab steps. Use compact=true, capture intermediate reads and include_snapshot=true for a final compact delta.',
       parameters: {
         type: 'object',
         properties: {
@@ -355,11 +357,16 @@ const BATCH_AI_TOOLS = [
               properties: {
                 action: { type: 'string' },
                 args: { type: 'object' },
+                capture: { type: 'boolean' },
               },
               required: ['action'],
             },
           },
           compact: { type: 'boolean' },
+          include_snapshot: {
+            oneOf: [{ type: 'boolean' }, { type: 'object' }],
+            description: 'Return a final compact delta (true), or supply snapshot options.',
+          },
           tabId: { type: 'number' },
         },
         required: ['steps'],
@@ -389,7 +396,10 @@ function median(arr) {
 }
 
 function levelPrompt(levelId, tabId, extra = {}) {
-  const base = `You are operating tabId=${tabId} via Tabbeam browser tools. Complete the challenge described on the page until you see a "PASS:" status message (or confirm it is impossible with the available tools). Do NOT fabricate success; actually interact with the page and submit through its UI. Prefer fill_form/batch for multi-field forms and snapshot(interactive=true, viewport_only=true) for compact observation.`;
+  const grouping = ENABLE_BATCH
+    ? 'Combine consecutive same-page actions via fill_form or batch. Use include_snapshot=true on batch when you need the resulting DOM. For intermediate reads use capture=true on that step.'
+    : 'Use the individual tools available.';
+  const base = `You are operating tabId=${tabId} via Tabbeam browser tools. Complete the challenge described on the page until you see a "PASS:" status message (or confirm it is impossible with the available tools). Do NOT fabricate success; actually interact with the page and submit through its UI. Tabbeam v1.4.9 opens your fixture with navigate(wait_until="domcontentloaded", wait_for="body"). ${grouping} Prefer compact snapshot or scoped read_page for ordinary DOM, avoid screenshots. Use wait(selector/text) for readiness instead of fixed sleeps.`;
   const extras = {
     L1_long_form: 'Read the full profile brief on the page. Fill every field (including conditional enterprise and invoice fields that appear after selecting enterprise / checking need_invoice). Submit once with the initial coupon code DRAFT-ERR first so the server records the validation error, then read the error message, update coupon_code accordingly, and submit again.',
     L2_controlled_input: 'Fill all 4 controlled fields (#ctrl-title, #ctrl-code, #ctrl-priority, #ctrl-notes) so that real input/change events update internal state, then click #l2-submit.',
@@ -452,7 +462,7 @@ function trimToolResult(data, maxChars = 6000) {
 
 async function runAiLevel(levelId, srv, run, sessionId) {
   const toolTimeout = levelId === 'L8b_js_dialog' ? 4500 : 12000;
-  const tb = new TabbeamSession(sessionId, { defaultTimeoutMs: toolTimeout });
+  const tb = new TabbeamSession(sessionId, { defaultTimeoutMs: toolTimeout, cursor: CURSOR });
   const url = srv.levelUrl(levelId, run.runId);
   const exp = run.expected[levelId];
   const maxTurns = levelId === 'L1_long_form' ? 28 : 16;
@@ -471,6 +481,34 @@ async function runAiLevel(levelId, srv, run, sessionId) {
   let finalText = '';
   let llmError = null;
   const attachedExtraTabs = new Set();
+  const allowedTabs = new Set();
+  const detailUrl = srv.levelUrl('L7_new_tab_detail', run.runId);
+  const downloadUrl = `${srv.mainOrigin}/api/l11/download?run=${run.runId}`;
+
+  // Never expose unrelated tabs or let a model-chosen ID become a cleanup target.
+  function scopeTool(action, args, inBatch = false) {
+    if (!AI_TOOLS.some(tool => tool.function.name === action)) return false;
+    if (!args || typeof args !== 'object' || Array.isArray(args)) return false;
+    if (args.tabId != null && !allowedTabs.has(args.tabId)) return false;
+    if (action === 'batch') {
+      return !inBatch && Array.isArray(args.steps) && args.steps.every(step =>
+        step && scopeTool(step.action, step.args ??= {}, true));
+    }
+    if (action === 'attach_tab') return !inBatch && allowedTabs.has(args.tabId);
+    if (action === 'list_browser_tabs') {
+      args.url_contains = srv.mainOrigin + '/level/';
+      return !inBatch;
+    }
+    if (action === 'upload') {
+      if (!tmpUploadFile) return false;
+      args.files = [tmpUploadFile];
+    }
+    if (action === 'wait_for_download') {
+      if (levelId !== 'L11_download_flow') return false;
+      args.url_includes = downloadUrl;
+    }
+    return true;
+  }
 
   try {
     if (levelId === 'L8a_file_upload') {
@@ -479,12 +517,15 @@ async function runAiLevel(levelId, srv, run, sessionId) {
     }
 
     // Open target level page first so AI starts directly on the challenge page
-    const nav = await tb.call('navigate', { url, newTab: true, background: true }, { record: false });
+    const nav = await tb.call('navigate', {
+      url, newTab: true, background: true, wait_until: 'domcontentloaded', wait_for: 'body',
+    }, { record: false });
     tabId = nav.data?.tabId ?? null;
     if (!nav.ok || tabId == null) {
       stopReason = 'navigate_failed';
-      return { tabId };
+      throw new Error('Challenge navigation failed: ' + nav.error);
     }
+    allowedTabs.add(tabId);
     if (levelId === 'L8b_js_dialog') dismissDialogTabId = tabId;
 
     const messages = [
@@ -541,8 +582,9 @@ async function runAiLevel(levelId, srv, run, sessionId) {
         if (name !== 'list_browser_tabs' && name !== 'attach_tab' && name !== 'wait_for_download' && args.tabId == null) {
           args.tabId = tabId;
         }
-        if (name === 'attach_tab' && args.tabId != null && args.tabId !== tabId) {
-          attachedExtraTabs.add(args.tabId);
+        if (!scopeTool(name, args)) {
+          messages.push({ role: 'tool', tool_call_id: tc.id, content: 'Use only this fixture and available tools. List or attach tabs outside batch.' });
+          continue;
         }
 
         // Guard against AI trying to cheat L3/L8b/L9-L12 by raw fetch() or shadow bypass inside evaluate/batch
@@ -562,16 +604,18 @@ async function runAiLevel(levelId, srv, run, sessionId) {
         } else {
           const r = await tb.call(name, args, { timeoutMs: toolTimeout });
           resultPayload = r.ok ? { ok: true, data: r.data } : { ok: false, error: r.error };
-          if (name === 'attach_tab' && r.ok && args.tabId != null) {
+          if (name === 'list_browser_tabs' && r.ok) {
+            for (const tab of r.data.tabs) {
+              if (tab.url === detailUrl) allowedTabs.add(tab.tabId);
+            }
+          }
+          if (name === 'attach_tab' && r.ok) {
+            if (args.tabId !== nav.data.tabId) attachedExtraTabs.add(args.tabId);
             tabId = args.tabId;
           }
-          if (name === 'wait_for_download' && r.ok && r.data?.filename) {
-            tmpDownloadedFiles.push(r.data.filename);
-          }
-          if (name === 'batch' && r.ok && Array.isArray(r.data?.results)) {
-            for (const stepRes of r.data.results) {
-              if (stepRes?.data?.filename) tmpDownloadedFiles.push(stepRes.data.filename);
-            }
+          const downloads = [r.data, r.data?.last, ...(r.data?.captured || []).map(step => step.data)];
+          for (const file of downloads) {
+            if (file?.filename && file.url === downloadUrl) tmpDownloadedFiles.push(file.filename);
           }
         }
 
@@ -637,6 +681,9 @@ async function main() {
     llm_base_url: LLM_BASE_URL,
     llm_model: LLM_MODEL,
     batch_enabled: ENABLE_BATCH,
+    cursor: CURSOR,
+    foreground: process.env.TABBEAM_CHALLENGE_FOREGROUND === '1',
+    navigate: { wait_until: 'domcontentloaded', wait_for: 'body' },
     tools_exposed: AI_TOOLS.map((t) => t.function.name),
     node: process.version,
     chrome: chromeVersion(),
@@ -644,24 +691,26 @@ async function main() {
     rounds: ROUNDS,
   };
 
+  const rounds = [];
   const perLevelRuns = Object.fromEntries(targetLevels.map((l) => [l.id, []]));
   try {
     console.log(`Running Tabbeam AI-driven challenge (${LLM_MODEL}, ${targetLevels.length} levels x ${ROUNDS} rounds) on ${srv.mainOrigin}`);
     for (let r = 1; r <= ROUNDS; r++) {
-      const run = srv.createRun(`ai_r${r}`);
-      console.log(`\n--- AI Round ${r}/${ROUNDS} (runId=${run.runId}) ---`);
-      for (const lvl of targetLevels) {
-        const res = await runAiLevel(lvl.id, srv, run, `chal-ai-r${r}-${lvl.id}`);
-        perLevelRuns[lvl.id].push(res);
-        const tag = res.passed ? 'PASS' : 'FAIL';
-        const reason = res.passed ? '' : ` | stop=${res.stop_reason} err=${res.server_error || res.llm_error || res.failed_calls?.[0]?.error || res.final_text.slice(0, 80)}`;
-        console.log(
-          `  [${tag}] ${lvl.id.padEnd(24)} ${String(res.wall_ms).padStart(7)} ms | turns=${String(res.llm_turns).padStart(2)} | calls=${String(res.call_count).padStart(2)} | tok=${String(res.total_tokens).padStart(6)}${reason}`
-        );
-      }
+      await measureRound(srv, rounds, async run => {
+        console.log(`\n--- AI Round ${r}/${ROUNDS} (runId=${run.runId}) ---`);
+        for (const lvl of targetLevels) {
+          const res = await runAiLevel(lvl.id, srv, run, `chal-ai-${run.runId}-r${r}-${lvl.id}`);
+          perLevelRuns[lvl.id].push(res);
+          const tag = res.passed ? 'PASS' : 'FAIL';
+          const reason = res.passed ? '' : ` | stop=${res.stop_reason} err=${res.server_error || res.llm_error || res.failed_calls?.[0]?.error || res.final_text.slice(0, 80)}`;
+          console.log(
+            `  [${tag}] ${lvl.id.padEnd(24)} ${String(res.wall_ms).padStart(7)} ms | turns=${String(res.llm_turns).padStart(2)} | calls=${String(res.call_count).padStart(2)} | tok=${String(res.total_tokens).padStart(6)}${reason}`
+          );
+        }
+      });
     }
   } finally {
-    const cleanup = await sweepFixtureTabs([srv.mainPort, srv.crossPort]);
+    const cleanup = totalLeaks(rounds);
     await srv.close();
 
     const summary = targetLevels.map((lvl) => {
@@ -686,7 +735,7 @@ async function main() {
       };
     });
 
-    const totalPassedAllRounds = summary.filter((s) => s.pass_count === s.rounds).length;
+    const totalPassedAllRounds = summary.filter((s) => s.rounds === ROUNDS && s.pass_count === ROUNDS).length;
     const output = {
       env,
       totals: {
@@ -696,6 +745,7 @@ async function main() {
         sum_total_tokens_r1: targetLevels.reduce((acc, l) => acc + (perLevelRuns[l.id][0]?.total_tokens || 0), 0),
       },
       cleanup_check: cleanup,
+      round_metrics: rounds,
       levels: summary,
       raw_runs: perLevelRuns,
     };

@@ -1,0 +1,2315 @@
+{
+  "env": {
+    "date": "2026-12-13T04:59:06.577Z",
+    "mode": "ai_driven",
+    "tool": "tabbeam-browser",
+    "extension_version": "1.4.9",
+    "llm_base_url": "http://127.0.0.1:3425/v1",
+    "llm_model": "qy-ai/qy-deepseek-flash",
+    "batch_enabled": true,
+    "cursor": "on",
+    "foreground": false,
+    "navigate": {
+      "wait_until": "domcontentloaded",
+      "wait_for": "body"
+    },
+    "tools_exposed": [
+      "snapshot",
+      "read_page",
+      "find",
+      "fill",
+      "click",
+      "hover",
+      "motion_test",
+      "drag",
+      "wait_for_download",
+      "handle_dialog",
+      "wait",
+      "scroll",
+      "evaluate",
+      "upload",
+      "list_browser_tabs",
+      "attach_tab",
+      "send_keys",
+      "fill_form",
+      "batch"
+    ],
+    "node": "v22.23.4",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "os": "Darwin 27.2.0 arm64",
+    "rounds": 1
+  },
+  "totals": {
+    "levels_tested": 17,
+    "levels_passed_all_rounds": 17,
+    "levels_any_pass": 17,
+    "sum_total_tokens_r1": 341412
+  },
+  "cleanup_check": {
+    "leaked_before_sweep": 0,
+    "remaining_after_sweep": 0
+  },
+  "round_metrics": [
+    {
+      "run_id": "run_879b461420",
+      "cleanup": {
+        "leaked_before_sweep": 0,
+        "remaining_after_sweep": 0
+      },
+      "rss": {
+        "port": 10088,
+        "pid": 43935,
+        "before": {
+          "at": "2026-12-13T04:59:06.724Z",
+          "daemon_kib": 18544,
+          "renderer_kib": 2584576,
+          "renderers": 88
+        },
+        "during": [
+          {
+            "at": "2026-12-13T04:59:07.775Z",
+            "daemon_kib": 18240,
+            "renderer_kib": 3058640,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:08.854Z",
+            "daemon_kib": 23376,
+            "renderer_kib": 3062336,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:09.807Z",
+            "daemon_kib": 23712,
+            "renderer_kib": 3092272,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:10.795Z",
+            "daemon_kib": 22576,
+            "renderer_kib": 3347424,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:11.880Z",
+            "daemon_kib": 23904,
+            "renderer_kib": 3309776,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:12.822Z",
+            "daemon_kib": 23904,
+            "renderer_kib": 3175680,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:13.824Z",
+            "daemon_kib": 24064,
+            "renderer_kib": 3194096,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:14.841Z",
+            "daemon_kib": 24944,
+            "renderer_kib": 3180176,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:15.820Z",
+            "daemon_kib": 24656,
+            "renderer_kib": 3197552,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:16.890Z",
+            "daemon_kib": 27440,
+            "renderer_kib": 3212256,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:17.825Z",
+            "daemon_kib": 27008,
+            "renderer_kib": 3051264,
+            "renderers": 91
+          },
+          {
+            "at": "2026-12-13T04:59:18.813Z",
+            "daemon_kib": 24976,
+            "renderer_kib": 3206864,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:19.930Z",
+            "daemon_kib": 24272,
+            "renderer_kib": 3013888,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:20.850Z",
+            "daemon_kib": 23456,
+            "renderer_kib": 2975680,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:21.844Z",
+            "daemon_kib": 23568,
+            "renderer_kib": 2928432,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:22.835Z",
+            "daemon_kib": 24144,
+            "renderer_kib": 2994544,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:23.905Z",
+            "daemon_kib": 21984,
+            "renderer_kib": 3503840,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:24.855Z",
+            "daemon_kib": 23024,
+            "renderer_kib": 3473824,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:25.862Z",
+            "daemon_kib": 23536,
+            "renderer_kib": 3453040,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:26.842Z",
+            "daemon_kib": 23664,
+            "renderer_kib": 3492416,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:27.878Z",
+            "daemon_kib": 23744,
+            "renderer_kib": 3551776,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:28.868Z",
+            "daemon_kib": 24112,
+            "renderer_kib": 3495552,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:29.897Z",
+            "daemon_kib": 24864,
+            "renderer_kib": 3519280,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:30.887Z",
+            "daemon_kib": 24736,
+            "renderer_kib": 3454288,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:31.871Z",
+            "daemon_kib": 23792,
+            "renderer_kib": 3226384,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:32.889Z",
+            "daemon_kib": 23632,
+            "renderer_kib": 3338544,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:33.866Z",
+            "daemon_kib": 23264,
+            "renderer_kib": 3253440,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:34.861Z",
+            "daemon_kib": 23520,
+            "renderer_kib": 3397760,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:35.890Z",
+            "daemon_kib": 23184,
+            "renderer_kib": 3272976,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:36.885Z",
+            "daemon_kib": 23312,
+            "renderer_kib": 3252016,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:37.838Z",
+            "daemon_kib": 23184,
+            "renderer_kib": 3269872,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:38.871Z",
+            "daemon_kib": 23312,
+            "renderer_kib": 3333760,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:39.869Z",
+            "daemon_kib": 23552,
+            "renderer_kib": 3332224,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:40.824Z",
+            "daemon_kib": 25024,
+            "renderer_kib": 3415888,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:41.863Z",
+            "daemon_kib": 25088,
+            "renderer_kib": 3337136,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:42.913Z",
+            "daemon_kib": 23776,
+            "renderer_kib": 3213728,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:43.912Z",
+            "daemon_kib": 23808,
+            "renderer_kib": 3314720,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:44.884Z",
+            "daemon_kib": 24080,
+            "renderer_kib": 3235600,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:45.888Z",
+            "daemon_kib": 23792,
+            "renderer_kib": 3324944,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:46.880Z",
+            "daemon_kib": 23824,
+            "renderer_kib": 3324976,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:47.898Z",
+            "daemon_kib": 23920,
+            "renderer_kib": 3328016,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:48.874Z",
+            "daemon_kib": 23920,
+            "renderer_kib": 3215296,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:49.899Z",
+            "daemon_kib": 23904,
+            "renderer_kib": 3067600,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:50.919Z",
+            "daemon_kib": 23728,
+            "renderer_kib": 3082368,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:51.904Z",
+            "daemon_kib": 23008,
+            "renderer_kib": 3039504,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:52.895Z",
+            "daemon_kib": 22960,
+            "renderer_kib": 3025600,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:53.882Z",
+            "daemon_kib": 23152,
+            "renderer_kib": 3000976,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:54.902Z",
+            "daemon_kib": 23504,
+            "renderer_kib": 2816496,
+            "renderers": 91
+          },
+          {
+            "at": "2026-12-13T04:59:55.898Z",
+            "daemon_kib": 23488,
+            "renderer_kib": 3131024,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:56.874Z",
+            "daemon_kib": 23632,
+            "renderer_kib": 3161808,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:57.905Z",
+            "daemon_kib": 23456,
+            "renderer_kib": 3315344,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:58.881Z",
+            "daemon_kib": 23104,
+            "renderer_kib": 3252832,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T04:59:59.931Z",
+            "daemon_kib": 23488,
+            "renderer_kib": 3368416,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:00.990Z",
+            "daemon_kib": 23552,
+            "renderer_kib": 3324176,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:01.891Z",
+            "daemon_kib": 22672,
+            "renderer_kib": 3151168,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:02.922Z",
+            "daemon_kib": 23008,
+            "renderer_kib": 3192560,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:03.914Z",
+            "daemon_kib": 24192,
+            "renderer_kib": 2989904,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:04.919Z",
+            "daemon_kib": 22384,
+            "renderer_kib": 2987904,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:05.930Z",
+            "daemon_kib": 22384,
+            "renderer_kib": 3128208,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:06.918Z",
+            "daemon_kib": 22368,
+            "renderer_kib": 3121360,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:07.898Z",
+            "daemon_kib": 22720,
+            "renderer_kib": 3192832,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:08.915Z",
+            "daemon_kib": 22864,
+            "renderer_kib": 3243632,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:09.967Z",
+            "daemon_kib": 22480,
+            "renderer_kib": 3609376,
+            "renderers": 94
+          },
+          {
+            "at": "2026-12-13T05:00:10.978Z",
+            "daemon_kib": 22416,
+            "renderer_kib": 3641744,
+            "renderers": 94
+          },
+          {
+            "at": "2026-12-13T05:00:11.923Z",
+            "daemon_kib": 22480,
+            "renderer_kib": 3600800,
+            "renderers": 94
+          },
+          {
+            "at": "2026-12-13T05:00:12.921Z",
+            "daemon_kib": 22832,
+            "renderer_kib": 3336592,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:13.936Z",
+            "daemon_kib": 22880,
+            "renderer_kib": 3525872,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:14.939Z",
+            "daemon_kib": 22944,
+            "renderer_kib": 3606752,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:15.930Z",
+            "daemon_kib": 22960,
+            "renderer_kib": 3582320,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:16.919Z",
+            "daemon_kib": 23056,
+            "renderer_kib": 3516112,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:17.941Z",
+            "daemon_kib": 23088,
+            "renderer_kib": 3573328,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:18.928Z",
+            "daemon_kib": 23296,
+            "renderer_kib": 3489072,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:19.938Z",
+            "daemon_kib": 23328,
+            "renderer_kib": 3539680,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:20.951Z",
+            "daemon_kib": 23216,
+            "renderer_kib": 3586208,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:21.926Z",
+            "daemon_kib": 22896,
+            "renderer_kib": 3542704,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:22.971Z",
+            "daemon_kib": 27872,
+            "renderer_kib": 3736880,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:23.951Z",
+            "daemon_kib": 27808,
+            "renderer_kib": 3649360,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:24.945Z",
+            "daemon_kib": 28608,
+            "renderer_kib": 3632416,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:25.996Z",
+            "daemon_kib": 25472,
+            "renderer_kib": 3539216,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:26.960Z",
+            "daemon_kib": 25504,
+            "renderer_kib": 3475392,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:27.988Z",
+            "daemon_kib": 24848,
+            "renderer_kib": 3448928,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:28.938Z",
+            "daemon_kib": 24880,
+            "renderer_kib": 3370352,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:29.971Z",
+            "daemon_kib": 25248,
+            "renderer_kib": 3332528,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:30.950Z",
+            "daemon_kib": 25072,
+            "renderer_kib": 3362304,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:31.957Z",
+            "daemon_kib": 24864,
+            "renderer_kib": 3272256,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:32.963Z",
+            "daemon_kib": 24976,
+            "renderer_kib": 3297696,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:33.928Z",
+            "daemon_kib": 24944,
+            "renderer_kib": 3493104,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:34.987Z",
+            "daemon_kib": 25808,
+            "renderer_kib": 3565200,
+            "renderers": 93
+          },
+          {
+            "at": "2026-12-13T05:00:35.937Z",
+            "daemon_kib": 25968,
+            "renderer_kib": 3348336,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:36.947Z",
+            "daemon_kib": 25824,
+            "renderer_kib": 2897440,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:37.949Z",
+            "daemon_kib": 25440,
+            "renderer_kib": 3235872,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:38.987Z",
+            "daemon_kib": 25504,
+            "renderer_kib": 3117216,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:39.967Z",
+            "daemon_kib": 25520,
+            "renderer_kib": 3022272,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:40.964Z",
+            "daemon_kib": 25520,
+            "renderer_kib": 2998480,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:41.981Z",
+            "daemon_kib": 25568,
+            "renderer_kib": 2980496,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:42.959Z",
+            "daemon_kib": 23840,
+            "renderer_kib": 2967024,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:43.986Z",
+            "daemon_kib": 23840,
+            "renderer_kib": 2969088,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:44.964Z",
+            "daemon_kib": 23840,
+            "renderer_kib": 3000864,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:45.965Z",
+            "daemon_kib": 23760,
+            "renderer_kib": 2995136,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:46.994Z",
+            "daemon_kib": 23808,
+            "renderer_kib": 2973536,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:47.993Z",
+            "daemon_kib": 24016,
+            "renderer_kib": 3016608,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:49.049Z",
+            "daemon_kib": 23936,
+            "renderer_kib": 3062032,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:49.978Z",
+            "daemon_kib": 23712,
+            "renderer_kib": 2942864,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:51.000Z",
+            "daemon_kib": 24096,
+            "renderer_kib": 2876640,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:52.008Z",
+            "daemon_kib": 24096,
+            "renderer_kib": 2657920,
+            "renderers": 91
+          },
+          {
+            "at": "2026-12-13T05:00:53.011Z",
+            "daemon_kib": 25456,
+            "renderer_kib": 2870192,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:54.044Z",
+            "daemon_kib": 24576,
+            "renderer_kib": 2958528,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:55.029Z",
+            "daemon_kib": 24128,
+            "renderer_kib": 2922160,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:56.037Z",
+            "daemon_kib": 23328,
+            "renderer_kib": 2807088,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:57.000Z",
+            "daemon_kib": 23184,
+            "renderer_kib": 2813776,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:58.011Z",
+            "daemon_kib": 23744,
+            "renderer_kib": 3009888,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:00:59.008Z",
+            "daemon_kib": 23760,
+            "renderer_kib": 3160128,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:00.072Z",
+            "daemon_kib": 23408,
+            "renderer_kib": 3125840,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:01.096Z",
+            "daemon_kib": 26528,
+            "renderer_kib": 3052256,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:02.009Z",
+            "daemon_kib": 26032,
+            "renderer_kib": 3039600,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:02.975Z",
+            "daemon_kib": 23808,
+            "renderer_kib": 2954128,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:04.027Z",
+            "daemon_kib": 23392,
+            "renderer_kib": 2940544,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:05.020Z",
+            "daemon_kib": 23392,
+            "renderer_kib": 3009824,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:05.996Z",
+            "daemon_kib": 23008,
+            "renderer_kib": 3113344,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:07.055Z",
+            "daemon_kib": 22736,
+            "renderer_kib": 3119520,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:08.026Z",
+            "daemon_kib": 22032,
+            "renderer_kib": 3063680,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:09.025Z",
+            "daemon_kib": 20928,
+            "renderer_kib": 2954160,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:10.017Z",
+            "daemon_kib": 20896,
+            "renderer_kib": 2922896,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:11.012Z",
+            "daemon_kib": 23072,
+            "renderer_kib": 2794848,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:12.038Z",
+            "daemon_kib": 23088,
+            "renderer_kib": 2793904,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:13.045Z",
+            "daemon_kib": 22368,
+            "renderer_kib": 2765840,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:14.073Z",
+            "daemon_kib": 22784,
+            "renderer_kib": 2751136,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:15.051Z",
+            "daemon_kib": 22784,
+            "renderer_kib": 2735904,
+            "renderers": 92
+          },
+          {
+            "at": "2026-12-13T05:01:16.056Z",
+            "daemon_kib": 22640,
+            "renderer_kib": 2721920,
+            "renderers": 92
+          }
+        ],
+        "after": {
+          "at": "2026-12-13T05:01:16.987Z",
+          "daemon_kib": 22992,
+          "renderer_kib": 2549504,
+          "renderers": 91
+        },
+        "renderer_rss_kib_peak_delta": 1152304,
+        "renderer_rss_kib_after_delta": -35072,
+        "daemon_rss_kib_peak_delta": 10064,
+        "daemon_rss_kib_after_delta": 4448
+      }
+    }
+  ],
+  "levels": [
+    {
+      "id": "L1_long_form",
+      "group": "L1",
+      "title": "Long Dynamic Form & Validation Retry",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 11052,
+      "median_llm_turns": 9,
+      "median_calls": 9,
+      "median_total_tokens": 47474,
+      "median_tool_bytes": 10066,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "click",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #submit, button[type=submit], text=Submit Registration\"}"
+        }
+      ],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L2_controlled_input",
+      "group": "L2",
+      "title": "React-Style Controlled Inputs",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 13962,
+      "median_llm_turns": 7,
+      "median_calls": 6,
+      "median_total_tokens": 26524,
+      "median_tool_bytes": 7731,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L3a_shadow_dom",
+      "group": "L3",
+      "title": "Open Shadow DOM Form",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 4323.6,
+      "median_llm_turns": 4,
+      "median_calls": 5,
+      "median_total_tokens": 11524,
+      "median_tool_bytes": 1946,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L3b_iframe_same_origin",
+      "group": "L3",
+      "title": "Same-Origin Iframe Form",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 4012.1,
+      "median_llm_turns": 4,
+      "median_calls": 4,
+      "median_total_tokens": 11212,
+      "median_tool_bytes": 1493,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L3c_iframe_cross_origin",
+      "group": "L3",
+      "title": "Cross-Origin Iframe Form",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 3956.9,
+      "median_llm_turns": 5,
+      "median_calls": 5,
+      "median_total_tokens": 14901,
+      "median_tool_bytes": 1828,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L4_async_lazy",
+      "group": "L4",
+      "title": "Async Wait, Toast & Lazy List",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 10791.7,
+      "median_llm_turns": 7,
+      "median_calls": 7,
+      "median_total_tokens": 20592,
+      "median_tool_bytes": 2418,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L5_strict_csp",
+      "group": "L5",
+      "title": "Strict CSP Page Evaluate",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 4147.3,
+      "median_llm_turns": 3,
+      "median_calls": 4,
+      "median_total_tokens": 8295,
+      "median_tool_bytes": 1312,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L6_large_list",
+      "group": "L6",
+      "title": "3000-Item Large List Targeting",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 8208.1,
+      "median_llm_turns": 7,
+      "median_calls": 7,
+      "median_total_tokens": 21582,
+      "median_tool_bytes": 1635,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L7_new_tab",
+      "group": "L7",
+      "title": "New Tab (target=_blank) Flow",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 5548.9,
+      "median_llm_turns": 6,
+      "median_calls": 7,
+      "median_total_tokens": 17616,
+      "median_tool_bytes": 2043,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L8a_file_upload",
+      "group": "L8",
+      "title": "File Input Upload",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 3811.9,
+      "median_llm_turns": 4,
+      "median_calls": 4,
+      "median_total_tokens": 10487,
+      "median_tool_bytes": 541,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L8b_js_dialog",
+      "group": "L8",
+      "title": "Native JS Confirm Dialog",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 1919.9,
+      "median_llm_turns": 2,
+      "median_calls": 2,
+      "median_total_tokens": 4750,
+      "median_tool_bytes": 731,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L8c_contenteditable",
+      "group": "L8",
+      "title": "ContentEditable Rich Editor",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 10738.8,
+      "median_llm_turns": 8,
+      "median_calls": 8,
+      "median_total_tokens": 29444,
+      "median_tool_bytes": 4937,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L9_occluded_click",
+      "group": "L9",
+      "title": "Occluded Modal Overlay Click",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 5087.8,
+      "median_llm_turns": 4,
+      "median_calls": 4,
+      "median_total_tokens": 10656,
+      "median_tool_bytes": 2044,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [
+        {
+          "action": "click",
+          "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+        }
+      ],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L10_combobox_drag",
+      "group": "L10",
+      "title": "Keyboard Combobox & Slider Drag",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 12768.8,
+      "median_llm_turns": 11,
+      "median_calls": 11,
+      "median_total_tokens": 41021,
+      "median_tool_bytes": 3953,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L11_download_flow",
+      "group": "L11",
+      "title": "File Export Download Verification",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 4947.6,
+      "median_llm_turns": 4,
+      "median_calls": 4,
+      "median_total_tokens": 10451,
+      "median_tool_bytes": 1744,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L12_closed_shadow_nested_iframe",
+      "group": "L12",
+      "title": "SPA + Nested Iframes + Closed Shadow DOM",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 8251.1,
+      "median_llm_turns": 5,
+      "median_calls": 5,
+      "median_total_tokens": 14958,
+      "median_tool_bytes": 2724,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    },
+    {
+      "id": "L13_frontend_replicate",
+      "group": "L13",
+      "title": "Frontend Design Tokens + Hover + WAAPI Motion Replicate",
+      "pass_count": 1,
+      "rounds": 1,
+      "pass_rate": 1,
+      "median_wall_ms": 16639.7,
+      "median_llm_turns": 7,
+      "median_calls": 9,
+      "median_total_tokens": 39925,
+      "median_tool_bytes": 13220,
+      "sample_stop_reason": "server_passed",
+      "sample_server_error": null,
+      "sample_failed_calls": [],
+      "sample_final_text": ""
+    }
+  ],
+  "raw_runs": {
+    "L1_long_form": [
+      {
+        "levelId": "L1_long_form",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 11052,
+        "llm_turns": 9,
+        "llm_ms": 9537.6,
+        "prompt_tokens": 45920,
+        "completion_tokens": 1554,
+        "total_tokens": 47474,
+        "call_count": 9,
+        "calls": [
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 34.6,
+            "bytes": 1648
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 9.9,
+            "bytes": 1473
+          },
+          {
+            "action": "batch",
+            "steps": [
+              "fill",
+              "fill",
+              "fill",
+              "fill",
+              "fill",
+              "fill",
+              "fill",
+              "fill",
+              "fill",
+              "fill",
+              "click",
+              "click",
+              "click",
+              "click",
+              "click"
+            ],
+            "include_snapshot": true,
+            "snapshot_returned": true,
+            "completed": 15,
+            "ok": true,
+            "ms": 141.4,
+            "bytes": 2943
+          },
+          {
+            "action": "batch",
+            "steps": [
+              "fill",
+              "fill",
+              "fill",
+              "fill",
+              "fill",
+              "fill",
+              "fill",
+              "evaluate"
+            ],
+            "include_snapshot": false,
+            "snapshot_returned": false,
+            "completed": 8,
+            "ok": true,
+            "ms": 139.1,
+            "bytes": 818
+          },
+          {
+            "action": "click",
+            "ok": false,
+            "ms": 18,
+            "bytes": 131
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 70.5,
+            "bytes": 228
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 90.7,
+            "bytes": 1566
+          },
+          {
+            "action": "batch",
+            "steps": [
+              "fill"
+            ],
+            "include_snapshot": true,
+            "snapshot_returned": true,
+            "completed": 1,
+            "ok": true,
+            "ms": 33.9,
+            "bytes": 1031
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 26.9,
+            "bytes": 228
+          }
+        ],
+        "tool_ms": 565,
+        "response_bytes": 10066,
+        "est_tokens": 2517,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element not found: #submit, button[type=submit], text=Submit Registration\"}"
+          }
+        ],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L2_controlled_input": [
+      {
+        "levelId": "L2_controlled_input",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 13962,
+        "llm_turns": 7,
+        "llm_ms": 7923,
+        "prompt_tokens": 25198,
+        "completion_tokens": 1326,
+        "total_tokens": 26524,
+        "call_count": 6,
+        "calls": [
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 16.1,
+            "bytes": 509
+          },
+          {
+            "action": "batch",
+            "steps": [
+              "fill",
+              "fill",
+              "fill",
+              "fill"
+            ],
+            "include_snapshot": true,
+            "snapshot_returned": true,
+            "completed": 4,
+            "ok": true,
+            "ms": 3461.2,
+            "bytes": 1114
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 56.3,
+            "bytes": 238
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 11.6,
+            "bytes": 736
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 7.7,
+            "bytes": 4178
+          },
+          {
+            "action": "batch",
+            "steps": [
+              "fill",
+              "fill",
+              "fill",
+              "fill",
+              "click"
+            ],
+            "include_snapshot": true,
+            "snapshot_returned": true,
+            "completed": 5,
+            "ok": true,
+            "ms": 1906.9,
+            "bytes": 956
+          }
+        ],
+        "tool_ms": 5459.8,
+        "response_bytes": 7731,
+        "est_tokens": 1933,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L3a_shadow_dom": [
+      {
+        "levelId": "L3a_shadow_dom",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 4323.6,
+        "llm_turns": 4,
+        "llm_ms": 3205.8,
+        "prompt_tokens": 11042,
+        "completion_tokens": 482,
+        "total_tokens": 11524,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 39.7,
+            "bytes": 300
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 20,
+            "bytes": 443
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 3.1,
+            "bytes": 758
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 454.6,
+            "bytes": 226
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 66.5,
+            "bytes": 219
+          }
+        ],
+        "tool_ms": 583.9,
+        "response_bytes": 1946,
+        "est_tokens": 487,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L3b_iframe_same_origin": [
+      {
+        "levelId": "L3b_iframe_same_origin",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 4012.1,
+        "llm_turns": 4,
+        "llm_ms": 3361.5,
+        "prompt_tokens": 10805,
+        "completion_tokens": 407,
+        "total_tokens": 11212,
+        "call_count": 4,
+        "calls": [
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 13.3,
+            "bytes": 507
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 31.3,
+            "bytes": 516
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 13.6,
+            "bytes": 231
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 18.6,
+            "bytes": 239
+          }
+        ],
+        "tool_ms": 76.8,
+        "response_bytes": 1493,
+        "est_tokens": 373,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L3c_iframe_cross_origin": [
+      {
+        "levelId": "L3c_iframe_cross_origin",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 3956.9,
+        "llm_turns": 5,
+        "llm_ms": 3530.6,
+        "prompt_tokens": 14486,
+        "completion_tokens": 415,
+        "total_tokens": 14901,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 19.2,
+            "bytes": 654
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 25.9,
+            "bytes": 618
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 38.2,
+            "bytes": 235
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 17.3,
+            "bytes": 252
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 14,
+            "bytes": 69
+          }
+        ],
+        "tool_ms": 114.6,
+        "response_bytes": 1828,
+        "est_tokens": 457,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L4_async_lazy": [
+      {
+        "levelId": "L4_async_lazy",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 10791.7,
+        "llm_turns": 7,
+        "llm_ms": 5706.6,
+        "prompt_tokens": 19721,
+        "completion_tokens": 871,
+        "total_tokens": 20592,
+        "call_count": 7,
+        "calls": [
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 40.4,
+            "bytes": 329
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 14.1,
+            "bytes": 58
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 26,
+            "bytes": 229
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 11.4,
+            "bytes": 58
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 18,
+            "bytes": 99
+          },
+          {
+            "action": "batch",
+            "steps": [
+              "scroll",
+              "scroll",
+              "scroll",
+              "scroll",
+              "scroll",
+              "evaluate"
+            ],
+            "include_snapshot": false,
+            "snapshot_returned": false,
+            "completed": 6,
+            "ok": true,
+            "ms": 4698.1,
+            "bytes": 850
+          },
+          {
+            "action": "fill_form",
+            "ok": true,
+            "ms": 69.1,
+            "bytes": 795
+          }
+        ],
+        "tool_ms": 4877,
+        "response_bytes": 2418,
+        "est_tokens": 605,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L5_strict_csp": [
+      {
+        "levelId": "L5_strict_csp",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 4147.3,
+        "llm_turns": 3,
+        "llm_ms": 3495,
+        "prompt_tokens": 7789,
+        "completion_tokens": 506,
+        "total_tokens": 8295,
+        "call_count": 4,
+        "calls": [
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 25.9,
+            "bytes": 58
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 9.7,
+            "bytes": 649
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 21.4,
+            "bytes": 119
+          },
+          {
+            "action": "batch",
+            "steps": [
+              "fill",
+              "click",
+              "wait"
+            ],
+            "include_snapshot": true,
+            "snapshot_returned": true,
+            "completed": 3,
+            "ok": true,
+            "ms": 114.2,
+            "bytes": 486
+          }
+        ],
+        "tool_ms": 171.2,
+        "response_bytes": 1312,
+        "est_tokens": 328,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L6_large_list": [
+      {
+        "levelId": "L6_large_list",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 8208.1,
+        "llm_turns": 7,
+        "llm_ms": 6480.8,
+        "prompt_tokens": 20814,
+        "completion_tokens": 768,
+        "total_tokens": 21582,
+        "call_count": 7,
+        "calls": [
+          {
+            "action": "list_browser_tabs",
+            "ok": true,
+            "ms": 14,
+            "bytes": 268
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 24.2,
+            "bytes": 562
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 10.9,
+            "bytes": 39
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 25.7,
+            "bytes": 392
+          },
+          {
+            "action": "scroll",
+            "ok": true,
+            "ms": 984.8,
+            "bytes": 94
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 56.6,
+            "bytes": 226
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 42.1,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 1158.4,
+        "response_bytes": 1635,
+        "est_tokens": 409,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L7_new_tab": [
+      {
+        "levelId": "L7_new_tab",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 5548.9,
+        "llm_turns": 6,
+        "llm_ms": 4576.2,
+        "prompt_tokens": 17157,
+        "completion_tokens": 459,
+        "total_tokens": 17616,
+        "call_count": 7,
+        "calls": [
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 19.1,
+            "bytes": 210
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 10.2,
+            "bytes": 511
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 254.8,
+            "bytes": 223
+          },
+          {
+            "action": "list_browser_tabs",
+            "ok": true,
+            "ms": 8.4,
+            "bytes": 257
+          },
+          {
+            "action": "attach_tab",
+            "ok": true,
+            "ms": 6.7,
+            "bytes": 175
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 18.5,
+            "bytes": 254
+          },
+          {
+            "action": "fill_form",
+            "ok": true,
+            "ms": 34.6,
+            "bytes": 413
+          }
+        ],
+        "tool_ms": 352.3,
+        "response_bytes": 2043,
+        "est_tokens": 511,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L8a_file_upload": [
+      {
+        "levelId": "L8a_file_upload",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 3811.9,
+        "llm_turns": 4,
+        "llm_ms": 3171.7,
+        "prompt_tokens": 10136,
+        "completion_tokens": 351,
+        "total_tokens": 10487,
+        "call_count": 4,
+        "calls": [
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 8.5,
+            "bytes": 225
+          },
+          {
+            "action": "upload",
+            "ok": true,
+            "ms": 41.7,
+            "bytes": 49
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 7.8,
+            "bytes": 213
+          },
+          {
+            "action": "wait",
+            "ok": true,
+            "ms": 9.3,
+            "bytes": 54
+          }
+        ],
+        "tool_ms": 67.3,
+        "response_bytes": 541,
+        "est_tokens": 135,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L8b_js_dialog": [
+      {
+        "levelId": "L8b_js_dialog",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 1919.9,
+        "llm_turns": 2,
+        "llm_ms": 1292.8,
+        "prompt_tokens": 4615,
+        "completion_tokens": 135,
+        "total_tokens": 4750,
+        "call_count": 2,
+        "calls": [
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 31.9,
+            "bytes": 257
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 99.4,
+            "bytes": 474
+          }
+        ],
+        "tool_ms": 131.3,
+        "response_bytes": 731,
+        "est_tokens": 183,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L8c_contenteditable": [
+      {
+        "levelId": "L8c_contenteditable",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 10738.8,
+        "llm_turns": 8,
+        "llm_ms": 8802.6,
+        "prompt_tokens": 28181,
+        "completion_tokens": 1263,
+        "total_tokens": 29444,
+        "call_count": 8,
+        "calls": [
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 23.7,
+            "bytes": 293
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 23.9,
+            "bytes": 471
+          },
+          {
+            "action": "batch",
+            "steps": [
+              "fill",
+              "click",
+              "read_page"
+            ],
+            "include_snapshot": true,
+            "snapshot_returned": true,
+            "completed": 3,
+            "ok": true,
+            "ms": 1159.4,
+            "bytes": 1445
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 16.1,
+            "bytes": 620
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 15.1,
+            "bytes": 39
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 12.7,
+            "bytes": 39
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 77.9,
+            "bytes": 565
+          },
+          {
+            "action": "batch",
+            "steps": [
+              "click",
+              "read_page"
+            ],
+            "include_snapshot": true,
+            "snapshot_returned": true,
+            "completed": 2,
+            "ok": true,
+            "ms": 25.4,
+            "bytes": 1465
+          }
+        ],
+        "tool_ms": 1354.1,
+        "response_bytes": 4937,
+        "est_tokens": 1234,
+        "failed_calls": [],
+        "server_attempts": 2,
+        "server_rejected": 1,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L9_occluded_click": [
+      {
+        "levelId": "L9_occluded_click",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 5087.8,
+        "llm_turns": 4,
+        "llm_ms": 4221.9,
+        "prompt_tokens": 10220,
+        "completion_tokens": 436,
+        "total_tokens": 10656,
+        "call_count": 4,
+        "calls": [
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 9.8,
+            "bytes": 245
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 124,
+            "bytes": 566
+          },
+          {
+            "action": "click",
+            "ok": false,
+            "ms": 52.9,
+            "bytes": 152
+          },
+          {
+            "action": "batch",
+            "steps": [
+              "click",
+              "click"
+            ],
+            "include_snapshot": true,
+            "snapshot_returned": true,
+            "completed": 2,
+            "ok": true,
+            "ms": 58.4,
+            "bytes": 1081
+          }
+        ],
+        "tool_ms": 245.1,
+        "response_bytes": 2044,
+        "est_tokens": 511,
+        "failed_calls": [
+          {
+            "action": "click",
+            "error": "{\"code\":\"command_error\",\"message\":\"Element #submit-action is covered by div#overlay-mask; dismiss the overlay or pass force: true\"}"
+          }
+        ],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L10_combobox_drag": [
+      {
+        "levelId": "L10_combobox_drag",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 12768.8,
+        "llm_turns": 11,
+        "llm_ms": 10498,
+        "prompt_tokens": 39690,
+        "completion_tokens": 1331,
+        "total_tokens": 41021,
+        "call_count": 11,
+        "calls": [
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 16,
+            "bytes": 301
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 83.8,
+            "bytes": 545
+          },
+          {
+            "action": "fill",
+            "ok": true,
+            "ms": 244.6,
+            "bytes": 236
+          },
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 16.5,
+            "bytes": 415
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 38.1,
+            "bytes": 224
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 20,
+            "bytes": 556
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 37.2,
+            "bytes": 39
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 46.4,
+            "bytes": 759
+          },
+          {
+            "action": "drag",
+            "ok": true,
+            "ms": 1193,
+            "bytes": 94
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 57.3,
+            "bytes": 557
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 14.3,
+            "bytes": 227
+          }
+        ],
+        "tool_ms": 1767.3,
+        "response_bytes": 3953,
+        "est_tokens": 988,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L11_download_flow": [
+      {
+        "levelId": "L11_download_flow",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 4947.6,
+        "llm_turns": 4,
+        "llm_ms": 3352.1,
+        "prompt_tokens": 10101,
+        "completion_tokens": 350,
+        "total_tokens": 10451,
+        "call_count": 4,
+        "calls": [
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 18.5,
+            "bytes": 291
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 457.3,
+            "bytes": 234
+          },
+          {
+            "action": "wait_for_download",
+            "ok": true,
+            "ms": 7.8,
+            "bytes": 461
+          },
+          {
+            "action": "fill_form",
+            "ok": true,
+            "ms": 549.3,
+            "bytes": 758
+          }
+        ],
+        "tool_ms": 1032.9,
+        "response_bytes": 1744,
+        "est_tokens": 436,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L12_closed_shadow_nested_iframe": [
+      {
+        "levelId": "L12_closed_shadow_nested_iframe",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 8251.1,
+        "llm_turns": 5,
+        "llm_ms": 4734.1,
+        "prompt_tokens": 14245,
+        "completion_tokens": 713,
+        "total_tokens": 14958,
+        "call_count": 5,
+        "calls": [
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 183.3,
+            "bytes": 239
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 996.6,
+            "bytes": 486
+          },
+          {
+            "action": "batch",
+            "steps": [
+              "click",
+              "wait"
+            ],
+            "include_snapshot": true,
+            "snapshot_returned": true,
+            "completed": 2,
+            "ok": true,
+            "ms": 651.6,
+            "bytes": 1120
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 7.2,
+            "bytes": 310
+          },
+          {
+            "action": "batch",
+            "steps": [
+              "fill",
+              "click",
+              "wait"
+            ],
+            "include_snapshot": true,
+            "snapshot_returned": true,
+            "completed": 3,
+            "ok": true,
+            "ms": 129.5,
+            "bytes": 569
+          }
+        ],
+        "tool_ms": 1968.3,
+        "response_bytes": 2724,
+        "est_tokens": 681,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ],
+    "L13_frontend_replicate": [
+      {
+        "levelId": "L13_frontend_replicate",
+        "passed": true,
+        "stop_reason": "server_passed",
+        "wall_ms": 16639.7,
+        "llm_turns": 7,
+        "llm_ms": 10699.6,
+        "prompt_tokens": 38218,
+        "completion_tokens": 1707,
+        "total_tokens": 39925,
+        "call_count": 9,
+        "calls": [
+          {
+            "action": "snapshot",
+            "ok": true,
+            "ms": 46.3,
+            "bytes": 1036
+          },
+          {
+            "action": "read_page",
+            "ok": true,
+            "ms": 7.5,
+            "bytes": 953
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 78.7,
+            "bytes": 1439
+          },
+          {
+            "action": "hover",
+            "ok": true,
+            "ms": 5388.6,
+            "bytes": 80
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 80.8,
+            "bytes": 4088
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 31.8,
+            "bytes": 245
+          },
+          {
+            "action": "evaluate",
+            "ok": true,
+            "ms": 21.6,
+            "bytes": 3592
+          },
+          {
+            "action": "fill_form",
+            "ok": true,
+            "ms": 23.3,
+            "bytes": 231
+          },
+          {
+            "action": "click",
+            "ok": true,
+            "ms": 39.5,
+            "bytes": 1556
+          }
+        ],
+        "tool_ms": 5718,
+        "response_bytes": 13220,
+        "est_tokens": 3305,
+        "failed_calls": [],
+        "server_attempts": 1,
+        "server_rejected": 0,
+        "server_error": null,
+        "llm_error": null,
+        "final_text": ""
+      }
+    ]
+  }
+}

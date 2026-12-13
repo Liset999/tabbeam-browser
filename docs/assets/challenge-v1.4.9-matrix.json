@@ -1,0 +1,189 @@
+{
+  "generated_at": "2026-12-13T05:11:43.654Z",
+  "daemon": {
+    "url": "http://127.0.0.1:10088",
+    "extension_version": "1.4.9",
+    "rss_unit": "KiB",
+    "renderer_scope": "all Google Chrome Renderer processes"
+  },
+  "principles": [
+    "same-page actions via fill_form/batch + include_snapshot",
+    "snapshot for ordinary DOM instead of screenshots",
+    "wait_for conditions instead of fixed sleeps"
+  ],
+  "rows": [
+    {
+      "version": "1.4.6",
+      "kind": "scripted",
+      "cursor": null,
+      "pass": "17/17",
+      "pass_rate": 1,
+      "total_wall_ms": 23691.7,
+      "total_calls": 135,
+      "ai_turns": null,
+      "ai_tokens": 0,
+      "tool_bytes": 44387,
+      "rss": {
+        "sampled": false
+      },
+      "leaks": {
+        "leaked_before_sweep": 0,
+        "remaining_after_sweep": 0
+      },
+      "receipt": "challenge-scripted-tabbeam-v1.4.6.json"
+    },
+    {
+      "version": "1.4.7",
+      "kind": "scripted",
+      "cursor": null,
+      "pass": "17/17",
+      "pass_rate": 1,
+      "total_wall_ms": 24759.6,
+      "total_calls": 135,
+      "ai_turns": null,
+      "ai_tokens": 0,
+      "tool_bytes": 44153,
+      "rss": {
+        "sampled": false
+      },
+      "leaks": {
+        "leaked_before_sweep": 0,
+        "remaining_after_sweep": 0
+      },
+      "receipt": "challenge-scripted-tabbeam-v1.4.7.json"
+    },
+    {
+      "version": "1.4.9",
+      "kind": "scripted",
+      "cursor": null,
+      "pass": "17/17",
+      "pass_rate": 1,
+      "total_wall_ms": 24564.4,
+      "total_calls": 134,
+      "ai_turns": null,
+      "ai_tokens": 0,
+      "tool_bytes": 45783,
+      "rss": {
+        "sampled": true,
+        "daemon_rss_kib_peak": 28640,
+        "daemon_rss_kib_mean": 26120,
+        "daemon_rss_kib_after": 27248,
+        "daemon_rss_kib_peak_delta": 12464,
+        "daemon_rss_kib_after_delta": 11072,
+        "renderer_rss_kib_peak": 4204688,
+        "renderer_rss_kib_mean": 3575842,
+        "renderer_rss_kib_after": 3232832,
+        "renderer_rss_kib_peak_delta": 1490688,
+        "renderer_rss_kib_after_delta": 518832,
+        "renderer_count_peak": 93
+      },
+      "leaks": {
+        "leaked_before_sweep": 0,
+        "remaining_after_sweep": 0
+      },
+      "receipt": "challenge-scripted-tabbeam-v1.4.9.json"
+    },
+    {
+      "version": "1.4.6",
+      "kind": "ai",
+      "cursor": "on(default)",
+      "pass": "17/17",
+      "pass_rate": 1,
+      "total_wall_ms": 180395.3,
+      "total_calls": 117,
+      "ai_turns": 106,
+      "ai_tokens": 348830,
+      "tool_bytes": 41210,
+      "rss": {
+        "sampled": false
+      },
+      "leaks": {
+        "leaked_before_sweep": 0,
+        "remaining_after_sweep": 0
+      },
+      "receipt": "challenge-ai-tabbeam-deepseek-v1.4.6.json"
+    },
+    {
+      "version": "1.4.7",
+      "kind": "ai",
+      "cursor": "on(default)",
+      "pass": "17/17",
+      "pass_rate": 1,
+      "total_wall_ms": 153924.6,
+      "total_calls": 124,
+      "ai_turns": 118,
+      "ai_tokens": 437539,
+      "tool_bytes": 51195,
+      "rss": {
+        "sampled": false
+      },
+      "leaks": {
+        "leaked_before_sweep": 0,
+        "remaining_after_sweep": 0
+      },
+      "receipt": "challenge-ai-tabbeam-deepseek-v1.4.7.json"
+    },
+    {
+      "version": "1.4.9",
+      "kind": "ai",
+      "cursor": "on",
+      "pass": "17/17",
+      "pass_rate": 1,
+      "total_wall_ms": 130168.2,
+      "total_calls": 101,
+      "ai_turns": 97,
+      "ai_tokens": 341412,
+      "tool_bytes": 60366,
+      "rss": {
+        "sampled": true,
+        "daemon_rss_kib_peak": 28608,
+        "daemon_rss_kib_mean": 23818,
+        "daemon_rss_kib_after": 22992,
+        "daemon_rss_kib_peak_delta": 10064,
+        "daemon_rss_kib_after_delta": 4448,
+        "renderer_rss_kib_peak": 3736880,
+        "renderer_rss_kib_mean": 3189688,
+        "renderer_rss_kib_after": 2549504,
+        "renderer_rss_kib_peak_delta": 1152304,
+        "renderer_rss_kib_after_delta": -35072,
+        "renderer_count_peak": 94
+      },
+      "leaks": {
+        "leaked_before_sweep": 0,
+        "remaining_after_sweep": 0
+      },
+      "receipt": "challenge-ai-tabbeam-deepseek-v1.4.9.json"
+    },
+    {
+      "version": "1.4.9",
+      "kind": "ai",
+      "cursor": "off",
+      "pass": "17/17",
+      "pass_rate": 1,
+      "total_wall_ms": 165716.7,
+      "total_calls": 115,
+      "ai_turns": 116,
+      "ai_tokens": 438541,
+      "tool_bytes": 62924,
+      "rss": {
+        "sampled": true,
+        "daemon_rss_kib_peak": 26720,
+        "daemon_rss_kib_mean": 23195,
+        "daemon_rss_kib_after": 24256,
+        "daemon_rss_kib_peak_delta": 5600,
+        "daemon_rss_kib_after_delta": 3136,
+        "renderer_rss_kib_peak": 3389920,
+        "renderer_rss_kib_mean": 2863087,
+        "renderer_rss_kib_after": 2728592,
+        "renderer_rss_kib_peak_delta": 738512,
+        "renderer_rss_kib_after_delta": 77184,
+        "renderer_count_peak": 93
+      },
+      "leaks": {
+        "leaked_before_sweep": 0,
+        "remaining_after_sweep": 0
+      },
+      "receipt": "challenge-ai-tabbeam-deepseek-v1.4.9-nocursor.json"
+    }
+  ]
+}
