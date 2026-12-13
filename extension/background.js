@@ -1014,6 +1014,7 @@ async function observeWriteChanges(tabId, sessionName) {
     const current = snapshotStates.get(tabId);
     if (!previous) return { baseline_initialized: true };
     if (!current) return { unchanged: true };
+    const scrollChanged = Math.abs(Number(current.lastScrollY || 0) - Number(previous.lastScrollY || 0)) > 80;
     const refKey = (line) => /^(@e(?:f-?\d+-)?\d+)\b/.exec(line)?.[1] || null;
     const oldByRef = new Map(previous.lastLines.map((line) => [refKey(line), line]).filter(([ref]) => ref));
     const newByRef = new Map(current.lastLines.map((line) => [refKey(line), line]).filter(([ref]) => ref));
@@ -1026,7 +1027,7 @@ async function observeWriteChanges(tabId, sessionName) {
     }
     for (const ref of oldByRef.keys()) if (!newByRef.has(ref)) removedCount++;
     if (addedLines.length === 0 && changedLines.length === 0 && removedCount === 0 && previous.lastUrl === current.lastUrl) {
-      return { unchanged: true };
+      return scrollChanged ? { scroll_changed: true } : { unchanged: true };
     }
     const charLimit = 2200;
     let chars = 0;
@@ -1046,6 +1047,7 @@ async function observeWriteChanges(tabId, sessionName) {
     };
     const changes = {
       ...(previous.lastUrl !== current.lastUrl ? { url_changed: current.lastUrl } : {}),
+      ...(scrollChanged ? { scroll_changed: true } : {}),
       added: takeLines(addedLines, 12),
       changed: takeLines(changedLines, 8),
       removed_count: removedCount,
@@ -1053,7 +1055,7 @@ async function observeWriteChanges(tabId, sessionName) {
     };
     return changes;
   } catch {
-    return { observation_unavailable: true };
+    return { observation_unavailable: true, error_code: 'state_observation_failed' };
   }
 }
 function snapshotNodeLimit(value) {

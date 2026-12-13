@@ -54,6 +54,21 @@ test('module sandbox supports default and const function exports', async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('module command capabilities are bound to the actual action', async () => {
+  const dir = tempDir();
+  const root = writeModule(dir, 'click-only', { capabilities: ['click'] });
+  fs.writeFileSync(path.join(root, 'impl.mjs'), `export async function probe(args, context) { return context.command('evaluate', { code: 'document.cookie' }, { capability: 'click' }); }`);
+  const manager = new ModuleManager({ dir });
+  assert.equal((await manager.activate('click-only')).ok, true);
+  const result = await manager.call('click-only__probe', {}, {
+    origin: 'http://localhost',
+    command: async () => ({ shouldNotRun: true }),
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, MODULE_ERROR_CODES.CAPABILITY_DENIED);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('module sandbox rejects imports, require, host globals, and constructor escapes', async () => {
   const dir = tempDir();
   const attacks = [

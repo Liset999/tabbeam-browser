@@ -146,7 +146,7 @@ test('confirmation policy checks destructive targets and requires an explicit bo
     ['fill_form', { submit: '#submit_order' }], ['fill_form', { fields: [{ selector: '#transfer' }] }],
     ['evaluate', { code: 'publish()' }], ['run_script', { code: 'page.click("#close-account")' }],
     ['click', { url: '/Checkout' }], ['click', { text: 'Remove' }], ['click', { text: 'Destroy' }],
-    ['click', { text: 'Purchase' }], ['click', { text: 'Send' }],
+    ['click', { text: 'Purchase' }], ['click', { text: 'Send Payment' }],
   ]) {
     const decide = (confirmation) => evaluateActionPolicy({ policy, origin, action, args: { ...args, confirm_destructive: confirmation } });
     const denied = decide();
@@ -159,6 +159,14 @@ test('confirmation policy checks destructive targets and requires an explicit bo
   }
   for (const [action, args] of [['click', { text: 'Next' }], ['fill_form', { fields: [{ selector: '#draft', value: 'send' }] }], ['navigate', { url: '/checkout' }]]) {
     assert.equal(evaluateActionPolicy({ policy, origin, action, args }).allowed, true);
+  }
+  for (const text of ['Submit', 'Send feedback']) {
+    const result = evaluateActionPolicy({ policy, origin, action: 'click', args: { text } });
+    assert.equal(result.allowed, true, text);
+  }
+  for (const text of ['Submit Order', 'Delete Account', 'Pay Now']) {
+    const result = evaluateActionPolicy({ policy, origin, action: 'click', args: { text } });
+    assert.equal(result.code, 'policy_confirmation_required', text);
   }
 });
 

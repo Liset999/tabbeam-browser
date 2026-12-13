@@ -11,6 +11,26 @@ export const MODULE_ERROR_CODES = Object.freeze({ MODULE_NOT_FOUND: 'module_not_
 const SANDBOX_SYNC_TIMEOUT_MS = 1000;
 const SAFE_GLOBALS = ['AbortController', 'Array', 'Boolean', 'Date', 'Error', 'JSON', 'Map', 'Math', 'Number', 'Object', 'Promise', 'RegExp', 'Set', 'String', 'Symbol', 'TypeError', 'WeakMap', 'WeakSet', 'globalThis', 'isFinite', 'isNaN', 'parseFloat', 'parseInt'];
 const LOOPBACK_DYNAMIC_ORIGIN_RE = /^https?:\/\/(?:localhost|127\.0\.0\.1):\*$/;
+const ACTION_CAPABILITY_ALLOWLIST = Object.freeze({
+  evaluate: ['dom', 'evaluate'],
+  click: ['dom', 'click'],
+  fill: ['dom', 'fill'],
+  fill_form: ['dom', 'fill_form', 'forms'],
+  hover: ['dom', 'hover'],
+  scroll: ['dom', 'scroll'],
+  drag: ['dom', 'drag'],
+  wait: ['dom', 'wait'],
+  find: ['dom', 'find'],
+  read_page: ['dom', 'read_page'],
+  navigate: ['dom', 'navigate'],
+  snapshot: ['snapshot', 'dom'],
+  motion_observe: ['motion', 'motion_observe'],
+  motion_test: ['motion', 'motion_test'],
+  cdp: ['cdp'],
+  network: ['network'],
+  screenshot: ['screenshot'],
+  cookies: ['cookies'],
+});
 
 function error(code, message, module = null, version = null, recoverable = false, details = undefined) {
   return { code, message, module, version, recoverable, traceId: crypto.randomUUID(), ...(details ? { details } : {}) };
@@ -126,9 +146,28 @@ export class ModuleManager {
     const spec = rec?.manifest?.tools.find(t => t.name === toolName); if (!spec) return resultError(error(MODULE_ERROR_CODES.TOOL_NOT_FOUND, `Tool '${qualified}' was not found`, name, rec?.manifest?.version));
     const fn = rec.impl?.[toolName] || rec.impl?.tools?.[toolName] || rec.impl?.default; if (typeof fn !== 'function') return resultError(error(MODULE_ERROR_CODES.MODULE_INVALID, `Tool '${toolName}' has no implementation`, name, rec.manifest.version));
     const command = async (action, commandArgs = {}, options = {}) => {
-      const capability = options.capability || action;
-      const denied = this.authorize(name, options.origin || context.origin, capability);
+      const allowedCapabilities = Object.hasOwn(ACTION_CAPABILITY_ALLOWLIST, action)
+        ? ACTION_CAPABILITY_ALLOWLIST[action]
+        : [action];
+      const capability = options.capability || allowedCapabilities.find((candidate) => rec.manifest.capabilities.includes(candidate));
+      const denied = this.authorize(name, options.origin || context.origin);
       if (denied) throw Object.assign(new Error(denied.message), denied);
+      if (!allowedCapabilities.includes(capability) || !rec.manifest.capabilities.includes(capability)) {
+        throw Object.assign(new Error(`Action '${action}' is not authorized by a declared capability`), {
+          code: MODULE_ERROR_CODES.CAPABILITY_DENIED,
+          module: name,
+          version: rec.manifest.version,
+          recoverable: true,
+        });
+      }
+      if (action === 'cdp' && !rec.cdpApproved) {
+        throw Object.assign(new Error('chrome.debugger approval is required for this module'), {
+          code: MODULE_ERROR_CODES.CDP_NOT_APPROVED,
+          module: name,
+          version: rec.manifest.version,
+          recoverable: true,
+        });
+      }
       if (typeof context.command !== 'function') throw Object.assign(new Error('context.command is unavailable'), { code: 'command_unavailable' });
       return context.command(action, commandArgs, { ...options, origin: options.origin || context.origin, capability });
     };

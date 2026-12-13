@@ -5,7 +5,7 @@ const readActions = new Set([
   '__modules_list__', '__modules_search__',
 ]);
 const guardedActions = new Set(['click', 'mouse_click', 'fill_form', 'evaluate', 'run_script']);
-const destructive = /delete|remove|destroy|pay|checkout|transfer|purchase|publish|send|submit[\s_-]?order|close[\s_-]?account/i;
+const destructive = /(?:^|[^a-z])(?:delete|remove|destroy|pay|checkout|transfer|purchase|publish|submit[\s_-]?order|place[\s_-]?order|send[\s_-]?money|send[\s_-]?payment|close[\s_-]?account|revoke)(?:$|[^a-z])/i;
 const dynamicLoopback = /^https?:\/\/(?:localhost|127\.0\.0\.1):\*$/;
 
 function invalidConfig() {

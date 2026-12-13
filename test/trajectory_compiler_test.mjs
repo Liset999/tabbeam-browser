@@ -69,6 +69,19 @@ test('runtime slots detect sensitive selectors, input types, field and parameter
   for (const key of schema.required) assert.equal(schema.properties[key]['x-secret'], true);
 });
 
+test('secret slot detection covers high-risk credentials without flagging ordinary code fields', () => {
+  const sensitiveNames = ['pin', 'ssn', 'seed_phrase', 'otp', 'verification_code'];
+  const ordinaryNames = ['postal_code', 'zip_code', 'country_code', 'area_code', 'promo_code'];
+  const fields = [
+    ...sensitiveNames.map((name) => ({ name })),
+    ...ordinaryNames.map((name) => ({ name })),
+  ];
+  const { manifest } = distillTrajectory({ name, origin, steps: [{ action: 'fill_form', fields }] });
+  const schema = manifest.tools[0].inputSchema;
+  for (const name of sensitiveNames) assert.equal(schema.properties[name]['x-secret'], true, name);
+  for (const name of ordinaryNames) assert.equal(schema.properties[name]['x-secret'], undefined, name);
+});
+
 test('ModuleManager activates the generated VM tool, checks anchors and injects only runtime inputs', async (context) => {
   const dir = temporaryDir(context);
   writeDistilledModule(distillTrajectory(trace), dir);

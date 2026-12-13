@@ -2,8 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { MODULE_NAME_RE } from './modules.mjs';
 
-const sensitive = /password|passwd|pwd|otp|code|token|secret|cookie|cvv|card|auth|api[_-]?key/i;
+const sensitive = /(?:^|_)(?:password|passwd|pwd|otp|pin|ssn|seed_phrase|mnemonic|private_key|passphrase|bearer|jwt|verification_code|auth_code|security_code|token|secret|cookie|cvv|card|auth|api_key)(?:_|$)/i;
 const positional = /:(?:nth-(?:last-)?(?:child|of-type)|(?:first|last|only)-(?:child|of-type))\b/i;
+
+function normalizeSensitiveText(value) {
+  return String(value).replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+}
 
 function reject(code, message) {
   throw Object.assign(new Error(`${code}: ${message}`), { code });
@@ -147,11 +151,11 @@ export function distillTrajectory({ name, origin, description, steps, toolName =
     const base = typeof hint === 'string' && /^[a-zA-Z][\w-]*$/.test(hint) ? hint : `field_${required.length + 1}`;
     let slot = base;
     for (let index = 2; slot in properties; index++) slot = `${base}_${index}`;
-    const secret = Object.entries(field).some(([key, value]) => sensitive.test(key) ||
-      (key !== 'value' && typeof value === 'string' && sensitive.test(value)));
+    const secret = Object.entries(field).some(([key, value]) => sensitive.test(normalizeSensitiveText(key)) ||
+      (key !== 'value' && typeof value === 'string' && sensitive.test(normalizeSensitiveText(value))));
     if (secret) {
       for (const [key, value] of Object.entries(field)) {
-        if ((key === 'value' || sensitive.test(key)) && value != null && String(value)) secrets.add(String(value));
+        if ((key === 'value' || sensitive.test(normalizeSensitiveText(key))) && value != null && String(value)) secrets.add(String(value));
       }
     }
     properties[slot] = secret

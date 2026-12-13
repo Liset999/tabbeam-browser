@@ -9,6 +9,7 @@ let scrollY = 0;
 let dialogOpen = false;
 let refExists = true;
 let postActionPhase = 0;
+let failPostActionSnapshot = false;
 const debuggerEvents = [];
 const chromeMock = {
   runtime: { getManifest: () => ({ version: 'test' }), onMessage: { addListener() {} } },
@@ -161,15 +162,18 @@ test('post-action evidence refreshes refs and reports compact changes', async ()
   __test.snapshotStates.delete(tab.id);
   __test.sessions.set('post-action-test', { currentTabId: tab.id, groupId: null, workId: 'post-action', tabs: new Map([[tab.id, { borrowed: false }]]) });
   postActionPhase = 0;
+  scrollY = 0;
   scriptOverride = async ({ func }) => {
-    if (func.name === 'pageScrollMetrics') return [{ frameId: 0, result: { scrollY: 0, maxScrollY: 1000 } }];
+    if (func.name === 'pageScrollMetrics') return [{ frameId: 0, result: { scrollY, maxScrollY: 1000 } }];
     if (func.name === 'pageSnapshot') {
+      if (failPostActionSnapshot) throw new Error('snapshot transport failed');
       const rows = ['@e1 [button] Add fields'];
       if (postActionPhase) rows.push('@e2 [textbox] First name', '@e3 [textbox] Last name');
+      if (postActionPhase >= 2) rows.push('@ef4-1 [textbox] Iframe field');
       return [{ frameId: 0, result: { url: tab.url, title: tab.title, tree_text: rows.join('\n'), frames: [] } }];
     }
     if (func.name === 'pageResolveClick') {
-      postActionPhase = 1;
+      if (postActionPhase < 2) postActionPhase = 1;
       return [{ frameId: 0, result: { success: true, clicked: true } }];
     }
     if (func.name === 'pageHasElement') return [{ frameId: 0, result: true }];
@@ -186,6 +190,16 @@ test('post-action evidence refreshes refs and reports compact changes', async ()
     assert.equal(filled.success, true);
     const unchanged = await __test.executeCommand('click', { tabId: tab.id, selector: '@e1', observe_changes: true }, 'post-action-test');
     assert.deepEqual(unchanged.state_changes, { unchanged: true });
+    postActionPhase = 2;
+    const iframeAdded = await __test.executeCommand('click', { tabId: tab.id, selector: '@e1', observe_changes: true }, 'post-action-test');
+    assert.deepEqual(iframeAdded.state_changes.added, ['@ef4-1 [textbox] Iframe field']);
+    scrollY = 100;
+    const scrolled = await __test.executeCommand('click', { tabId: tab.id, selector: '@e1', observe_changes: true }, 'post-action-test');
+    assert.deepEqual(scrolled.state_changes, { scroll_changed: true });
+    failPostActionSnapshot = true;
+    const unavailable = await __test.executeCommand('click', { tabId: tab.id, selector: '@e1', observe_changes: true }, 'post-action-test');
+    assert.deepEqual(unavailable.state_changes, { observation_unavailable: true, error_code: 'state_observation_failed' });
+    failPostActionSnapshot = false;
     assert.equal(applyPostActionDiffDefault('click', { selector: '@e1' }, true).observe_changes, true);
     assert.deepEqual(applyPostActionDiffDefault('snapshot', { tabId: tab.id }, true), { tabId: tab.id });
     assert.deepEqual(applyPostActionDiffDefault('batch', { steps: [{ action: 'fill', args: { selector: '@e2', value: 'Ada' } }] }, true).steps[0].args, {
@@ -198,5 +212,7 @@ test('post-action evidence refreshes refs and reports compact changes', async ()
     __test.sessions.delete('post-action-test');
     tabs.clear();
     postActionPhase = 0;
+    scrollY = 0;
+    failPostActionSnapshot = false;
   }
 });
