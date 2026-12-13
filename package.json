@@ -27,6 +27,7 @@
     "bin/",
     "daemon/",
     "daemon/script-runner.mjs",
+    "daemon/trajectory.mjs",
     "extension/",
     "!extension/pairing.local.json",
     "scripts/benchmark.mjs",

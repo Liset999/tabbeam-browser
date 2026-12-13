@@ -3,8 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { parseArgs } from 'node:util';
 import { hostForUrl, resolveConfig, resolveDataDir } from '../daemon/config.mjs';
 import { ModuleManager, installModule, removeModule } from '../daemon/modules.mjs';
+import { distillTrajectory, writeDistilledModule } from '../daemon/trajectory.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -67,6 +69,27 @@ async function printDoctor() {
   }
 }
 
+const distillUsage = 'tabbeam-browser module distill <trace.json> --name <name> --origin <origin> [--out <dir>] [--install]';
+
+function distillCommand(args, manager) {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true,
+    options: { name: { type: 'string' }, origin: { type: 'string' }, out: { type: 'string', default: '.' }, install: { type: 'boolean' } },
+  });
+  if (positionals.length !== 1 || !values.name || !values.origin) throw new Error(`Usage: ${distillUsage}`);
+  const input = fs.readFileSync(positionals[0], 'utf8');
+  let trace;
+  try { trace = JSON.parse(input); } catch { throw new Error('Invalid trajectory JSON'); }
+  if (trace?.ok === false || trace?.success === false) throw new Error('Expected a successful trajectory');
+  const distilled = distillTrajectory({
+    name: values.name, origin: values.origin, description: trace?.description, toolName: trace?.toolName,
+    steps: Array.isArray(trace) ? trace : trace?.steps,
+  });
+  const root = writeDistilledModule(distilled, values.out);
+  if (values.install && root !== path.join(manager.dir, values.name)) installModule(root, manager.dir);
+  return { ok: true, module: values.name, path: root, installed: Boolean(values.install) };
+}
+
 const [cmd = 'start', ...rest] = process.argv.slice(2);
 
 if (cmd === '-h' || cmd === '--help' || cmd === 'help') {
@@ -81,6 +104,8 @@ Usage:
   tabbeam-browser extension-path         Sync extension to a stable path and print it
   tabbeam-browser bench                  Run the local latency & payload benchmark
   tabbeam-browser module <list|install|enable|disable|remove> ... Manage scenario modules
+  ${distillUsage}
+    Compile an array or {steps:[{action,args}]} into <dir>/<name> (default .). Supply fill values at runtime.
   tabbeam-browser --version              Show version
 `);
   process.exit(0);
@@ -104,11 +129,12 @@ if (cmd === 'mcp') {
   const action = rest[0];
   try {
     if (action === 'list' || action === 'search') console.log(JSON.stringify(manager.list(rest[1] || ''), null, 2));
+    else if (action === 'distill') console.log(JSON.stringify(distillCommand(rest.slice(1), manager), null, 2));
     else if (action === 'install') console.log(JSON.stringify({ ok: true, module: installModule(rest[1]) }, null, 2));
     else if (action === 'enable') console.log(JSON.stringify(await manager.activate(rest[1]), null, 2));
     else if (action === 'disable') console.log(JSON.stringify(manager.deactivate(rest[1]), null, 2));
     else if (action === 'remove') { removeModule(rest[1]); console.log(JSON.stringify({ ok: true, removed: rest[1] })); }
-    else throw new Error('Usage: tabbeam-browser module <list|install <local-path>|enable <name>|disable <name>|remove <name>>');
+    else throw new Error('Usage: tabbeam-browser module <list|distill|install <local-path>|enable <name>|disable <name>|remove <name>>');
   } catch (error) { console.error(JSON.stringify({ ok: false, error: error.message })); process.exitCode = 1; }
 } else if (cmd === 'status') {
   fetchDaemonStatus(resolveConfig())
