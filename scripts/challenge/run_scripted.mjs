@@ -171,18 +171,15 @@ async function runLevel(levelId, srv, run, sessionId) {
         if (!claimCode) notes.push('failed to read claim_code from toast');
 
         // Scroll down to trigger lazy-loading of item #42
-        let foundLazy = false;
-        let lastScroll = null;
-        for (let i = 0; i < 8; i++) {
-          lastScroll = await tb.call('scroll', { tabId, to: 'bottom' });
-          const w42 = await tb.call('wait', { tabId, selector: '#lazy-item-42', timeout_ms: 900 });
-          if (w42.ok && !w42.data?.timedOut) {
-            foundLazy = true;
-            break;
-          }
-        }
-        if (lastScroll?.data) {
-          notes.push(`last_scroll=y:${lastScroll.data.scrollY}/max:${lastScroll.data.maxScrollY} (${lastScroll.data.scrollPercent}%)`);
+        const scrollRes = await tb.call('scroll', {
+          tabId,
+          to: 'bottom',
+          until_selector: '#lazy-item-42',
+          max_scrolls: 12,
+        });
+        const foundLazy = Boolean(scrollRes.ok && scrollRes.data?.matched);
+        if (scrollRes.data) {
+          notes.push(`last_scroll=y:${scrollRes.data.scrollY}/max:${scrollRes.data.maxScrollY} (${scrollRes.data.scrollPercent}%), scrolls=${scrollRes.data.scrolls}, matched=${scrollRes.data.matched}`);
         }
         if (!foundLazy) notes.push('lazy-item-42 did not load after scrolling');
         const page2 = await tb.call('read_page', { tabId });
@@ -230,22 +227,28 @@ async function runLevel(levelId, srv, run, sessionId) {
         const page = await tb.call('read_page', { tabId });
         const m = /(NEWTAB-[A-F0-9]+)/.exec(page.data?.text || '');
         const code = m ? m[1] : '';
-        await tb.call('click', { tabId, selector: '#open-detail' });
+        const clickRes = await tb.call('click', { tabId, selector: '#open-detail' });
 
-        // Poll list_browser_tabs for the newly opened target=_blank tab
-        let detailTabId = null;
-        for (let i = 0; i < 15; i++) {
-          const lt = await tb.call('list_browser_tabs', { url_contains: srv.levelUrl('L7_new_tab_detail', run.runId) });
-          const tabs = lt.data?.tabs || [];
-          const hit = tabs.find((t) => t.url === srv.levelUrl('L7_new_tab_detail', run.runId));
-          if (hit) {
-            detailTabId = hit.tabId;
-            break;
+        let detailTabId = (clickRes.data?.opened_tabs || []).find((t) =>
+          t.url === srv.levelUrl('L7_new_tab_detail', run.runId) ||
+          String(t.url || '').includes('L7_new_tab_detail')
+        )?.tabId ?? clickRes.data?.opened_tabs?.[0]?.tabId ?? null;
+
+        // Fallback to list_browser_tabs if opened_tabs was not populated
+        if (detailTabId == null) {
+          for (let i = 0; i < 15; i++) {
+            const lt = await tb.call('list_browser_tabs', { url_contains: srv.levelUrl('L7_new_tab_detail', run.runId) });
+            const tabs = lt.data?.tabs || [];
+            const hit = tabs.find((t) => t.url === srv.levelUrl('L7_new_tab_detail', run.runId));
+            if (hit) {
+              detailTabId = hit.tabId;
+              break;
+            }
+            await new Promise((r) => setTimeout(r, 200));
           }
-          await new Promise((r) => setTimeout(r, 200));
         }
         if (detailTabId == null) {
-          notes.push('new tab L7_new_tab_detail not discovered via list_browser_tabs');
+          notes.push('new tab L7_new_tab_detail not discovered via opened_tabs or list_browser_tabs');
         } else {
           extraTabIds.push(detailTabId);
           await tb.call('attach_tab', { tabId: detailTabId });

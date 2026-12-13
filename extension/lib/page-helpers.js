@@ -593,11 +593,18 @@ export function pageResolveClick(selector, options = {}) {
     }
   }
 
+  const openerEl = typeof el.closest === 'function' ? el.closest('a[target], area[target], form[target]') : null;
+  const rawTarget = String(
+    openerEl?.getAttribute?.('target') || el.getAttribute?.('target') || el.target || '',
+  ).trim().toLowerCase();
+  const maybeOpensTab = Boolean(rawTarget && rawTarget !== '_self' && rawTarget !== '_parent' && rawTarget !== '_top');
+
   el.click();
   return {
     success: true,
     tag: el.tagName.toLowerCase(),
     text: (el.textContent || (el.type === 'password' ? '' : el.value) || '').replace(/\s+/g, ' ').trim().slice(0, 100),
+    ...(maybeOpensTab ? { maybeOpensTab: true } : {}),
   };
 }
 
@@ -1301,6 +1308,158 @@ export function pageScrollByDelta(deltaY, steps = 1, intervalMs = 35) {
       : Math.max(0, Math.round((document.documentElement.scrollHeight || 0) - window.innerHeight));
     const scrollPercent = maxScrollY > 0 ? Number(((scrollY / maxScrollY) * 100).toFixed(2)) : 0;
     return { scrollY, maxScrollY, scrollPercent };
+  })();
+}
+
+export function pageScrollUntil(opts = {}) {
+  const untilSelector = typeof opts?.until_selector === 'string' ? opts.until_selector.trim() : '';
+  const untilText = typeof opts?.until_text === 'string' ? opts.until_text : '';
+  const rawMax = Number(opts?.max_scrolls);
+  const maxScrolls = Math.min(30, Math.max(1, Number.isFinite(rawMax) ? Math.round(rawMax) : 10));
+  const rawInterval = Number(opts?.interval_ms);
+  const intervalMs = Math.min(1000, Math.max(50, Number.isFinite(rawInterval) ? Math.round(rawInterval) : 150));
+  const to = typeof opts?.to === 'string' ? opts.to.trim() : '';
+  const rawDelta = opts?.delta_y !== undefined && opts?.delta_y !== null ? Number(opts.delta_y) : null;
+  const deltaY = Number.isFinite(rawDelta) ? rawDelta : 600;
+
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  const findScrollable = () => {
+    const docEl = document.scrollingElement || document.documentElement;
+    if (docEl && docEl.scrollHeight > (window.innerHeight || 0) + 1) return null;
+    let best = null;
+    let bestSpan = 0;
+    const nodes = typeof document.querySelectorAll === 'function' ? document.querySelectorAll('*') : [];
+    for (const el of nodes) {
+      if (el.scrollHeight <= el.clientHeight + 1 || el.clientHeight < 60) continue;
+      const st = typeof window.getComputedStyle === 'function' ? window.getComputedStyle(el) : null;
+      if (!st || !/(auto|scroll|overlay)/.test(st.overflowY)) continue;
+      const span = el.scrollHeight - el.clientHeight;
+      if (span > bestSpan) {
+        bestSpan = span;
+        best = el;
+      }
+    }
+    return best;
+  };
+  const matches = () => {
+    if (untilSelector) {
+      const el = untilSelector.startsWith('@e') ? window.__tabbeamRefs?.get(untilSelector) : findDeep(document, untilSelector);
+      if (!el || el.isConnected === false) return false;
+    }
+    if (untilText) {
+      const bodyText = String(document.body?.innerText ?? document.body?.textContent ?? '');
+      if (!bodyText.includes(untilText)) return false;
+    }
+    return Boolean(untilSelector || untilText);
+  };
+  const readMetrics = () => {
+    const container = findScrollable();
+    const docEl = document.scrollingElement || document.documentElement || {};
+    const scrollY = Math.round(container ? container.scrollTop : (window.scrollY || docEl.scrollTop || 0));
+    const maxScrollY = container
+      ? Math.max(0, Math.round(container.scrollHeight - container.clientHeight))
+      : Math.max(0, Math.round((docEl.scrollHeight || 0) - (window.innerHeight || 0)));
+    const scrollPercent = maxScrollY > 0 ? Number(((scrollY / maxScrollY) * 100).toFixed(2)) : 0;
+    const contentHeight = Math.round(container ? container.scrollHeight : (docEl.scrollHeight || 0));
+    return { scrollY, maxScrollY, scrollPercent, contentHeight };
+  };
+  const stepScroll = () => {
+    const container = findScrollable();
+    const docEl = document.scrollingElement || document.documentElement || {};
+    const curY = container ? container.scrollTop : (window.scrollY || docEl.scrollTop || 0);
+    const maxY = container
+      ? Math.max(0, Math.round(container.scrollHeight - container.clientHeight))
+      : Math.max(0, Math.round((docEl.scrollHeight || 0) - (window.innerHeight || 0)));
+    let targetY;
+    if (to === 'top') targetY = 0;
+    else if (to === 'bottom' || rawDelta === null) targetY = maxY;
+    else targetY = Math.max(0, Math.min(maxY, curY + deltaY));
+    const scrollEvt = typeof Event === 'function' ? new Event('scroll') : { type: 'scroll' };
+    if (container) {
+      if (typeof container.scrollTo === 'function') container.scrollTo({ top: targetY, behavior: 'instant' });
+      if (Math.abs((container.scrollTop || 0) - targetY) > 2) container.scrollTop = targetY;
+      void container.offsetHeight;
+      container.dispatchEvent?.(scrollEvt);
+    } else {
+      if (typeof window.scrollTo === 'function') window.scrollTo({ top: targetY, behavior: 'instant' });
+      if (Math.abs((window.scrollY || docEl.scrollTop || 0) - targetY) > 2) docEl.scrollTop = targetY;
+      void docEl.offsetHeight;
+      window.dispatchEvent?.(scrollEvt);
+    }
+  };
+
+  return (async () => {
+    if (!untilSelector && !untilText) {
+      return { success: false, matched: false, scrolls: 0, error: 'Specify until_selector or until_text' };
+    }
+    if (matches()) {
+      return { success: true, matched: true, scrolls: 0, ...readMetrics() };
+    }
+    for (let i = 1; i <= maxScrolls; i++) {
+      stepScroll();
+      if (matches()) {
+        return { success: true, matched: true, scrolls: i, ...readMetrics() };
+      }
+      const deadline = Date.now() + intervalMs;
+      while (Date.now() < deadline) {
+        const waitMs = Math.min(40, Math.max(1, deadline - Date.now()));
+        await new Promise((r) => setTimeout(r, waitMs));
+        if (matches()) {
+          return { success: true, matched: true, scrolls: i, ...readMetrics() };
+        }
+      }
+    }
+    return { success: true, matched: false, scrolls: maxScrolls, ...readMetrics() };
   })();
 }
 

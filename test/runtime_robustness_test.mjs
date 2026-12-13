@@ -1512,3 +1512,149 @@ test('screenshot temporarily hides [data-tabbeam-ui] unless include_cursor is tr
     globalThis.document = saved.doc;
   }
 });
+
+test('scroll with until_selector returns early on 2nd scroll with matched: true, scrolls: 2', async () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  let scrollCount = 0;
+  let hasLazy42 = false;
+  const lazyEl = { id: 'lazy-item-42', isConnected: true };
+  const docEl = { scrollHeight: 2400, clientHeight: 800, scrollTop: 0, offsetHeight: 2400 };
+  globalThis.window = {
+    innerHeight: 800,
+    scrollY: 0,
+    scrollTo(opts) {
+      scrollCount += 1;
+      this.scrollY = opts.top;
+      docEl.scrollTop = opts.top;
+      if (scrollCount === 2) hasLazy42 = true;
+    },
+    dispatchEvent() {},
+    getComputedStyle: () => ({ overflowY: 'visible' }),
+  };
+  globalThis.document = {
+    hidden: true,
+    scrollingElement: docEl,
+    documentElement: docEl,
+    body: { innerText: 'Lazy feed' },
+    querySelector: (sel) => (sel === '#lazy-item-42' && hasLazy42 ? lazyEl : null),
+    querySelectorAll: () => [],
+  };
+  try {
+    const res = await __test.pageScrollUntil({
+      to: 'bottom',
+      until_selector: '#lazy-item-42',
+      max_scrolls: 12,
+      interval_ms: 50,
+    });
+    assert.equal(res.success, true);
+    assert.equal(res.matched, true);
+    assert.equal(res.scrolls, 2);
+    assert.equal(scrollCount, 2);
+
+    const miss = await __test.pageScrollUntil({
+      to: 'bottom',
+      until_text: 'NEVER_APPEARS',
+      max_scrolls: 2,
+      interval_ms: 50,
+    });
+    assert.equal(miss.success, true);
+    assert.equal(miss.matched, false);
+    assert.equal(miss.scrolls, 2);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+
+  registerTab(993);
+  const st = { currentTabId: 993, groupId: null, workId: 'w-scroll', tabs: new Map([[993, { borrowed: false, mark: null, workId: 'w-scroll' }]]) };
+  __test.sessions.set('scroll-until-s', st);
+  executeScriptOverride = async ({ args }) => [{ frameId: 0, result: { success: true, matched: true, scrolls: 2, scrollY: 1600, maxScrollY: 1600, scrollPercent: 100, argsSeen: args[0] } }];
+  try {
+    const cmdRes = await __test.executeCommand('scroll', { tabId: 993, to: 'bottom', until_selector: '#lazy-item-42', max_scrolls: 12, interval_ms: 100 }, 'scroll-until-s');
+    assert.equal(cmdRes.matched, true);
+    assert.equal(cmdRes.scrolls, 2);
+    assert.equal(cmdRes.argsSeen.until_selector, '#lazy-item-42');
+    assert.equal(cmdRes.argsSeen.max_scrolls, 12);
+  } finally {
+    executeScriptOverride = null;
+    __test.sessions.delete('scroll-until-s');
+    liveTabs.delete(993);
+  }
+});
+
+test('click attaches opened_tabs when new tabs open and omits it otherwise', async () => {
+  const savedQuery = globalThis.chrome.tabs.query;
+  registerTab(994);
+  const st = { currentTabId: 994, groupId: null, workId: 'w-click-tabs', tabs: new Map([[994, { borrowed: false, mark: null, workId: 'w-click-tabs' }]]) };
+  __test.sessions.set('click-tabs-s', st);
+
+  let popupOpen = false;
+  let queryCountAfterClick = 0;
+  globalThis.chrome.tabs.query = async () => {
+    const tabs = [liveTabs.get(994)].filter(Boolean);
+    if (popupOpen) {
+      queryCountAfterClick += 1;
+      if (queryCountAfterClick >= 2) {
+        tabs.push({ id: 995, windowId: 1, url: 'http://127.0.0.1:4000/level/L7_new_tab_detail?run=r1', title: 'L7: Verification Tab' });
+      }
+    }
+    return tabs;
+  };
+  executeScriptOverride = async () => {
+    popupOpen = true;
+    return [{ frameId: 0, result: { success: true, tag: 'a', text: 'Open Verification Tab', maybeOpensTab: true } }];
+  };
+  try {
+    const withNewTab = await __test.executeCommand('click', { tabId: 994, selector: '#open-detail' }, 'click-tabs-s');
+    assert.equal(withNewTab.success, true);
+    assert.deepEqual(withNewTab.opened_tabs, [
+      { tabId: 995, url: 'http://127.0.0.1:4000/level/L7_new_tab_detail?run=r1', title: 'L7: Verification Tab' },
+    ]);
+
+    popupOpen = false;
+    queryCountAfterClick = 0;
+    executeScriptOverride = async () => [{ frameId: 0, result: { success: true, tag: 'button', text: 'Save' } }];
+    const withoutNewTab = await __test.executeCommand('click', { tabId: 994, selector: '#save-btn' }, 'click-tabs-s');
+    assert.equal(withoutNewTab.success, true);
+    assert.equal('opened_tabs' in withoutNewTab, false);
+  } finally {
+    executeScriptOverride = null;
+    globalThis.chrome.tabs.query = savedQuery;
+    __test.sessions.delete('click-tabs-s');
+    liveTabs.delete(994);
+  }
+});
+
+test('hover enables focus emulation, dispatches mouseMoved without tab switching, and detaches debugger', async () => {
+  const savedUpdate = globalThis.chrome.tabs.update;
+  const tab = registerTab(996);
+  tab.active = false;
+  const st = { currentTabId: 996, groupId: null, workId: 'w-hover', tabs: new Map([[996, { borrowed: false, mark: null, workId: 'w-hover' }]]) };
+  __test.sessions.set('hover-s', st);
+  const updateCalls = [];
+  globalThis.chrome.tabs.update = async (id, props) => {
+    updateCalls.push({ id, props });
+    return savedUpdate(id, props);
+  };
+  debuggerAttachLog = [];
+  debuggerDetachLog = [];
+  cdpLog = [];
+  executeScriptOverride = async () => [{ frameId: 0, result: { found: true, x: 120, y: 80, tag: 'div' } }];
+  try {
+    const res = await __test.executeCommand('hover', { tabId: 996, selector: '#replicate-card' }, 'hover-s');
+    assert.equal(res.success, true);
+    assert.equal(res.x, 120);
+    assert.equal(res.y, 80);
+    assert.deepEqual(updateCalls, []);
+    const focusIdx = cdpLog.findIndex((c) => c.method === 'Emulation.setFocusEmulationEnabled' && c.params?.enabled === true);
+    const moveIdx = cdpLog.findIndex((c) => c.method === 'Input.dispatchMouseEvent' && c.params?.type === 'mouseMoved');
+    assert.ok(focusIdx >= 0, 'hover must enable focus emulation before dispatching mouseMoved');
+    assert.ok(moveIdx > focusIdx, 'mouseMoved must run after focus emulation');
+    assert.deepEqual(debuggerDetachLog, [996]);
+    assert.equal(__test.attachedDebuggers.has(996), false);
+  } finally {
+    executeScriptOverride = null;
+    globalThis.chrome.tabs.update = savedUpdate;
+    __test.sessions.delete('hover-s');
+    liveTabs.delete(996);
+  }
+});

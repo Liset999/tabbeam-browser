@@ -1,5 +1,5 @@
 import { redactBody, redactHeaders, redactUrl } from './redaction.js';
-import { PAGE_HELPERS_VERSION, pageSnapshot, pageFind, pageRead, pageResolveClick, pageResolveFill, pageFillFormLocal, pageLocateRect, pageHasElement, pageResolveIframeHint, pagePrepareTypeFocus, pageCheckWaitOnce, pageWaitCondition, pageScrollMetrics, pageScrollByDelta, pageScrollToTarget, pageEval } from './lib/page-helpers.js';
+import { PAGE_HELPERS_VERSION, pageSnapshot, pageFind, pageRead, pageResolveClick, pageResolveFill, pageFillFormLocal, pageLocateRect, pageHasElement, pageResolveIframeHint, pagePrepareTypeFocus, pageCheckWaitOnce, pageWaitCondition, pageScrollMetrics, pageScrollByDelta, pageScrollUntil, pageScrollToTarget, pageEval } from './lib/page-helpers.js';
 import { CURSOR_MODULE_VERSION, pageRenderAiCursor } from './lib/cursor.js';
 import { MOTION_MODULE_VERSION, armMotionProbe, motionProbeResult } from './lib/motion.js';
 import { DEBUGGER_MODULE_VERSION, createDebuggerApi } from './lib/debugger.js';
@@ -920,6 +920,7 @@ function commandTimeoutMs(action, args) {
   if (action === 'click' && args?.wait_for) return Math.min(70000, Math.max(15000, (req > 0 ? req : 10000) + 8000));
   if (action === 'motion_observe' || action === 'motion_test') return 40000;
   if (action === 'evaluate') return req > 0 ? Math.min(60000, req + 2000) : 10000;
+  if (action === 'scroll' && (args?.until_selector || args?.until_text)) return 35000;
   if (action === 'fill_form') return 35000;
   return req > 0 ? Math.min(70000, req + 5000) : 20000;
 }
@@ -1489,7 +1490,10 @@ async function executeCommand(action, args, sessionName) {
     }
     case 'click': {
       const tabId = getTargetTabId(sessionName, args);
-      await ensureTabExists(tabId);
+      const tab = await ensureTabExists(tabId);
+      const tabQueryOpts = tab.windowId != null ? { windowId: tab.windowId } : {};
+      const beforeTabs = await chrome.tabs.query(tabQueryOpts).catch(() => []);
+      const beforeTabIds = new Set(beforeTabs.map((t) => t?.id).filter((id) => id != null));
       const dialogSpec = normalizeDialogOption(args);
       const clickOpts = { force: Boolean(args.force) };
       const clickOutcome = await withOptionalDialogHandler(tabId, dialogSpec, async () => {
@@ -1504,6 +1508,22 @@ async function executeCommand(action, args, sessionName) {
           ...(target.frameId ? { frameId: target.frameId } : {}),
         };
       });
+      const maybeOpensTab = Boolean(clickOutcome.maybeOpensTab);
+      delete clickOutcome.maybeOpensTab;
+      const findOpenedTabs = async () => {
+        const afterTabs = await chrome.tabs.query(tabQueryOpts).catch(() => []);
+        return afterTabs
+          .filter((t) => t && t.id != null && !beforeTabIds.has(t.id))
+          .map((t) => ({ tabId: t.id, url: t.url || t.pendingUrl || '', title: t.title || '' }));
+      };
+      let openedTabs = await findOpenedTabs();
+      if (openedTabs.length === 0 && maybeOpensTab) {
+        await new Promise((r) => setTimeout(r, 80));
+        openedTabs = await findOpenedTabs();
+      }
+      if (openedTabs.length > 0) {
+        clickOutcome.opened_tabs = openedTabs;
+      }
       if (!args.wait_for) {
         if (args.snapshot) {
           try {
@@ -1888,18 +1908,40 @@ async function executeCommand(action, args, sessionName) {
       const rect = target.res;
       if (!rect?.found) throw new Error(`Element not found: ${args.selector}`);
       await maybeRenderAiCursor(tabId, args, sessionName, 'Hovering...', { x: rect.x, y: rect.y });
-      await withForegroundForInput(tabId, async () => {
+      const wasAttached = attachedDebuggers.has(tabId);
+      try {
+        await ensureDebugger(tabId, 5000);
+        await cdpSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
         await cdpSend(tabId, 'Input.dispatchMouseEvent', {
           type: 'mouseMoved',
           x: rect.x,
           y: rect.y,
         });
-      });
+      } finally {
+        if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
+      }
       return { success: true, selector: args.selector, x: rect.x, y: rect.y };
     }
     case 'scroll': {
       const tabId = getTargetTabId(sessionName, args);
       const tab = await ensureTabExists(tabId);
+      if (args.until_selector || args.until_text) {
+        const frameId = parseFrameArg(args.frame) ?? 0;
+        return await runInPage(
+          tabId,
+          pageScrollUntil,
+          [{
+            until_selector: args.until_selector,
+            until_text: args.until_text,
+            max_scrolls: args.max_scrolls,
+            interval_ms: args.interval_ms,
+            to: args.to,
+            delta_y: args.delta_y,
+          }],
+          'ISOLATED',
+          { timeoutMs: 35000, frameId },
+        );
+      }
       if (args.to !== undefined && args.to !== null && String(args.to).trim() !== '') {
         const to = String(args.to).trim();
         if (to === 'top' || to === 'bottom') {
@@ -2679,6 +2721,7 @@ export const __test = {
   pageResolveFill,
   pageFillFormLocal,
   pagePrepareTypeFocus,
+  pageScrollUntil,
   pageScrollToTarget,
   parseRefSelector,
   rewriteRef,

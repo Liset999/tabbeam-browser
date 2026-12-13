@@ -294,7 +294,7 @@ const TOOLS = [
   },
   {
     name: 'click',
-    description: 'Click element (checks disabled/hidden/overlay occlusion unless force=true). Pass dialog="accept"|"dismiss" for alert/confirm/prompt.',
+    description: 'Click element (checks disabled/hidden/overlay occlusion unless force=true). Pass dialog="accept"|"dismiss" for alert/confirm/prompt. Includes opened_tabs when new tabs open.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -329,7 +329,7 @@ const TOOLS = [
   },
   {
     name: 'hover',
-    description: 'Hover pointer over selector via CDP.',
+    description: 'Hover pointer over selector via CDP, then detach immediately.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -380,14 +380,17 @@ const TOOLS = [
   },
   {
     name: 'scroll',
-    description: 'Scroll to "top", "bottom", selector, or delta_y (instant in background tabs).',
+    description: 'Scroll to "top", "bottom", selector, or delta_y (instant in background tabs). Pass until_selector or until_text to scroll until matched.',
     inputSchema: {
       type: 'object',
       properties: {
         to: { type: 'string' },
         delta_y: { type: 'number', default: 400 },
         steps: { type: 'integer', minimum: 1, maximum: 100, default: 1 },
-        interval_ms: { type: 'integer', minimum: 0, maximum: 200, default: 35 },
+        interval_ms: { type: 'integer', minimum: 50, maximum: 1000, default: 150 },
+        until_selector: { type: 'string' },
+        until_text: { type: 'string' },
+        max_scrolls: { type: 'integer', minimum: 1, maximum: 30, default: 10 },
         frame: { type: ['number', 'string'] },
         tabId: { type: 'number' },
         session: { type: 'string' },

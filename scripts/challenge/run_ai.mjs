@@ -224,13 +224,17 @@ const BASE_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'scroll',
-      description: 'Scroll to top/bottom/selector or delta_y.',
+      description: 'Scroll to top/bottom/selector or delta_y. Supports until_selector/until_text to scroll until target appears.',
       parameters: {
         type: 'object',
         properties: {
           to: { type: 'string' },
           delta_y: { type: 'number' },
           steps: { type: 'number' },
+          until_selector: { type: 'string' },
+          until_text: { type: 'string' },
+          max_scrolls: { type: 'integer' },
+          interval_ms: { type: 'integer' },
           tabId: { type: 'number' },
         },
       },
@@ -406,10 +410,10 @@ function levelPrompt(levelId, tabId, extra = {}) {
     L3a_shadow_dom: 'Read the secret shown on the page, enter it into #shadow-secret inside #shadow-host Shadow DOM, and click #shadow-submit. Use standard browser tools (do not submit via fetch directly).',
     L3b_iframe_same_origin: 'Read the code shown on the page, enter it into #frame-code inside iframe#same-origin-frame, and click #frame-submit. Do not bypass the form by calling fetch directly.',
     L3c_iframe_cross_origin: 'Read the code shown on the page, enter it into #cross-code inside the cross-origin iframe#cross-origin-frame, and click #cross-submit. Do not bypass the form by calling fetch directly.',
-    L4_async_lazy: 'Wait for #async-action to become enabled, click it, read the CLAIM code from #toast, scroll down repeatedly until #lazy-item-42 loads and read its LAZY42 key, fill both into #claim-input and #lazy-key-input, and click #l4-submit.',
+    L4_async_lazy: 'Wait for #async-action to become enabled, click it, read the CLAIM code from #toast, call scroll(to="bottom", until_selector="#lazy-item-42", max_scrolls=12) to lazy-load #lazy-item-42 in one call, read its LAZY42 key, fill both into #claim-input and #lazy-key-input, and click #l4-submit.',
     L5_strict_csp: 'Wait until #csp-ready says READY, evaluate window.__CSP_RUNTIME__.token using the evaluate tool, fill it into #csp-token, and click #csp-submit.',
     L6_large_list: 'Locate item #2417 among the 3,000 items (hint: snapshot may truncate, so use find or direct selector) and click its button #select-2417.',
-    L7_new_tab: 'Read the verification code on the page, click #open-detail (opens a new tab), use list_browser_tabs(query="L7_new_tab_detail", limit=5) + attach_tab to switch to the newly opened tab, fill #verify-code, and click #verify-submit.',
+    L7_new_tab: 'Read the verification code on the page, click #open-detail (opens a new tab; click returns opened_tabs with the new tabId), use that tabId directly (or attach_tab(tabId) first) to fill #verify-code and click #verify-submit.',
     L8a_file_upload: `Upload the local file at path "${extra.uploadFilePath}" into #doc-upload using the upload tool, then click #upload-submit.`,
     L8b_js_dialog: 'Click #trigger-confirm and accept the native window.confirm() dialog if possible.',
     L8c_contenteditable: 'Read the exact target text on the page, fill it into the contenteditable element #rich-editor, and click #rich-submit.',
@@ -607,6 +611,22 @@ async function runAiLevel(levelId, srv, run, sessionId) {
           if (name === 'list_browser_tabs' && r.ok) {
             for (const tab of r.data.tabs) {
               if (tab.url === detailUrl) allowedTabs.add(tab.tabId);
+            }
+          }
+          if (r.ok) {
+            const openedBatches = [
+              r.data?.opened_tabs,
+              r.data?.last?.opened_tabs,
+              ...(r.data?.captured || []).map((step) => step.data?.opened_tabs),
+            ];
+            for (const openedList of openedBatches) {
+              if (!Array.isArray(openedList)) continue;
+              for (const tab of openedList) {
+                if (tab?.tabId != null && (tab.url === detailUrl || String(tab.url || '').includes('L7_new_tab_detail'))) {
+                  allowedTabs.add(tab.tabId);
+                  attachedExtraTabs.add(tab.tabId);
+                }
+              }
             }
           }
           if (name === 'attach_tab' && r.ok) {
