@@ -430,26 +430,60 @@ export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
     ? 'a[href],button,input,textarea,select,[role="button"],[role="link"],[role="textbox"],[role="menuitem"],[role="option"],[role="tab"],[role="checkbox"],[role="radio"],[role="switch"],[role="combobox"],[role="listbox"],[contenteditable="true"]'
     : 'a[href],button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],[role="menuitem"],[role="option"],[role="tab"],[role="checkbox"],[role="radio"],[role="switch"],[role="combobox"],[role="listbox"],[contenteditable="true"],h1,h2,h3';
 
-  const NODE_LIMIT = 400;
+  const requestedNodeLimit = Number(options?.max_nodes ?? options?.maxNodes);
+  const NODE_LIMIT = Number.isInteger(requestedNodeLimit) && requestedNodeLimit > 0
+    ? Math.min(requestedNodeLimit, 400)
+    : 400;
   let nodesTruncated = false;
   const nodes = [];
   const seen = new Set();
-  const candidates = collectMatching(root, interactiveSelector);
-  for (const el of candidates) {
-    if (seen.has(el) || !isVisible(el)) continue;
+  const overlaySelector = 'dialog[open],[role="dialog"],[aria-modal="true"],[role="alertdialog"],[role="listbox"],[role="menu"]';
+  const overlayVisibility = new Map();
+  const inOverlay = (el) => {
+    for (let node = el; node; node = node.getRootNode?.().host) {
+      const overlay = node.closest?.(overlaySelector);
+      if (!overlay) continue;
+      if (!overlayVisibility.has(overlay)) {
+        overlayVisibility.set(overlay, !overlay.closest('[hidden],[aria-hidden="true"]') && isVisible(overlay));
+      }
+      return overlayVisibility.get(overlay);
+    }
+    return false;
+  };
+  const inView = (el) => {
+    if (!isVisible(el)) return false;
     if (viewportOnly && typeof el.getBoundingClientRect === 'function') {
       const r = el.getBoundingClientRect();
       const vw = window.innerWidth || document.documentElement?.clientWidth || 1280;
       const vh = window.innerHeight || document.documentElement?.clientHeight || 800;
-      if (r.bottom < 0 || r.right < 0 || r.top > vh || r.left > vw) continue;
+      if (r.bottom < 0 || r.right < 0 || r.top > vh || r.left > vw) return false;
     }
+    return true;
+  };
+  const priority = [];
+  const background = [];
+  const canvases = [];
+  for (const el of collectMatching(root, `${interactiveSelector},canvas`)) {
+    if (el.tagName === 'CANVAS') {
+      canvases.push(el);
+      if (!el.matches?.(interactiveSelector)) continue;
+    }
+    if (inOverlay(el) && !el.matches?.('h1,h2,h3,[role="listbox"]')) priority.push(el);
+    else background.push(el);
+  }
+  const candidates = priority.concat(background);
+  let interactiveCount = 0;
+  for (const el of candidates) {
+    if (seen.has(el) || !inView(el)) continue;
     seen.add(el);
     const label = getLabel(el);
     if (interactiveOnly && !label && el.tagName !== 'INPUT' && el.tagName !== 'SELECT' && el.tagName !== 'TEXTAREA' && !el.isContentEditable) {
       continue;
     }
+    if (nodes.length >= NODE_LIMIT) { nodesTruncated = true; break; }
     const ref = getRef(el);
     const role = getRole(el);
+    if (!role.startsWith('heading:')) interactiveCount++;
     const item = { ref, role, label };
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
       if (el.type !== 'password') item.value = String(el.value || '').slice(0, 80);
@@ -466,12 +500,24 @@ export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
       item.href = el.getAttribute('href').slice(0, 160);
     }
     nodes.push(item);
-    if (nodes.length >= NODE_LIMIT) { nodesTruncated = true; break; }
   }
   // candidates_total counts matching elements before the visibility filter, so it is an upper bound.
   const truncInfo = nodesTruncated
     ? { nodes_truncated: true, node_limit: NODE_LIMIT, candidates_total: candidates.length }
     : {};
+
+  let largest = null;
+  let count = 0;
+  if (interactiveCount <= 2) {
+    for (const canvas of canvases) {
+      if (!inView(canvas)) continue;
+      const { width, height } = canvas.getBoundingClientRect?.() ?? canvas;
+      if (!(width >= 100 && height >= 100)) continue;
+      count++;
+      if (!largest || width * height > largest.width * largest.height) largest = { width, height };
+    }
+  }
+  const canvasInfo = largest ? { canvas_detected: { count, largest } } : {};
 
   const frames = Array.from(document.querySelectorAll('iframe')).map((fr, idx) => ({
     frame: `#f${idx + 1}`,
@@ -510,6 +556,7 @@ export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
     if (nodesTruncated) {
       lines.push(`[truncated] showing first ${NODE_LIMIT} visible nodes of up to ${candidates.length} candidates; narrow with ref or find`);
     }
+    if (largest) lines.push(`[canvas_detected: ${largest.width}x${largest.height} — use screenshot or coordinate click]`);
     return {
       url: location.href,
       title: document.title,
@@ -517,6 +564,7 @@ export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
       frames,
       candidates_total: candidates.length,
       ...truncInfo,
+      ...canvasInfo,
     };
   }
 
@@ -527,6 +575,7 @@ export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
     frames,
     candidates_total: candidates.length,
     ...truncInfo,
+    ...canvasInfo,
   };
 }
 
@@ -905,30 +954,42 @@ export function pageResolveClick(selector, options = {}) {
     return `${tag}${id}${cls}`;
   };
 
-  const el = selector.startsWith('@e')
+  const target = selector.startsWith('@e')
     ? window.__tabbeamRefs?.get(selector)
     : findDeep(document, selector);
-  if (!el) return { success: false, notFound: true, error: `Element not found: ${selector}` };
-  if (!el.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
-
+  if (!target) return { success: false, notFound: true, error: `Element not found: ${selector}` };
+  if (!target.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
   const force = Boolean(options?.force);
-  const win = el.ownerDocument?.defaultView || window;
+  const win = target.ownerDocument?.defaultView || window;
+  const visible = (node) => {
+    const style = win.getComputedStyle?.(node);
+    return node.getClientRects?.().length !== 0 && (!style || (
+      style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) !== 0
+    ));
+  };
+  const targetRect = target.getBoundingClientRect?.();
+  let fallback;
+  if (targetRect && (targetRect.width < 2 || targetRect.height < 2)) {
+    for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+      const preferred = parent.matches('[class$="-control"],[role="combobox"],label,button');
+      if (!preferred && !parent.matches('a[href],summary,[role="button"],[onclick]')) continue;
+      const box = parent.getBoundingClientRect();
+      if (box.width < 4 || box.height < 4 || !visible(parent)) continue;
+      if (preferred || !fallback) fallback = parent;
+      if (preferred) break;
+    }
+  }
+  const el = fallback || target;
   if (!force) {
-    if (el.disabled === true || el.getAttribute?.('aria-disabled') === 'true') {
+    if ([target, el].some((node) => node.disabled === true || node.getAttribute?.('aria-disabled') === 'true')) {
       return { success: false, blocked: 'disabled', error: `Element is disabled: ${selector}` };
     }
-    if (typeof win.getComputedStyle === 'function') {
-      const cs = win.getComputedStyle(el);
-      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) {
-        return { success: false, blocked: 'hidden', error: `Element is not visible: ${selector}` };
-      }
-    }
-    if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) {
+    if (!visible(el)) {
       return { success: false, blocked: 'hidden', error: `Element is not visible: ${selector}` };
     }
   }
 
-  const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+  const rect = fallback ? el.getBoundingClientRect() : targetRect;
   if (!rect || rect.top < 0 || rect.bottom > (win.innerHeight || 0) || rect.left < 0 || rect.right > (win.innerWidth || 0)) {
     el.scrollIntoView?.({ block: 'center', inline: 'center' });
   }
@@ -986,6 +1047,7 @@ export function pageResolveClick(selector, options = {}) {
     success: true,
     tag: el.tagName.toLowerCase(),
     text: (el.textContent || (el.type === 'password' ? '' : el.value) || '').replace(/\s+/g, ' ').trim().slice(0, 100),
+    ...(fallback ? { fallback_from_degenerate: true } : {}),
     ...(maybeOpensTab ? { maybeOpensTab: true } : {}),
   };
 }
@@ -1164,9 +1226,46 @@ export function pageResolveFill(selector, value, options = {}) {
   if (el.readOnly === true || el.hasAttribute?.('readonly') || el.getAttribute?.('aria-readonly') === 'true') {
     return { success: false, blocked: 'readonly', error: `Element is readOnly: ${selector}` };
   }
-  el.focus();
   const win = el.ownerDocument?.defaultView || window;
   const normFill = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+  const writeValue = (input, text) => {
+    const proto = input.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    if (setter) setter.call(input, text);
+    else input.value = text;
+    input.dispatchEvent(new win.Event('input', { bubbles: true }));
+    input.dispatchEvent(new win.Event('change', { bubbles: true }));
+  };
+  const requestedValue = String(value ?? '');
+  if (el.tagName === 'INPUT' && el.maxLength === 1 && requestedValue.length > 1) {
+    const form = el.form || el.closest?.('form') || null;
+    const controls = Array.from(form?.elements || (form || el.parentElement)?.querySelectorAll?.('input,select,textarea,button') || []);
+    const isCell = (input) => {
+      if (input?.tagName !== 'INPUT' || input.maxLength !== 1 || !['text', 'tel', 'number'].includes(input.type || 'text')) return false;
+      if (input.form !== el.form || input.isConnected === false || input.getClientRects?.().length === 0) return false;
+      if (input.disabled || input.readOnly || input.matches?.(':disabled,[aria-disabled="true"],[aria-readonly="true"]')) return false;
+      const style = win.getComputedStyle?.(input);
+      return !style || (style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) !== 0);
+    };
+    let start = controls.indexOf(el);
+    if (start >= 0 && isCell(el)) {
+      while (start > 0 && isCell(controls[start - 1])) start--;
+      const digits = [];
+      while (isCell(controls[start + digits.length])) digits.push(controls[start + digits.length]);
+      if (digits.length > 1) {
+        const failure = { success: false, ok: false, error: 'fill_verify_failed' };
+        if (digits.length !== requestedValue.length) return failure;
+        for (const [index, digit] of digits.entries()) {
+          if (!isCell(digit)) return failure;
+          digit.focus();
+          writeValue(digit, requestedValue[index]);
+        }
+        if (digits.some((digit) => !digit.isConnected) || digits.map((digit) => digit.value).join('') !== requestedValue) return failure;
+        return { success: true, tag: 'input', mode: 'otp', otp_digits: digits.length };
+      }
+    }
+  }
+  el.focus();
   if (el.isContentEditable) {
     if (options?.preferCdp) {
       try {
@@ -1216,12 +1315,7 @@ export function pageResolveFill(selector, value, options = {}) {
     el.dispatchEvent(new win.Event('change', { bubbles: true }));
     return { success: true, tag: 'select', mode: 'select', value: matched.value };
   }
-  const proto = el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-  if (setter) setter.call(el, value);
-  else el.value = value;
-  el.dispatchEvent(new win.Event('input', { bubbles: true }));
-  el.dispatchEvent(new win.Event('change', { bubbles: true }));
+  writeValue(el, value);
   return { success: true, tag: el.tagName.toLowerCase(), mode: 'value' };
 }
 

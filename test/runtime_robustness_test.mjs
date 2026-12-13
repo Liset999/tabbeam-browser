@@ -621,6 +621,186 @@ function withFakeDom(count, fn) {
   try { return fn(); } finally { Object.assign(globalThis, saved); }
 }
 
+function createFakeElement(tagName, attributes = {}, dimensions = { width: 40, height: 20 }) {
+  const element = {
+    nodeType: 1,
+    tagName: tagName.toUpperCase(),
+    attributes: { ...attributes },
+    children: [],
+    parentElement: null,
+    isConnected: true,
+    isContentEditable: false,
+    textContent: attributes.text || '',
+    value: '',
+    type: attributes.type || (tagName.toLowerCase() === 'input' ? 'text' : ''),
+    maxLength: attributes.maxlength === undefined ? -1 : Number(attributes.maxlength),
+    id: attributes.id || '',
+    className: attributes.class || '',
+    getAttribute(name) { return this.attributes[name] ?? null; },
+    hasAttribute(name) { return Object.hasOwn(this.attributes, name); },
+    matches(selector) {
+      return selector.split(',').some((part) => {
+        const query = part.trim();
+        const tagMatch = /^([a-z][a-z0-9-]*)/i.exec(query);
+        if (tagMatch && this.tagName !== tagMatch[1].toUpperCase()) return false;
+        const idMatch = /#([\w-]+)/.exec(query);
+        if (idMatch && this.id !== idMatch[1]) return false;
+        if (query === ':disabled') return Boolean(this.disabled);
+        if (query === '[class$="-control"]') return this.className.endsWith('-control');
+        const attr = /\[([\w-]+)(?:="([^"]+)")?\]/.exec(query);
+        if (attr) return this.hasAttribute(attr[1]) && (attr[2] === undefined || this.getAttribute(attr[1]) === attr[2]);
+        return Boolean(tagMatch || idMatch || query === '*');
+      });
+    },
+    querySelectorAll(selector) {
+      const descendants = [];
+      const visit = (node) => node.children.forEach((child) => { descendants.push(child); visit(child); });
+      visit(this);
+      return descendants.filter((child) => child.matches(selector));
+    },
+    querySelector(selector) { return this.querySelectorAll(selector)[0] || null; },
+    getClientRects() { return dimensions.width > 0 && dimensions.height > 0 ? [1] : []; },
+    getBoundingClientRect() { return { ...dimensions, top: 10, left: 10, right: 10 + dimensions.width, bottom: 10 + dimensions.height }; },
+    closest(selector) {
+      let node = this;
+      while (node) { if (node.matches?.(selector)) return node; node = node.parentElement; }
+      return null;
+    },
+    append(child) { child.parentElement = this; this.children.push(child); return child; },
+    focus() {},
+    click() { this.clicked = true; },
+    dispatchEvent(event) { (this.events ||= []).push(event.type); },
+  };
+  return element;
+}
+
+function withFakeTree(root, fn) {
+  const saved = { document: globalThis.document, window: globalThis.window, location: globalThis.location };
+  const document = {
+    title: 'Fake tree',
+    body: root,
+    documentElement: { clientWidth: 1280, clientHeight: 800 },
+    querySelector: (selector) => selector.startsWith('#') ? root.querySelector(selector) : null,
+    querySelectorAll: (selector) => root.querySelectorAll(selector),
+  };
+  globalThis.window = {
+    innerWidth: 1280, innerHeight: 800,
+    getComputedStyle: (node) => ({ display: 'block', visibility: 'visible', opacity: node.opacity ?? '1' }),
+    HTMLInputElement: class { set value(text) { this._value = text; } get value() { return this._value ?? ''; } },
+    Event,
+  };
+  globalThis.document = document;
+  globalThis.location = { href: 'https://example.test/fake-tree' };
+  for (const element of [root, ...root.querySelectorAll('*')]) {
+    element.ownerDocument = document;
+    if (element.tagName === 'INPUT') {
+      Object.defineProperty(element, 'value', Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value'));
+    }
+  }
+  try { return fn(document); } finally { Object.assign(globalThis, saved); }
+}
+
+test('pageSnapshot reserves scarce nodes for a visible dialog before background controls', () => {
+  const root = createFakeElement('body');
+  for (let index = 0; index < 60; index++) root.append(createFakeElement('button', { text: `Background ${index}` }));
+  const dialog = root.append(createFakeElement('section', { role: 'dialog', 'aria-modal': 'true' }));
+  dialog.append(createFakeElement('button', { text: 'Confirm dialog' }));
+  const snap = withFakeTree(root, () => __test.pageSnapshot(null, false, null, { max_nodes: 3 }));
+  assert.deepEqual(snap.tree.map((node) => node.label), ['Confirm dialog', 'Background 0', 'Background 1']);
+  assert.equal(snap.candidates_total, 61);
+  assert.equal(snap.nodes_truncated, true);
+  assert.equal(snap.node_limit, 3);
+});
+
+test('pageSnapshot prioritizes visible menu and listbox options once, ahead of their containers', () => {
+  for (const attrs of [{ role: 'listbox' }, { role: 'menu' }, { role: 'alertdialog' }, { 'aria-modal': 'true' }]) {
+    const root = createFakeElement('body');
+    root.append(createFakeElement('button', { text: 'Background' }));
+    const overlay = root.append(createFakeElement('div', attrs));
+    overlay.append(createFakeElement('div', { role: 'option', text: 'Choice' }));
+    const snapshot = () => withFakeTree(root, () => pageSnapshot(null, true, null, { max_nodes: 1 }));
+    assert.match(snapshot().tree_text, /^@e1 \[option\] Choice/);
+    overlay.opacity = '0';
+    assert.match(snapshot().tree_text, /^@e1 \[button\] Background/);
+  }
+});
+
+test('pageSnapshot reports visible large canvases for sparse snapshots', () => {
+  const root = createFakeElement('body');
+  const canvas = root.append(createFakeElement('canvas', {}, { width: 600, height: 400 }));
+  canvas.width = 600;
+  canvas.height = 400;
+  const snap = withFakeTree(root, () => __test.pageSnapshot(null, true));
+  assert.deepEqual(snap.canvas_detected, { count: 1, largest: { width: 600, height: 400 } });
+  assert.match(snap.tree_text, /\[canvas_detected: 600x400 — use screenshot or coordinate click\]$/);
+  root.append(createFakeElement('canvas', {}, { width: 800, height: 100 }));
+  root.append(createFakeElement('canvas', {}, { width: 99, height: 900 }));
+  root.append(createFakeElement('canvas', {}, { width: 900, height: 900 })).opacity = '0';
+  const snapshot = () => withFakeTree(root, () => pageSnapshot(null, false));
+  for (let index = 0; index < 2; index++) root.append(createFakeElement('button'));
+  assert.deepEqual(snapshot().canvas_detected, { count: 2, largest: { width: 600, height: 400 } });
+  root.append(createFakeElement('button'));
+  assert.equal(snapshot().canvas_detected, undefined);
+});
+
+test('pageResolveClick falls back from a degenerate DummyInput to its select control', () => {
+  const root = createFakeElement('body');
+  const control = root.append(createFakeElement('div', { class: 'select-control' }, { width: 160, height: 36 }));
+  const wrapper = control.append(createFakeElement('div'));
+  const dummy = wrapper.append(createFakeElement('input', { id: 'dummy' }, { width: 0.01, height: 0.19 }));
+  dummy.opacity = '0';
+  withFakeTree(root, (document) => {
+    dummy.disabled = true;
+    assert.equal(pageResolveClick('#dummy').blocked, 'disabled');
+    dummy.disabled = false;
+    const blocker = root.append(createFakeElement('div'));
+    document.elementFromPoint = () => blocker;
+    assert.equal(pageResolveClick('#dummy').blocked, 'occluded');
+    document.elementFromPoint = () => control;
+    const result = __test.pageResolveClick('#dummy');
+    assert.equal(result.success, true);
+    assert.equal(result.fallback_from_degenerate, true);
+    assert.equal(control.clicked, true);
+    assert.equal(dummy.clicked, undefined);
+  });
+});
+
+test('pageResolveFill distributes a six digit OTP across maxlength-one inputs', () => {
+  const parent = createFakeElement('div');
+  const inputs = Array.from({ length: 6 }, (_, index) => parent.append(createFakeElement('input', {
+    id: `otp-${index + 1}`, maxlength: '1', type: 'text',
+  })));
+  withFakeTree(parent, () => {
+    const result = __test.pageResolveFill('#otp-1', '482910');
+    assert.equal(result.success, true);
+    assert.equal(result.otp_digits, 6);
+    assert.deepEqual(inputs.map((input) => input.value), [...'482910']);
+    for (const input of inputs) assert.deepEqual(input.events, ['input', 'change']);
+    inputs.at(-1).dispatchEvent = () => { inputs[0].value = ''; };
+    const failure = pageResolveFill('#otp-1', '482910');
+    assert.equal(failure.success, false);
+    assert.equal(failure.error, 'fill_verify_failed');
+  });
+});
+
+test('pageResolveFill groups wrapped OTP cells in form order without crossing another field', () => {
+  const form = createFakeElement('form');
+  const cells = Array.from({ length: 4 }, (_, index) => {
+    if (index === 3) form.append(createFakeElement('textarea'));
+    const wrapper = form.append(createFakeElement('label'));
+    const cell = wrapper.append(createFakeElement('input', { id: `cell-${index}`, maxlength: '1', type: 'tel' }));
+    cell.form = form;
+    return cell;
+  });
+  form.elements = [cells[0], cells[1], cells[2], form.querySelector('textarea'), cells[3]];
+  withFakeTree(form, () => {
+    assert.equal(pageResolveFill('#cell-0', '1234').error, 'fill_verify_failed');
+    assert.deepEqual(cells.map((input) => input.value), ['', '', '', '']);
+    assert.equal(pageResolveFill('#cell-1', '012').otp_digits, 3);
+    assert.deepEqual(cells.map((input) => input.value), ['0', '1', '2', '']);
+  });
+});
+
 test('pageSnapshot flags node-limit truncation instead of silently dropping nodes', () => {
   const snap = withFakeDom(500, () => __test.pageSnapshot(null, false));
   assert.equal(snap.tree.length, 400);
