@@ -73,10 +73,10 @@ export class ModuleManager {
     if (rec.manifest.capabilities.includes('cdp') && !approveCdp) return resultError(error(MODULE_ERROR_CODES.CDP_NOT_APPROVED, `Module '${name}' requests chrome.debugger approval`, name, rec.manifest.version, true));
     if (rec.manifest.capabilities.includes('cdp')) rec.cdpApproved = true;
     if (!rec.impl) { try { rec.impl = await import(`${pathToFileURL(path.join(rec.root, 'impl.mjs')).href}?v=${Date.now()}`); } catch (e) { return resultError(error(MODULE_ERROR_CODES.MODULE_INVALID, `Cannot load module '${name}': ${e.message}`, name, rec.manifest.version)); } }
-    rec.active = true; rec.degraded = false; rec.reason = null; rec.failures = 0; return { ok: true, module: { name, version: rec.manifest.version }, tools: rec.manifest.tools.map(t => `${name}.${t.name}`) };
+    rec.active = true; rec.degraded = false; rec.reason = null; rec.failures = 0; return { ok: true, module: { name, version: rec.manifest.version }, tools: rec.manifest.tools.map(t => `${name}__${t.name}`) };
   }
   deactivate(name) { const rec = this.get(name); if (!rec) return resultError(error(MODULE_ERROR_CODES.MODULE_NOT_FOUND, `Module '${name}' was not found`, name)); rec.active = false; return { ok: true, module: name }; }
-  toolDefinitions() { this.scan(); const out = []; for (const rec of this.records.values()) if (rec.active && rec.manifest && !rec.degraded) for (const t of rec.manifest.tools) out.push({ name: `${rec.manifest.name}.${t.name}`, description: t.description || `Scenario module tool ${t.name}`, inputSchema: t.inputSchema || { type: 'object', properties: {}, additionalProperties: true }, module: rec.manifest.name, version: rec.manifest.version, tool: t.name }); return out; }
+  toolDefinitions() { this.scan(); const out = []; for (const rec of this.records.values()) if (rec.active && rec.manifest && !rec.degraded) for (const t of rec.manifest.tools) out.push({ name: `${rec.manifest.name}__${t.name}`, description: t.description || `Scenario module tool ${t.name}`, inputSchema: t.inputSchema || { type: 'object', properties: {}, additionalProperties: true }, module: rec.manifest.name, version: rec.manifest.version, tool: t.name }); return out; }
   authorize(name, origin, capability) {
     const rec = this.get(name); if (!rec?.manifest) return error(MODULE_ERROR_CODES.MODULE_NOT_FOUND, `Module '${name}' was not found`, name);
     if (!rec.active) return error(MODULE_ERROR_CODES.MODULE_NOT_ACTIVE, `Module '${name}' is not active`, name, rec.manifest.version, true);
@@ -87,7 +87,7 @@ export class ModuleManager {
     return null;
   }
   async call(qualified, args = {}, context = {}) {
-    const [name, ...parts] = String(qualified).split('.'), toolName = parts.join('.'), rec = this.get(name);
+    const rawQualified = String(qualified); const separator = rawQualified.indexOf('__'); const dot = rawQualified.indexOf('.'); const splitAt = separator >= 0 ? separator : dot; const name = splitAt >= 0 ? rawQualified.slice(0, splitAt) : rawQualified; const toolName = splitAt >= 0 ? rawQualified.slice(splitAt + (separator >= 0 ? 2 : 1)) : ''; const rec = this.get(name);
     const auth = this.authorize(name, context.origin, context.capability); if (auth) return resultError(auth);
     const spec = rec?.manifest?.tools.find(t => t.name === toolName); if (!spec) return resultError(error(MODULE_ERROR_CODES.TOOL_NOT_FOUND, `Tool '${qualified}' was not found`, name, rec?.manifest?.version));
     const fn = rec.impl?.[toolName] || rec.impl?.tools?.[toolName]; if (typeof fn !== 'function') return resultError(error(MODULE_ERROR_CODES.MODULE_INVALID, `Tool '${toolName}' has no implementation`, name, rec.manifest.version));

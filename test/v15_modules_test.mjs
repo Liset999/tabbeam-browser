@@ -22,8 +22,11 @@ test('module manager lazy loads, exposes dynamic tools, and wraps untrusted valu
   assert.deepEqual(manager.toolDefinitions(), []);
   const active = await manager.activate('lazy-mod'); assert.equal(active.ok, true);
   assert.equal(fs.existsSync(path.join(dir, 'lazy-mod', 'imported')), true);
-  assert.equal(manager.toolDefinitions()[0].name, 'lazy-mod.probe');
-  const value = await manager.call('lazy-mod.probe', {}, { origin: 'http://localhost', capability: 'dom' });
+  assert.equal(manager.toolDefinitions()[0].name, 'lazy-mod__probe');
+  assert.match(manager.toolDefinitions()[0].name, /^[a-zA-Z0-9_-]+$/);
+  const value = await manager.call('lazy-mod__probe', {}, { origin: 'http://localhost', capability: 'dom' });
+  const oldStyle = await manager.call('lazy-mod.probe', {}, { origin: 'http://localhost', capability: 'dom' });
+  assert.equal(oldStyle.ok, true);
   assert.equal(value.ok, true); assert.equal(value.data.untrustedData, true); assert.equal(value.data.value.command, 'function');
   manager.deactivate('lazy-mod'); assert.deepEqual(manager.toolDefinitions(), []);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -31,7 +34,7 @@ test('module manager lazy loads, exposes dynamic tools, and wraps untrusted valu
 
 test('origin validation fails closed and accepts only loopback dynamic ports', async () => {
   const dir = tempDir(); writeModule(dir); const manager = new ModuleManager({ dir }); await manager.activate('lazy-mod');
-  assert.equal((await manager.call('lazy-mod.probe', {}, {})).error.code, MODULE_ERROR_CODES.ORIGIN_DENIED);
+  assert.equal((await manager.call('lazy-mod__probe', {}, {})).error.code, MODULE_ERROR_CODES.ORIGIN_DENIED);
   const dynamicManifest = JSON.parse(fs.readFileSync(path.join(dir, 'lazy-mod', 'manifest.json'), 'utf8')); dynamicManifest.allowedOrigins = ['http://localhost:*', 'https://localhost:*', 'http://127.0.0.1:*', 'https://127.0.0.1:*']; fs.writeFileSync(path.join(dir, 'lazy-mod', 'manifest.json'), JSON.stringify(dynamicManifest)); manager.scan();
   assert.equal(manager.authorize('lazy-mod', 'http://localhost:5173', 'dom'), null);
   assert.equal(manager.authorize('lazy-mod', 'http://127.0.0.1:3000', 'dom'), null);
@@ -58,10 +61,10 @@ test('capability and exact origin authorization reject unsafe requests', async (
 
 test('failure threshold degrades and short-circuits subsequent calls', async () => {
   const dir = tempDir(); writeModule(dir); const manager = new ModuleManager({ dir, failureThreshold: 2 }); await manager.activate('lazy-mod');
-  const first = await manager.call('lazy-mod.probe', { fail: true }, { origin: 'http://localhost', capability: 'dom' });
-  assert.equal(first.ok, false); const second = await manager.call('lazy-mod.probe', { fail: true }, { origin: 'http://localhost', capability: 'dom' });
+  const first = await manager.call('lazy-mod__probe', { fail: true }, { origin: 'http://localhost', capability: 'dom' });
+  assert.equal(first.ok, false); const second = await manager.call('lazy-mod__probe', { fail: true }, { origin: 'http://localhost', capability: 'dom' });
   assert.equal(second.error.code, MODULE_ERROR_CODES.MODULE_INVALID); assert.equal(manager.get('lazy-mod').degraded, true);
-  const third = await manager.call('lazy-mod.probe', {}, { origin: 'http://localhost', capability: 'dom' });
+  const third = await manager.call('lazy-mod__probe', {}, { origin: 'http://localhost', capability: 'dom' });
   assert.equal(third.error.code, MODULE_ERROR_CODES.MODULE_DEGRADED); assert.equal(third.error.recoverable, true); assert.equal(third.error.details.fallback, 'core');
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -80,6 +83,8 @@ test('install and remove reject traversal names and CLI module lifecycle is end 
   assert.throws(() => removeModule('../escape', dir)); fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(source, { recursive: true, force: true }); fs.rmSync(goodSource, { recursive: true, force: true });
 });
 
+function assertToolNamePattern(lines) { for (const line of lines) for (const tool of line.result?.tools || []) assert.match(tool.name, /^[a-zA-Z0-9_-]+$/); }
+
 async function mcpExchange(env, requests) {
   const child = spawn(process.execPath, [path.resolve('daemon/mcp.mjs')], { env: { ...process.env, TABBEAM_BROWSER_PORT: '65500', TABBEAM_BROWSER_API_TOKEN: '', ...env }, stdio: ['pipe','pipe','pipe'] });
   const out=[]; child.stdout.setEncoding('utf8'); child.stdout.on('data', chunk => { for (const line of chunk.split('\n')) if (line.trim()) out.push(JSON.parse(line)); });
@@ -93,6 +98,7 @@ test('MCP toolsets and capability groups have measurable payload reductions', as
   const core = (await mcpExchange({ TABBEAM_MCP_TOOLSET: 'core' }, [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }]))[0];
   const full = (await mcpExchange({ TABBEAM_MCP_TOOLSET: 'full' }, [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }]))[0];
   const motion = (await mcpExchange({ TABBEAM_MCP_TOOLSET: 'slim', TABBEAM_MCP_CAPS: 'motion' }, [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }]))[0];
+  assertToolNamePattern([slim, core, full, motion]);
   assert.ok(slim.result.tools.length < full.result.tools.length); assert.ok(core.result.tools.length < full.result.tools.length); assert.equal(full.result.tools.length, 34);
   assert.ok(JSON.stringify(slim).length < JSON.stringify(full).length); assert.ok(JSON.stringify(core).length < JSON.stringify(full).length);
   assert.ok(motion.result.tools.some(t => t.name === 'motion_test'));
@@ -107,8 +113,9 @@ test('MCP activation changes tools/list and emits list_changed', async () => {
     { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'modules_deactivate', arguments: { name: 'notify-mod' } } },
     { jsonrpc: '2.0', id: 5, method: 'tools/list' },
   ]);
+assertToolNamePattern(lines);
 assert.ok(lines.some(x => x.method === 'notifications/tools/list_changed'));
-  const activated = lines.find(x => x.id === 2); assert.ok(activated); const payload = JSON.parse(activated.result.content[0].text); assert.equal(payload.ok, true); assert.deepEqual(payload.tools, ['notify-mod.probe']);
+  const activated = lines.find(x => x.id === 2); assert.ok(activated); const payload = JSON.parse(activated.result.content[0].text); assert.equal(payload.ok, true); assert.deepEqual(payload.tools, ['notify-mod__probe']); assert.ok(payload.tools.every(tool => /^[a-zA-Z0-9_-]+$/.test(tool)));
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

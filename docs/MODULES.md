@@ -49,7 +49,7 @@ tabbeam-browser module disable my-module
 tabbeam-browser module remove my-module
 ```
 
-Activation loads the implementation and makes `<module>.<tool>` appear in MCP `tools/list`. Activation and deactivation emit `notifications/tools/list_changed`. A module that reaches the consecutive failure threshold becomes `degraded`, its tools disappear from the list, and calls return `module_degraded` with `recoverable: true` and a core fallback hint.
+Activation loads the implementation and makes `<module>__<tool>` appear in MCP `tools/list`. Activation and deactivation emit `notifications/tools/list_changed`. A module that reaches the consecutive failure threshold becomes `degraded`, its tools disappear from the list, and calls return `module_degraded` with `recoverable: true` and a core fallback hint.
 
 ## Security boundary matrix
 

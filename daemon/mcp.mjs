@@ -774,7 +774,7 @@ async function handleRequest(msg) {
     refreshTools();
     const tool = TOOL_BY_NAME.get(toolName);
     if (!tool) {
-      const moduleName = String(toolName || '').split('.')[0];
+      const rawToolName = String(toolName || ''); const separator = rawToolName.indexOf('__'); const moduleName = separator >= 0 ? rawToolName.slice(0, separator) : rawToolName.split('.')[0];
       const knownModule = moduleManager.get(moduleName);
       const payload = knownModule ? { ok: false, error: { code: 'module_not_active', message: `Module '${moduleName}' is not active`, module: moduleName, version: knownModule.manifest?.version || null, recoverable: true, traceId: crypto.randomUUID() } } : { ok: false, error: { code: 'unknown_tool', message: `Unknown tool: ${toolName}` } };
       return writeRpc({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: JSON.stringify(payload) }] } });
