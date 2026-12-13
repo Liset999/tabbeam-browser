@@ -1,0 +1,41 @@
+{
+  "name": "api-spy",
+  "version": "1.0.0",
+  "description": "Inspect recent JSON and text responses alongside a local page's DOM.",
+  "allowedOrigins": ["http://localhost:*", "https://localhost:*", "http://127.0.0.1:*", "https://127.0.0.1:*"],
+  "capabilities": ["dom"],
+  "tools": [
+    {
+      "name": "install_hook",
+      "description": "Observe future fetch and XHR responses in the current document. Safe to repeat.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "tabId": { "type": "integer" } },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_apis",
+      "description": "List recent response IDs and shapes, optionally filtered by pathname substring. No bodies or query strings.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "tabId": { "type": "integer" }, "path_contains": { "type": "string" } },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "read_api",
+      "description": "Read a recorded response as JSON or bounded text. Truncated bodies are returned as text only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tabId": { "type": "integer" },
+          "id": { "type": "integer", "minimum": 1 },
+          "max_chars": { "type": "integer", "minimum": 1, "maximum": 1000000, "default": 8000 }
+        },
+        "required": ["id"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

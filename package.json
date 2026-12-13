@@ -28,6 +28,7 @@
     "daemon/",
     "daemon/script-runner.mjs",
     "daemon/trajectory.mjs",
+    "daemon/policy.mjs",
     "extension/",
     "!extension/pairing.local.json",
     "scripts/benchmark.mjs",
@@ -38,6 +39,7 @@
     "modules/",
     "modules/scroll-collector/",
     "modules/webmcp-bridge/",
+    "modules/api-spy/",
     "docs/MODULES.md",
     "extension/lib/"
   ],
