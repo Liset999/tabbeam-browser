@@ -36,9 +36,11 @@ const attachedDebuggers = new Set();
 const networkCaptures = new Map(); // tabId -> { active, requests: Map<reqId, obj>, order: [] }
 const snapshotCursors = new Map(); // cursorId -> { url, title, text, createdAt }
 const snapshotBaselines = new Map(); // `${sessionName}:${tabId}:${key}` -> { url, lines, tree }
+const snapshotStates = new Map(); // tabId -> { snapshot_gen, lastUrl, lastLines, lastScrollY, lastDialogOpen, optionsKey }
 const snapshotCache = new Map();
 const recentDownloads = new Map();
 const navigationDialogWaiters = new Map();
+const dialogOpenTabs = new Set();
 const busyTabs = new Map(); // tabId -> { depth, timer, shown }
 const tabQueues = new Map();
 const armedDialogHandlers = new Map(); // tabId -> { accept, promptText, handled: [] }
@@ -127,6 +129,8 @@ async function ensureSessionTab(sessionName, tabId) {
 }
 function clearTabRuntimeState(tabId) {
   tabQueues.delete(tabId);
+  snapshotStates.delete(tabId);
+  dialogOpenTabs.delete(tabId);
   armedDialogHandlers.delete(tabId);
   attachedDebuggers.delete(tabId);
   networkCaptures.delete(tabId);
@@ -295,6 +299,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   const tabId = source?.tabId;
   if (tabId == null) return;
   if (method === 'Page.javascriptDialogOpening') {
+    dialogOpenTabs.add(tabId);
     const handler = armedDialogHandlers.get(tabId);
     if (handler) {
       const accept = handler.accept !== false;
@@ -312,6 +317,10 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
     } else {
       navigationDialogWaiters.get(tabId)?.(params);
     }
+    return;
+  }
+  if (method === 'Page.javascriptDialogClosed') {
+    dialogOpenTabs.delete(tabId);
     return;
   }
   const cap = networkCaptures.get(tabId);
@@ -733,6 +742,20 @@ function parseFrameArg(frameArg) {
 async function runOnTargetElement(tabId, selector, func, extraArgs = [], { frame = null, timeoutMs = 15000 } = {}) {
   const parsed = parseRefSelector(selector);
   if (parsed.isRef) {
+    const generation = snapshotStates.get(tabId)?.snapshot_gen || 0;
+    if (generation > 1) {
+      const refExists = await runInPage(tabId, pageHasElement, [parsed.localSelector], 'ISOLATED', {
+        timeoutMs: Math.min(timeoutMs, 5000),
+        frameId: parsed.frameId,
+      }).catch(() => false);
+      if (!refExists) {
+        return {
+          frameId: parsed.frameId,
+          selector: parsed.localSelector,
+          res: { success: false, notFound: true, ref_stale: true, error: `ref_stale: ${selector} is not in the current snapshot ref table; re-run snapshot` },
+        };
+      }
+    }
     const res = await runInPage(tabId, func, [parsed.localSelector, ...extraArgs], 'ISOLATED', {
       timeoutMs,
       frameId: parsed.frameId,
@@ -911,53 +934,85 @@ async function typeTextViaCdp(tabId, text, delayMs = 0, pressEnter = false) {
     await cdpSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   }
 }
-function computeSnapshotDelta(sessionName, tabId, optKey, snap, ariaMode) {
-  const cacheKey = `${sessionName}:${tabId}:${optKey}`;
-  const prev = snapshotBaselines.get(cacheKey);
-  const currLines = ariaMode
+function snapshotLines(snap, ariaMode) {
+  return ariaMode
     ? String(snap.tree_text || '').split('\n').filter(Boolean)
     : (Array.isArray(snap.tree) ? snap.tree.map((n) => JSON.stringify(n)) : []);
-  snapshotBaselines.set(cacheKey, { tabId, url: snap.url, lines: currLines, tree: snap.tree || null });
-  if (snapshotBaselines.size > 64) {
-    snapshotBaselines.delete(snapshotBaselines.keys().next().value);
+}
+function snapshotHasOpenDialog(snap) {
+  if (Array.isArray(snap?.tree) && snap.tree.some((node) => /^(?:dialog|alertdialog)$/i.test(String(node?.role || '')))) return true;
+  return /\[(?:dialog|alertdialog)\]/i.test(String(snap?.tree_text || ''));
+}
+function computeSnapshotDelta(tabId, snap, ariaMode, scrollY, enabled, forcedFull, optionsKey, legacyDelta) {
+  const prev = snapshotStates.get(tabId);
+  const currLines = snapshotLines(snap, ariaMode);
+  const currentDialogOpen = dialogOpenTabs.has(tabId) || snapshotHasOpenDialog(snap);
+  const currentUrl = String(snap.url || '');
+  const currentScrollY = Number.isFinite(Number(scrollY)) ? Number(scrollY) : 0;
+  const snapshotGen = (prev?.snapshot_gen || 0) + 1;
+  const refKey = (line) => /^(@e(?:f-?\d+-)?\d+)\b/.exec(line)?.[1] || null;
+  let reason = null;
+  if (!prev) reason = 'initial';
+  else if (!enabled || forcedFull) reason = 'forced_full';
+  else if (prev.lastUrl !== currentUrl) reason = 'url_changed';
+  else if (!prev.lastDialogOpen && currentDialogOpen) reason = 'dialog_opened';
+  else if (Math.abs(currentScrollY - prev.lastScrollY) > 80) reason = 'scroll_changed';
+  else if (prev.optionsKey !== optionsKey) reason = 'forced_full';
+
+  const nextState = {
+    snapshot_gen: snapshotGen,
+    lastUrl: currentUrl,
+    lastLines: currLines,
+    lastScrollY: currentScrollY,
+    lastDialogOpen: currentDialogOpen,
+    optionsKey,
+  };
+  const saveState = () => {
+    snapshotStates.set(tabId, nextState);
+  };
+  if (reason) {
+    saveState();
+    return { ...snap, snapshot_mode: 'full', snapshot_gen: snapshotGen, invalidate_reason: reason, ...(enabled ? { delta: false } : {}) };
   }
-  if (!prev || prev.url !== snap.url) {
-    return { ...snap, delta: false };
+
+  const prevByRef = new Map(prev.lastLines.map((line) => [refKey(line) || `line:${line}`, line]));
+  const currByRef = new Map(currLines.map((line) => [refKey(line) || `line:${line}`, line]));
+  const changes = [];
+  for (const [key, line] of currByRef) {
+    if (!prevByRef.has(key)) changes.push(`+ ${line}`);
+    else if (prevByRef.get(key) !== line) changes.push(`~ ${line}`);
   }
-  const prevSet = new Set(prev.lines);
-  const currSet = new Set(currLines);
-  const addedOrChanged = currLines.filter((l) => !prevSet.has(l));
-  const removedCount = prev.lines.filter((l) => !currSet.has(l)).length;
-  if (addedOrChanged.length === 0 && removedCount === 0) {
-    return { url: snap.url, title: snap.title, delta: true, unchanged: true };
+  const removedRefs = [];
+  for (const key of prevByRef.keys()) {
+    if (currByRef.has(key)) continue;
+    const ref = key.startsWith('line:') ? null : key;
+    if (ref) {
+      changes.push(`- ${ref}`);
+      removedRefs.push(ref);
+    }
   }
-  if (addedOrChanged.length > currLines.length * 0.7) {
-    return { ...snap, delta: false };
+  if (changes.length > 0 && changes.length >= currLines.length * 0.7) {
+    saveState();
+    return { ...snap, snapshot_mode: 'full', snapshot_gen: snapshotGen, invalidate_reason: 'diff_too_large', ...(enabled ? { delta: false } : {}) };
   }
-  return ariaMode
-    ? {
-        url: snap.url,
-        title: snap.title,
-        delta: true,
-        unchanged: false,
-        changed_text: addedOrChanged.join('\n'),
-        removed_count: removedCount,
-      }
-    : {
-        url: snap.url,
-        title: snap.title,
-        delta: true,
-        unchanged: false,
-        changed_nodes: addedOrChanged.map((s) => JSON.parse(s)),
-        removed_count: removedCount,
-      };
+  saveState();
+  const diffText = changes.length ? changes.join('\n') : `(no DOM changes since gen ${prev.snapshot_gen})`;
+  return {
+    snapshot_mode: 'delta',
+    snapshot_gen: snapshotGen,
+    invalidate_reason: null,
+    state_card: { url: snap.url, title: snap.title, snapshot_gen: snapshotGen },
+    ...(legacyDelta ? {} : { tree_text: diffText }),
+    ...(legacyDelta ? { delta: true, unchanged: changes.length === 0, changed_text: diffText, removed_count: removedRefs.length } : {}),
+    ...(snap.canvas_detected ? { canvas_detected: snap.canvas_detected } : {}),
+  };
 }
 function snapshotNodeLimit(value) {
   const limit = Number(value);
   return Number.isInteger(limit) && limit > 0 ? Math.min(limit, 400) : 400;
 }
 function snapshotCacheKey(sessionName, tabId, targetUrl, args = {}) {
-  if (args.cursor || args.delta || args.ref) return null;
+  if (args.cursor || args.delta !== undefined || args.full === true || args.ref) return null;
   return `${sessionName}:${tabId}:${targetUrl || ''}:${JSON.stringify({
     interactive: Boolean(args.interactive),
     viewport_only: Boolean(args.viewport_only),
@@ -1303,7 +1358,7 @@ async function executeCommand(action, args, sessionName) {
       const targetTab = await ensureTabExists(tabId);
       const cacheKey = snapshotCacheKey(sessionName, tabId, targetTab.url, args);
       const cachedSnapshot = cacheKey ? snapshotCache.get(cacheKey) : null;
-      if (cachedSnapshot && cachedSnapshot.expires > Date.now()) return cachedSnapshot.value;
+      const useCachedSnapshot = Boolean(cachedSnapshot && cachedSnapshot.expires > Date.now());
       if (cacheKey) snapshotCache.delete(cacheKey);
       const now = Date.now();
       for (const [id, cached] of snapshotCursors) {
@@ -1325,6 +1380,7 @@ async function executeCommand(action, args, sessionName) {
           tree_text: chunk,
           truncated,
           ...(truncated ? { next_cursor: args.cursor } : {}),
+          ...(cached.snapshot_meta || {}),
         };
       }
       const ariaMode = args.format !== 'tree';
@@ -1338,7 +1394,9 @@ async function executeCommand(action, args, sessionName) {
       };
       const scopeSelector = args.selector ? String(args.selector) : null;
       let snap;
-      if (args.ref) {
+      if (useCachedSnapshot) {
+        snap = { ...cachedSnapshot.value };
+      } else if (args.ref) {
         const parsed = parseRefSelector(args.ref);
         const single = await runInPage(tabId, pageSnapshot, [parsed.localSelector, ariaMode, scopeSelector, snapOpts], 'ISOLATED', {
           frameId: parsed.frameId ?? 0,
@@ -1431,11 +1489,20 @@ async function executeCommand(action, args, sessionName) {
           if (largest) snap.canvas_detected = { count, largest };
         }
       }
-      if (args.delta && snap) {
-        const optKey = `${ariaMode ? 'compact' : 'tree'}:${Boolean(snapOpts.interactive)}:${Boolean(snapOpts.viewportOnly)}:${snapOpts.depth ?? ''}:${NODE_LIMIT}:${scopeSelector || ''}:${args.ref || ''}`;
-        const deltaResult = computeSnapshotDelta(sessionName, tabId, optKey, snap, ariaMode);
-        if (deltaResult.delta) return snap.canvas_detected ? { ...deltaResult, canvas_detected: snap.canvas_detected } : deltaResult;
-        snap = deltaResult;
+      if (!snap) return snap;
+      const optionsKey = `${ariaMode}:${Boolean(snapOpts.interactive)}:${Boolean(snapOpts.viewportOnly)}:${snapOpts.depth ?? ''}:${NODE_LIMIT}:${scopeSelector || ''}:${args.ref || ''}`;
+      const scrollMetrics = await runInPage(tabId, pageScrollMetrics, [], 'ISOLATED', { timeoutMs: 3000 }).catch(() => null);
+      const deltaEnabled = args.delta === true || args.delta === 'auto';
+      const forceFull = args.delta === false || args.full === true;
+      const rawSnap = { ...snap };
+      snap = computeSnapshotDelta(tabId, snap, ariaMode, scrollMetrics?.scrollY, deltaEnabled, forceFull, optionsKey, args.delta === true);
+      const snapshotMeta = {
+        snapshot_mode: snap.snapshot_mode,
+        snapshot_gen: snap.snapshot_gen,
+        invalidate_reason: snap.invalidate_reason,
+      };
+      if (deltaEnabled && snap.snapshot_mode === 'delta') {
+        return snap;
       }
       if (ariaMode && snap?.tree_text) {
         const maxChars = Math.min(60000, Math.max(500, Number(args.max_chars) || 60000));
@@ -1448,6 +1515,7 @@ async function executeCommand(action, args, sessionName) {
             title: snap.title,
             text: snap.tree_text,
             offset: maxChars,
+            snapshot_meta: snapshotMeta,
           });
           return {
             url: snap.url,
@@ -1456,6 +1524,7 @@ async function executeCommand(action, args, sessionName) {
             truncated: true,
             next_cursor: cursorId,
             frames: snap.frames,
+            ...snapshotMeta,
             ...(snap.canvas_detected ? { canvas_detected: snap.canvas_detected } : {}),
             ...(snap.nodes_truncated
               ? { nodes_truncated: true, node_limit: snap.node_limit, candidates_total: snap.candidates_total }
@@ -1464,7 +1533,7 @@ async function executeCommand(action, args, sessionName) {
         }
       }
       if (cacheKey && snap) {
-        snapshotCache.set(cacheKey, { tabId, expires: Date.now() + 250, value: snap });
+        snapshotCache.set(cacheKey, { tabId, expires: Date.now() + 250, value: rawSnap });
         if (snapshotCache.size > 32) snapshotCache.delete(snapshotCache.keys().next().value);
       }
       return snap;
@@ -2124,7 +2193,7 @@ async function executeCommand(action, args, sessionName) {
         timeoutMs: 10000,
       });
       const rect = target.res;
-      if (!rect?.found) throw new Error(`Element not found: ${args.selector}`);
+      if (!rect?.found) throw new Error(rect?.error || `Element not found: ${args.selector}`);
       await maybeRenderAiCursor(tabId, args, sessionName, 'Hovering...', { x: rect.x, y: rect.y });
       const wasAttached = attachedDebuggers.has(tabId);
       try {
@@ -2936,6 +3005,7 @@ export const __test = {
   tabQueues,
   snapshotCursors,
   snapshotBaselines,
+  snapshotStates,
   snapshotCache,
   snapshotCacheKey,
   recentDownloads,

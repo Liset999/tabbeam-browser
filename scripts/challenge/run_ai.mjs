@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Scheme B: AI-driven browser capability challenge runner using DeepSeek via Magpie gateway + Tabbeam tools.
-// Usage: node scripts/challenge/run_ai.mjs [--rounds 1] [--cursor auto|off|on] [--rss] [--levels L1_long_form,...] [--out docs/assets/challenge-ai-tabbeam-deepseek.json]
+// Usage: node scripts/challenge/run_ai.mjs [--rounds 1] [--cursor auto|off|on] [--rss] [--delta] [--levels L1_long_form,...] [--out docs/assets/challenge-ai-tabbeam-deepseek.json]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { startChallengeServer, LEVELS } from './server.mjs';
@@ -23,6 +24,7 @@ const CURSOR = opt('--cursor', argv.includes('--cursor') ? '' : 'auto');
 if (!['auto', 'on', 'off'].includes(CURSOR)) throw new Error('--cursor expects auto, on or off');
 const ENABLE_BATCH = !process.argv.includes('--no-batch');
 const WITH_SCRIPT = process.argv.includes('--with-script');
+const ENABLE_DELTA = process.argv.includes('--delta');
 const OUT = opt('--out', path.resolve('docs/assets/challenge-ai-tabbeam-deepseek-v1.4.6.json'));
 const FILTER = opt('--levels', '')
   ? new Set(opt('--levels', '').split(',').map((s) => s.trim()).filter(Boolean))
@@ -39,7 +41,7 @@ const BASE_AI_TOOLS = [
         properties: {
           interactive: { type: 'boolean' },
           selector: { type: 'string' },
-          delta: { type: 'boolean' },
+          delta: { oneOf: [{ type: 'boolean' }, { type: 'string', enum: ['auto'] }] },
           tabId: { type: 'number' },
         },
       },
@@ -358,6 +360,11 @@ const AI_TOOLS = [
   ...(WITH_SCRIPT ? [RUN_SCRIPT_AI_TOOL] : []),
 ];
 
+export function applySnapshotDeltaDefault(name, args, enabled) {
+  if (enabled && name === 'snapshot' && args.delta == null) return { ...args, delta: 'auto' };
+  return args;
+}
+
 function chromeVersion() {
   try {
     return execFileSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--version'], {
@@ -559,6 +566,7 @@ async function runAiLevel(levelId, srv, run, sessionId) {
         } catch {
           args = {};
         }
+        args = applySnapshotDeltaDefault(name, args, ENABLE_DELTA);
         // Default tabId if omitted for tab-scoped actions
         if (name !== 'list_browser_tabs' && name !== 'attach_tab' && name !== 'wait_for_download' && args.tabId == null) {
           args.tabId = tabId;
@@ -686,6 +694,7 @@ async function main() {
     llm_base_url: LLM_BASE_URL,
     llm_model: LLM_MODEL,
     batch_enabled: ENABLE_BATCH,
+    delta: ENABLE_DELTA,
     cursor: CURSOR,
     foreground: process.env.TABBEAM_CHALLENGE_FOREGROUND === '1',
     navigate: { wait_until: 'domcontentloaded', wait_for: 'body' },
@@ -762,7 +771,9 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
