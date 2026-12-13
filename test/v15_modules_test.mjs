@@ -321,8 +321,10 @@ test('scroll-collector deduplicates recycled virtual list DOM across scrolls and
     },
   };
 
+  let evaluateCalls = 0;
   const context = {
     command: async (action, args, opts) => {
+      evaluateCalls += 1;
       assert.equal(action, 'evaluate');
       assert.equal(opts.capability, 'dom');
       const savedDoc = globalThis.document;
@@ -344,9 +346,10 @@ test('scroll-collector deduplicates recycled virtual list DOM across scrolls and
     key_attr: 'data-id',
     max_items: 50,
     max_scrolls: 20,
-    interval_ms: 20,
+    interval_ms: 5,
   }, context);
 
+  assert.equal(evaluateCalls, 1);
   assert.equal(res.count, 6);
   assert.deepEqual(res.items.map((x) => x.key), ['id-1', 'id-2', 'id-3', 'id-4', 'id-5', 'id-6']);
   assert.equal(res.items[0].text, 'Alpha 1');
@@ -356,16 +359,61 @@ test('scroll-collector deduplicates recycled virtual list DOM across scrolls and
   assert.equal(res.scrolls, 4);
 
   stage = 0;
+  evaluateCalls = 0;
   const capped = await collect_list({
     selector: '#virtual-list',
     key_attr: 'data-id',
     max_items: 4,
     max_scrolls: 20,
-    interval_ms: 20,
+    interval_ms: 5,
   }, context);
+  assert.equal(evaluateCalls, 1);
   assert.equal(capped.count, 4);
   assert.equal(capped.truncated, true);
   assert.deepEqual(capped.items.map((x) => x.key), ['id-1', 'id-2', 'id-3', 'id-4']);
+
+  // Verify default window scroll path (no selector) runs in a single evaluate call with window.scrollBy(0, amount)
+  evaluateCalls = 0;
+  let winY = 0;
+  const winContext = {
+    command: async (action, args, opts) => {
+      evaluateCalls += 1;
+      assert.equal(action, 'evaluate');
+      assert.equal(opts.capability, 'dom');
+      const savedDoc = globalThis.document;
+      const savedWin = globalThis.window;
+      try {
+        const winStages = [
+          { y: 0, h: 1000, rows: [makeRow('w-1', 'Win 1'), makeRow('w-2', 'Win 2')] },
+          { y: 400, h: 1000, rows: [makeRow('w-2', 'Win 2'), makeRow('w-3', 'Win 3')] },
+          { y: 400, h: 1000, rows: [makeRow('w-2', 'Win 2'), makeRow('w-3', 'Win 3')] },
+          { y: 400, h: 1000, rows: [makeRow('w-2', 'Win 2'), makeRow('w-3', 'Win 3')] },
+        ];
+        let winIdx = 0;
+        globalThis.window = {
+          innerHeight: 500,
+          get scrollY() { return winStages[winIdx].y; },
+          scrollBy(_dx, _dy) { if (winIdx < winStages.length - 1) winIdx += 1; winY = winStages[winIdx].y; },
+          dispatchEvent() {},
+        };
+        globalThis.document = {
+          scrollingElement: { get scrollHeight() { return winStages[winIdx].h; }, clientHeight: 500 },
+          querySelectorAll: (sel) => (sel === '*' ? [] : winStages[winIdx].rows),
+        };
+        const value = await (0, eval)(args.code);
+        return { ok: true, data: { value } };
+      } finally {
+        globalThis.document = savedDoc;
+        globalThis.window = savedWin;
+      }
+    },
+  };
+  const winRes = await collect_list({ key_attr: 'data-id', max_scrolls: 10 }, winContext);
+  assert.equal(evaluateCalls, 1);
+  assert.equal(winY, 400);
+  assert.equal(winRes.count, 3);
+  assert.equal(winRes.stalled, true);
+  assert.equal(winRes.scrolls, 3);
 });
 
 test('webmcp-bridge discovers Chrome 160 getter tools with waitForToolsUntil and handles call_tool execution + errors', async () => {

@@ -19,15 +19,25 @@ function commandValue(reply) {
   return reply?.data?.value ?? reply?.value ?? reply?.data ?? reply;
 }
 
-function buildStepCode({ selector, itemSelector, keyAttr, includeAttrs, doScroll, deltaY, intervalMs }) {
+function buildCollectCode({
+  selector,
+  itemSelector,
+  keyAttr,
+  includeAttrs,
+  maxItems,
+  maxScrolls,
+  intervalMs,
+  deltaY,
+}) {
   return `(async () => {
     const containerSel = ${JSON.stringify(selector)};
     const itemSel = ${JSON.stringify(itemSelector)};
     const keyAttr = ${JSON.stringify(keyAttr)};
     const extraAttrs = ${JSON.stringify(includeAttrs)};
-    const doScroll = ${JSON.stringify(Boolean(doScroll))};
-    const explicitDelta = ${JSON.stringify(deltaY)};
+    const maxItems = ${JSON.stringify(maxItems)};
+    const maxScrolls = ${JSON.stringify(maxScrolls)};
     const waitMs = ${JSON.stringify(intervalMs)};
+    const explicitDelta = ${JSON.stringify(deltaY)};
 
     const getShadow = (el) => {
       if (!el || el.nodeType !== 1) return null;
@@ -94,24 +104,73 @@ function buildStepCode({ selector, itemSelector, keyAttr, includeAttrs, doScroll
 
     const container = containerSel ? findContainer(document, containerSel) : null;
     if (containerSel && !container) {
-      return { missingContainer: true };
+      return { items: [], count: 0, scrolls: 0, stalled: true, truncated: false, error: 'container_not_found' };
     }
 
     const docEl = document.scrollingElement || document.documentElement || document.body || {};
-    if (doScroll) {
-      const step = explicitDelta !== null
-        ? explicitDelta
-        : Math.max(120, Math.round(((container ? container.clientHeight : (typeof window !== 'undefined' ? window.innerHeight : 0)) || docEl.clientHeight || 600) * 0.85));
+    const seen = new Map();
+    let hitMaxItems = false;
+
+    const extractVisible = () => {
+      const nodes = queryItems(container || document, itemSel);
+      for (const el of nodes) {
+        if (!el || el.closest?.('[data-tabbeam-ui]')) continue;
+        const rawText = el.innerText ?? el.textContent ?? '';
+        const text = String(rawText).replace(/\\s+/g, ' ').trim();
+        const directHref = el.getAttribute?.('href');
+        const linkHref = directHref || el.querySelector?.('a[href]')?.getAttribute?.('href') || null;
+        const keyVal = keyAttr ? el.getAttribute?.(keyAttr) : null;
+        const trimmedKeyAttr = keyVal != null ? String(keyVal).trim() : '';
+        const key = trimmedKeyAttr || text.toLowerCase() || (linkHref ? String(linkHref) : '');
+        if (!key || seen.has(key)) continue;
+
+        if (seen.size >= maxItems) {
+          hitMaxItems = true;
+          return;
+        }
+
+        const attrs = {};
+        if (trimmedKeyAttr) attrs[keyAttr] = trimmedKeyAttr;
+        for (const attrName of extraAttrs) {
+          const v = el.getAttribute?.(attrName);
+          if (v != null && v !== '') attrs[attrName] = String(v);
+        }
+
+        const record = { key, text };
+        if (linkHref) record.href = String(linkHref);
+        if (Object.keys(attrs).length > 0) record.attrs = attrs;
+        seen.set(key, record);
+        if (seen.size >= maxItems) {
+          hitMaxItems = true;
+        }
+      }
+    };
+
+    const readMetrics = () => ({
+      scrollTop: Math.round(
+        container
+          ? Number(container.scrollTop || 0)
+          : Number((typeof window !== 'undefined' ? window.scrollY : undefined) ?? docEl.scrollTop ?? 0),
+      ),
+      scrollHeight: Math.round(
+        container
+          ? Number(container.scrollHeight || 0)
+          : Number(docEl.scrollHeight ?? document.body?.scrollHeight ?? 0),
+      ),
+    });
+
+    const scrollOnce = () => {
+      const fallbackView = (container ? container.clientHeight : (typeof window !== 'undefined' ? window.innerHeight : 0)) || docEl.clientHeight || 600;
+      const step = explicitDelta !== null ? explicitDelta : Math.max(120, Math.round(fallbackView * 0.85));
       if (container) {
-        if (typeof container.scrollBy === 'function') {
-          container.scrollBy({ top: step, behavior: 'instant' });
-        } else {
-          const nextTop = Number(container.scrollTop || 0) + step;
-          if (typeof container.scrollTo === 'function') {
-            container.scrollTo({ top: nextTop, behavior: 'instant' });
-          } else {
-            container.scrollTop = nextTop;
-          }
+        const desc = Object.getOwnPropertyDescriptor(container, 'scrollTop');
+        const canAssignScrollTop = !desc || Boolean(desc.set) || Boolean(desc.writable);
+        if (canAssignScrollTop) {
+          container.scrollTop = Number(container.scrollTop || 0) + step;
+        } else if (typeof container.scrollBy === 'function') {
+          container.scrollBy(0, step);
+        } else if (typeof container.scrollTo === 'function') {
+          container.scrollTo({ top: Number(container.scrollTop || 0) + step, behavior: 'instant' });
         }
         if (typeof container.dispatchEvent === 'function') {
           container.dispatchEvent(typeof Event === 'function' ? new Event('scroll') : { type: 'scroll' });
@@ -119,9 +178,9 @@ function buildStepCode({ selector, itemSelector, keyAttr, includeAttrs, doScroll
       } else {
         const curTop = Number((typeof window !== 'undefined' ? window.scrollY : undefined) ?? docEl.scrollTop ?? 0);
         if (typeof window !== 'undefined' && typeof window.scrollBy === 'function') {
-          window.scrollBy({ top: step, behavior: 'instant' });
+          window.scrollBy(0, step);
         } else if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-          window.scrollTo({ top: curTop + step, behavior: 'instant' });
+          window.scrollTo(0, curTop + step);
         } else {
           docEl.scrollTop = curTop + step;
         }
@@ -129,58 +188,52 @@ function buildStepCode({ selector, itemSelector, keyAttr, includeAttrs, doScroll
           window.dispatchEvent(typeof Event === 'function' ? new Event('scroll') : { type: 'scroll' });
         }
       }
+    };
+
+    extractVisible();
+    let { scrollTop: prevTop, scrollHeight: prevHeight } = readMetrics();
+    let scrolls = 0;
+    let stalled = false;
+    let unchangedCount = 0;
+
+    for (let i = 0; i < maxScrolls && !hitMaxItems; i += 1) {
+      scrollOnce();
+      scrolls += 1;
       if (waitMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, waitMs));
       }
-    }
+      extractVisible();
+      if (hitMaxItems) break;
 
-    const scrollTop = Math.round(
-      container
-        ? Number(container.scrollTop || 0)
-        : Number((typeof window !== 'undefined' ? window.scrollY : undefined) ?? docEl.scrollTop ?? 0),
-    );
-    const scrollHeight = Math.round(
-      container
-        ? Number(container.scrollHeight || 0)
-        : Number(docEl.scrollHeight ?? document.body?.scrollHeight ?? 0),
-    );
-
-    const nodes = queryItems(container || document, itemSel);
-    const entries = [];
-    for (const el of nodes) {
-      if (!el || el.closest?.('[data-tabbeam-ui]')) continue;
-      const rawText = el.innerText ?? el.textContent ?? '';
-      const text = String(rawText).replace(/\\s+/g, ' ').trim();
-      const directHref = el.getAttribute?.('href');
-      const linkHref = directHref || el.querySelector?.('a[href]')?.getAttribute?.('href') || null;
-      const keyVal = keyAttr ? el.getAttribute?.(keyAttr) : null;
-      const trimmedKeyAttr = keyVal != null ? String(keyVal).trim() : '';
-      const key = trimmedKeyAttr || text.toLowerCase() || (linkHref ? String(linkHref) : '');
-      if (!key) continue;
-
-      const attrs = {};
-      if (trimmedKeyAttr) attrs[keyAttr] = trimmedKeyAttr;
-      for (const attrName of extraAttrs) {
-        const v = el.getAttribute?.(attrName);
-        if (v != null && v !== '') attrs[attrName] = String(v);
+      const { scrollTop: curTop, scrollHeight: curHeight } = readMetrics();
+      if (curTop === prevTop && curHeight === prevHeight) {
+        unchangedCount += 1;
+        if (unchangedCount >= 2) {
+          stalled = true;
+          break;
+        }
+      } else {
+        unchangedCount = 0;
       }
-      const entry = { key, text };
-      if (linkHref) entry.href = String(linkHref);
-      if (Object.keys(attrs).length > 0) entry.attrs = attrs;
-      entries.push(entry);
+      prevTop = curTop;
+      prevHeight = curHeight;
     }
 
+    const items = Array.from(seen.values());
+    const truncated = Boolean(hitMaxItems || (!stalled && maxScrolls > 0 && scrolls >= maxScrolls));
     return {
-      missingContainer: false,
-      scrollTop,
-      scrollHeight,
-      entries,
+      items,
+      count: items.length,
+      scrolls,
+      stalled,
+      truncated,
     };
   })()`;
 }
 
 /**
- * Scroll a container or document across virtualized renders and collect deduplicated list items.
+ * Scroll a container or document across virtualized renders in a single in-page evaluate loop
+ * and return deduplicated list items.
  */
 export async function collect_list(args = {}, context = {}) {
   const command = commandRequired(context);
@@ -195,87 +248,37 @@ export async function collect_list(args = {}, context = {}) {
   const rawMaxItems = Number(args.max_items);
   const maxItems = Math.min(1000, Math.max(1, Number.isFinite(rawMaxItems) ? Math.round(rawMaxItems) : 200));
   const rawMaxScrolls = Number(args.max_scrolls);
-  const maxScrolls = Math.min(50, Math.max(0, Number.isFinite(rawMaxScrolls) ? Math.round(rawMaxScrolls) : 20));
+  const maxScrolls = Math.min(100, Math.max(0, Number.isFinite(rawMaxScrolls) ? Math.round(rawMaxScrolls) : 20));
   const rawInterval = Number(args.interval_ms);
-  const intervalMs = Math.min(1500, Math.max(20, Number.isFinite(rawInterval) ? Math.round(rawInterval) : 180));
+  const intervalMs = Math.min(1500, Math.max(0, Number.isFinite(rawInterval) ? Math.round(rawInterval) : 30));
   const deltaY = Number.isFinite(Number(args.delta_y)) && Number(args.delta_y) !== 0
     ? Math.round(Number(args.delta_y))
     : null;
+  const evalTimeoutMs = Math.min(28000, Math.max(10000, maxScrolls * (intervalMs + 50) + 5000));
 
-  const seen = new Map();
-  let hitMaxItems = false;
-
-  const ingest = (entries = []) => {
-    for (const entry of entries) {
-      if (!entry || !entry.key || seen.has(entry.key)) continue;
-      if (seen.size >= maxItems) {
-        hitMaxItems = true;
-        return;
-      }
-      const record = { key: entry.key, text: entry.text || '' };
-      if (entry.href) record.href = entry.href;
-      if (entry.attrs && Object.keys(entry.attrs).length > 0) record.attrs = entry.attrs;
-      seen.set(entry.key, record);
-      if (seen.size >= maxItems) {
-        hitMaxItems = true;
-      }
-    }
-  };
-
-  const initialReply = await command(
+  const reply = await command(
     'evaluate',
     withTabId({
-      code: buildStepCode({ selector, itemSelector, keyAttr, includeAttrs, doScroll: false, deltaY, intervalMs }),
+      timeout_ms: evalTimeoutMs,
+      code: buildCollectCode({
+        selector,
+        itemSelector,
+        keyAttr,
+        includeAttrs,
+        maxItems,
+        maxScrolls,
+        intervalMs,
+        deltaY,
+      }),
     }, args.tabId),
     { capability: 'dom' },
   );
-  const initial = commandValue(initialReply) || {};
-  if (initial.missingContainer) {
-    return { items: [], count: 0, scrolls: 0, stalled: true, truncated: false, error: 'container_not_found' };
-  }
-  ingest(initial.entries);
 
-  let prevTop = Number(initial.scrollTop ?? 0);
-  let prevHeight = Number(initial.scrollHeight ?? 0);
-  let scrolls = 0;
-  let stalled = false;
-  let unchangedCount = 0;
-
-  for (let i = 0; i < maxScrolls && !hitMaxItems; i += 1) {
-    const stepReply = await command(
-      'evaluate',
-      withTabId({
-        code: buildStepCode({ selector, itemSelector, keyAttr, includeAttrs, doScroll: true, deltaY, intervalMs }),
-      }, args.tabId),
-      { capability: 'dom' },
-    );
-    const step = commandValue(stepReply) || {};
-    scrolls += 1;
-    ingest(step.entries);
-    if (hitMaxItems) break;
-
-    const curTop = Number(step.scrollTop ?? prevTop);
-    const curHeight = Number(step.scrollHeight ?? prevHeight);
-    if (curTop === prevTop && curHeight === prevHeight) {
-      unchangedCount += 1;
-      if (unchangedCount >= 2) {
-        stalled = true;
-        break;
-      }
-    } else {
-      unchangedCount = 0;
-    }
-    prevTop = curTop;
-    prevHeight = curHeight;
-  }
-
-  const items = Array.from(seen.values());
-  const truncated = Boolean(hitMaxItems || (!stalled && maxScrolls > 0 && scrolls >= maxScrolls));
-  return {
-    items,
-    count: items.length,
-    scrolls,
-    stalled,
-    truncated,
+  return commandValue(reply) || {
+    items: [],
+    count: 0,
+    scrolls: 0,
+    stalled: true,
+    truncated: false,
   };
 }
