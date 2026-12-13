@@ -11,6 +11,7 @@
 
 ## Unreleased
 
+- Screenshot requests fail quickly for minimized windows and use bounded CDP capture with debugger cleanup; navigation results report whether a new tab was created.
 - Run activated Scenario Module implementations inside a restricted `node:vm` context with import/require rejection, command/log-only host bridges, and manifest-bounded tool timeouts; reject wildcard host Origins while retaining exact and loopback dynamic-port rules.
 - Add hover submenu waits and snapshots, mutation-based DOM settle waits, final-path-only download results, and fast navigation reporting when a JavaScript dialog blocks loading.
 

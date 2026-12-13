@@ -1187,6 +1187,7 @@ async function executeCommand(action, args, sessionName) {
       const url = args.url;
       if (!url) throw new Error('Missing url');
       const openNew = args.newTab !== false && (args.newTab === true || (!Number.isInteger(args.tabId) && st.currentTabId == null));
+      let createdNewTab = false;
       let tab;
       if (Number.isInteger(args.tabId)) {
         const existing = await ensureTabExists(args.tabId);
@@ -1215,6 +1216,7 @@ async function executeCommand(action, args, sessionName) {
           await stopDialogProbe();
         }
       } else {
+        createdNewTab = true;
         const active = args.background === false;
         tab = await chrome.tabs.create({ url, active });
         st.tabs.set(tab.id, { borrowed: false, mark: null, workId: st.workId });
@@ -1240,7 +1242,7 @@ async function executeCommand(action, args, sessionName) {
         }
       }
       st.currentTabId = tab.id;
-      const result = { success: true, url: tab.url || url, title: tab.title || '', tabId: tab.id, workId: st.workId, wait_until: args.wait_until === 'domcontentloaded' ? 'domcontentloaded' : 'complete' };
+      const result = { success: true, url: tab.url || url, title: tab.title || '', tabId: tab.id, workId: st.workId, createdNewTab, wait_until: args.wait_until === 'domcontentloaded' ? 'domcontentloaded' : 'complete' };
       if (tab.tabbeamDialogBlocked) {
         result.dialog_blocked = tab.tabbeamDialogBlocked;
         result.navigation_warning = 'A JavaScript dialog is blocking page navigation; dismiss or accept it with handle_dialog.';
@@ -2617,9 +2619,28 @@ async function executeCommand(action, args, sessionName) {
     case 'screenshot': {
       const tabId = getTargetTabId(sessionName, args);
       const tab = await ensureTabExists(tabId);
+      if (chrome.windows?.get && tab.windowId != null) {
+        const win = await chrome.windows.get(tab.windowId);
+        if (win?.state === 'minimized') {
+          throw Object.assign(new Error('The browser window is minimized and cannot capture a screenshot. Restore the window or use snapshot/read_page.'), { code: 'screenshot_window_minimized' });
+        }
+      }
       const format = args.format === 'jpeg' ? 'jpeg' : 'png';
       const quality = format === 'jpeg' ? Math.min(100, Math.max(1, Number(args.quality) || 80)) : undefined;
       const fullPage = args.full_page === true;
+      const requestedTimeout = Number(args.timeout_ms);
+      const screenshotTimeoutMs = Number.isFinite(requestedTimeout) && requestedTimeout > 0
+        ? Math.min(15000, Math.max(1000, requestedTimeout))
+        : 6000;
+      const captureScreenshot = async (params) => {
+        try {
+          return await cdpSend(tabId, 'Page.captureScreenshot', params, screenshotTimeoutMs);
+        } catch (error) {
+          if (!/timed out/i.test(error?.message || '')) throw error;
+          const activity = tab.active ? 'The tab activity state is unknown or it may not be capturable' : 'The tab is inactive/backgrounded';
+          throw Object.assign(new Error(`Screenshot capture timed out after ${screenshotTimeoutMs}ms. ${activity}; switch the tab to the foreground or use snapshot/read_page.`), { code: 'screenshot_tab_not_capturable' });
+        }
+      };
       const hideUiForShot = args.include_cursor !== true;
       let uiHiddenCount = 0;
       if (hideUiForShot) {
@@ -2645,7 +2666,7 @@ async function executeCommand(action, args, sessionName) {
           if (!rect?.found) throw new Error(`Element not found: ${args.selector}`);
           const wasAttached = attachedDebuggers.has(tabId);
           try {
-            const res = await cdpSend(tabId, 'Page.captureScreenshot', {
+            const res = await captureScreenshot({
               format,
               ...(quality ? { quality } : {}),
               clip: {
@@ -2674,7 +2695,7 @@ async function executeCommand(action, args, sessionName) {
         }
         const wasAttached = attachedDebuggers.has(tabId);
         try {
-          const res = await cdpSend(tabId, 'Page.captureScreenshot', {
+          const res = await captureScreenshot({
             format,
             ...(quality ? { quality } : {}),
             ...(fullPage ? { captureBeyondViewport: true } : {}),
@@ -3047,7 +3068,7 @@ async function connect() {
         reply = {
           ok: false,
           error: {
-            code: 'command_error',
+            code: typeof err?.code === 'string' && err.code ? err.code : 'command_error',
             message: err?.message || String(err),
           },
         };

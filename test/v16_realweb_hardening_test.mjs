@@ -7,22 +7,28 @@ const tabs = new Map();
 let scriptOverride;
 let searches = [];
 const calls = [];
+let windowState = 'normal';
+let captureVisibleCalls = 0;
+let detachCalls = 0;
+const tabUpdatedListeners = [];
 const listeners = { downloadCreated: [], downloadChanged: [], debugEvents: [] };
 const chromeMock = {
   runtime: { getManifest: () => ({ version: 'test' }), onMessage: { addListener() {} } },
   storage: { session: { get: async () => ({}), set: async () => {} }, local: { get: async () => ({}) } },
   tabs: {
     onRemoved: { addListener() {}, removeListener() {} },
-    onUpdated: { addListener() {}, removeListener() {} },
+    onUpdated: { addListener(fn) { tabUpdatedListeners.push(fn); }, removeListener(fn) { const index = tabUpdatedListeners.indexOf(fn); if (index >= 0) tabUpdatedListeners.splice(index, 1); } },
     query: async () => [],
     get: async (id) => { if (!tabs.has(id)) throw new Error(`No tab with id: ${id}`); return tabs.get(id); },
-    create: async ({ url }) => { const tab = { id: 1, url, title: 'Test', active: true, windowId: 1 }; tabs.set(tab.id, tab); return tab; },
-    update: async (id, props) => ({ ...tabs.get(id), ...props }),
+    create: async ({ url, active = true }) => { const tab = { id: 1, url, title: 'Test', active, status: 'complete', windowId: 1 }; tabs.set(tab.id, tab); return tab; },
+    update: async (id, props) => { const tab = { ...tabs.get(id), ...props, status: 'complete' }; tabs.set(id, tab); for (const listener of tabUpdatedListeners) listener(id, { ...props, status: 'complete' }, tab); return tab; },
+    captureVisibleTab: async () => { captureVisibleCalls += 1; return 'data:image/png;base64,shot'; },
   },
+  windows: { get: async () => ({ state: windowState }) },
   debugger: {
     onDetach: { addListener() {} },
     onEvent: { addListener(fn) { listeners.debugEvents.push(fn); } },
-    attach: async () => {}, detach: async () => {},
+    attach: async () => {}, detach: async () => { detachCalls += 1; },
     sendCommand: async (_target, method, params) => { calls.push({ method, params }); return {}; },
   },
   scripting: {
@@ -154,11 +160,88 @@ test('navigate returns promptly with details when a JavaScript dialog blocks loa
   __test.sessions.set('navigate-test', { currentTabId: 3, groupId: null, workId: 'nav', tabs: new Map([[3, { borrowed: true }]]) });
   try {
     const result = await __test.executeCommand('navigate', { tabId: 3, url: 'https://example.test/next' }, 'navigate-test');
+    assert.equal(result.createdNewTab, false);
     assert.deepEqual(result.dialog_blocked, { type: 'confirm', message: 'Continue?', defaultPrompt: '' });
     assert.match(result.navigation_warning, /handle_dialog/);
   } finally {
     chromeMock.tabs.update = originalUpdate;
     __test.sessions.delete('navigate-test');
+    tabs.clear();
+  }
+});
+
+test('screenshot rejects minimized windows before invoking capture APIs', async () => {
+  tabs.set(20, { id: 20, url: 'https://example.test/', title: 'Hidden', active: true, windowId: 9 });
+  __test.sessions.set('minimized-shot-test', { currentTabId: 20, groupId: null, workId: 'shot', tabs: new Map([[20, { borrowed: true }]]) });
+  const beforeCaptureCalls = captureVisibleCalls;
+  const beforeCdpCalls = calls.filter((call) => call.method === 'Page.captureScreenshot').length;
+  windowState = 'minimized';
+  try {
+    await assert.rejects(
+      __test.executeCommand('screenshot', { tabId: 20 }, 'minimized-shot-test'),
+      (error) => error.code === 'screenshot_window_minimized' && /snapshot\/read_page/.test(error.message),
+    );
+    assert.equal(captureVisibleCalls, beforeCaptureCalls);
+    assert.equal(calls.filter((call) => call.method === 'Page.captureScreenshot').length, beforeCdpCalls);
+  } finally {
+    windowState = 'normal';
+    __test.sessions.delete('minimized-shot-test');
+    tabs.clear();
+  }
+});
+
+test('screenshot CDP timeout reports non-capturable tab and detaches debugger', async () => {
+  tabs.set(21, { id: 21, url: 'https://example.test/', title: 'Background', active: false, windowId: 9 });
+  __test.sessions.set('timeout-shot-test', { currentTabId: 21, groupId: null, workId: 'shot', tabs: new Map([[21, { borrowed: true }]]) });
+  const originalSendCommand = chromeMock.debugger.sendCommand;
+  const beforeDetachCalls = detachCalls;
+  chromeMock.debugger.sendCommand = async (_target, method) => {
+    if (method === 'Page.captureScreenshot') return new Promise(() => {});
+    return {};
+  };
+  try {
+    await assert.rejects(
+      __test.executeCommand('screenshot', { tabId: 21, full_page: true, timeout_ms: 100 }, 'timeout-shot-test'),
+      (error) => error.code === 'screenshot_tab_not_capturable' && /inactive\/backgrounded/.test(error.message),
+    );
+    assert.equal(detachCalls, beforeDetachCalls + 1);
+  } finally {
+    chromeMock.debugger.sendCommand = originalSendCommand;
+    __test.sessions.delete('timeout-shot-test');
+    tabs.clear();
+  }
+});
+
+test('navigate reports whether it created or reused a tab', async () => {
+  tabs.clear();
+  const createdSession = { currentTabId: null, groupId: null, workId: 'new-nav', tabs: new Map() };
+  __test.sessions.set('new-navigate-test', createdSession);
+  try {
+    const created = await __test.executeCommand('navigate', { url: 'https://example.test/new', newTab: true }, 'new-navigate-test');
+    assert.equal(created.createdNewTab, true);
+    assert.equal(created.tabId, 1);
+  } finally {
+    __test.sessions.delete('new-navigate-test');
+    tabs.clear();
+  }
+
+  tabs.set(22, { id: 22, url: 'https://example.test/old', title: 'Existing', status: 'complete', active: true, windowId: 1 });
+  const reusedSession = { currentTabId: 22, groupId: null, workId: 'reuse-nav', tabs: new Map([[22, { borrowed: true }]]) };
+  __test.sessions.set('reuse-navigate-test', reusedSession);
+  const originalUpdate = chromeMock.tabs.update;
+  chromeMock.tabs.update = async (id, props) => {
+    const tab = { ...tabs.get(id), ...props, status: 'complete' };
+    tabs.set(id, tab);
+    for (const listener of tabUpdatedListeners) listener(id, { ...props, status: 'complete' }, tab);
+    return tab;
+  };
+  try {
+    const reused = await __test.executeCommand('navigate', { url: 'https://example.test/reused', newTab: false }, 'reuse-navigate-test');
+    assert.equal(reused.createdNewTab, false);
+    assert.equal(reused.tabId, 22);
+  } finally {
+    chromeMock.tabs.update = originalUpdate;
+    __test.sessions.delete('reuse-navigate-test');
     tabs.clear();
   }
 });
