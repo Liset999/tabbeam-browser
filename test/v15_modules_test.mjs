@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { ModuleManager, installModule, removeModule, MODULE_ERROR_CODES } from '../daemon/modules.mjs';
+import { audit_frontend } from '../modules/frontend-qa/impl.mjs';
 
 function tempDir() { return fs.mkdtempSync(path.join(os.tmpdir(), 'tabbeam-v15-')); }
 function writeModule(dir, name = 'lazy-mod', extra = {}) {
@@ -26,6 +27,25 @@ test('module manager lazy loads, exposes dynamic tools, and wraps untrusted valu
   assert.equal(value.ok, true); assert.equal(value.data.untrustedData, true); assert.equal(value.data.value.command, 'function');
   manager.deactivate('lazy-mod'); assert.deepEqual(manager.toolDefinitions(), []);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('origin validation fails closed and accepts only loopback dynamic ports', async () => {
+  const dir = tempDir(); writeModule(dir); const manager = new ModuleManager({ dir }); await manager.activate('lazy-mod');
+  assert.equal((await manager.call('lazy-mod.probe', {}, {})).error.code, MODULE_ERROR_CODES.ORIGIN_DENIED);
+  const dynamicManifest = JSON.parse(fs.readFileSync(path.join(dir, 'lazy-mod', 'manifest.json'), 'utf8')); dynamicManifest.allowedOrigins = ['http://localhost:*', 'https://localhost:*', 'http://127.0.0.1:*', 'https://127.0.0.1:*']; fs.writeFileSync(path.join(dir, 'lazy-mod', 'manifest.json'), JSON.stringify(dynamicManifest)); manager.scan();
+  assert.equal(manager.authorize('lazy-mod', 'http://localhost:5173', 'dom'), null);
+  assert.equal(manager.authorize('lazy-mod', 'http://127.0.0.1:3000', 'dom'), null);
+  assert.equal(manager.authorize('lazy-mod', 'http://localhost.evil.com:5173', 'dom').code, MODULE_ERROR_CODES.ORIGIN_DENIED);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('frontend module uses exact motion and snapshot contracts and forwards tabId', async () => {
+  const calls = []; const context = { command: async (action, args) => { calls.push({ action, args }); return { ok: true }; } };
+  await audit_frontend({ selector: '#app', motion_selector: '#go', tabId: 42, probe_webmcp: true, duration_ms: 900 }, context);
+  const snap = calls.find(call => call.action === 'snapshot'); const motion = calls.find(call => call.action === 'motion_test');
+  assert.deepEqual(snap.args, { selector: '#app', format: 'aria', tabId: 42 });
+  assert.deepEqual(motion.args, { trigger: '#go', target: '#app', action: 'click', duration_ms: 900, tabId: 42 });
+  assert.ok(calls.filter(call => call.action === 'evaluate').every(call => call.args.tabId === 42));
 });
 
 test('capability and exact origin authorization reject unsafe requests', async () => {

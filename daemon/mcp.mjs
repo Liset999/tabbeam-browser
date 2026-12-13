@@ -709,6 +709,18 @@ function writeRpc(obj) {
 
 function contextOrigin(args) { return typeof args?.origin === 'string' ? args.origin : ''; }
 
+async function verifiedModuleOrigin(moduleName, args, session) {
+  const rec = moduleManager.get(moduleName);
+  if (rec?.manifest?.allowedOrigins?.includes('*')) return null;
+  try {
+    const listed = await httpJson('POST', '/command', { action: 'list_tabs', args: {}, session }, 8000);
+    const tabs = listed?.data?.tabs || listed?.tabs || [];
+    const target = args?.tabId != null ? tabs.find(tab => Number(tab.tabId) === Number(args.tabId)) : tabs.find(tab => tab.active) || tabs[0];
+    if (!target?.url) return null;
+    return new URL(target.url).origin;
+  } catch { return null; }
+}
+
 async function handleRequest(msg) {
   const { id, method, params } = msg;
 
@@ -766,7 +778,7 @@ async function handleRequest(msg) {
       if (tool.action === '__modules_list__' || tool.action === '__modules_search__') reply = { ok: true, modules: moduleManager.list(args.query || '') };
       else if (tool.action === '__modules_activate__') { reply = await moduleManager.activate(args.name, { approveCdp: args.approve_cdp === true }); refreshTools(); process.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }) + '\n'); }
       else if (tool.action === '__modules_deactivate__') { reply = moduleManager.deactivate(args.name); refreshTools(); process.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }) + '\n'); }
-      else if (tool.module) reply = await moduleManager.call(toolName, args, { origin: args.origin || contextOrigin(args), capability: args.capability, command: async (action, commandArgs, commandContext = {}) => httpJson('POST', '/command', { action, args: commandArgs, session, origin: commandContext.origin, capability: commandContext.capability }, commandSocketTimeoutMs(action, commandArgs)) });
+      else if (tool.module) { const moduleName = tool.module; const verifiedOrigin = await verifiedModuleOrigin(moduleName, args, session); reply = await moduleManager.call(toolName, args, { origin: verifiedOrigin, capability: args.capability, command: async (action, commandArgs, commandContext = {}) => httpJson('POST', '/command', { action, args: commandArgs, session, origin: commandContext.origin, capability: commandContext.capability }, commandSocketTimeoutMs(action, commandArgs)) }); }
       else reply = tool.action === '__status__' ? await httpJson('GET', '/status', null, 8000) : await httpJson('POST', '/command', { action: tool.action, args, session }, commandSocketTimeoutMs(tool.action, args));
 
       const isError = reply?.ok === false;

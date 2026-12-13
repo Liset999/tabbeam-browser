@@ -17,11 +17,20 @@ function validOrigin(origin) {
   try { const u = new URL(origin); return ['http:', 'https:'].includes(u.protocol) && u.origin === origin; } catch { return false; }
 }
 function originAllowed(origin, allowed) {
-  if (!origin) return true;
+  const hasWildcard = allowed.includes('*');
+  if (!origin) return hasWildcard;
+  let actual;
+  try { actual = new URL(origin); } catch { return false; }
+  if (!['http:', 'https:'].includes(actual.protocol) || !actual.hostname) return false;
   return allowed.some((candidate) => {
     if (candidate === '*') return true;
-    if (!validOrigin(candidate)) return false;
-    try { return new URL(origin).origin === new URL(candidate).origin; } catch { return false; }
+    const dynamic = /^https?:\/\/(localhost|127\.0\.0\.1):\*$/.exec(candidate);
+    try {
+      const expected = new URL(dynamic ? candidate.replace(':*', '') : candidate);
+      if (actual.protocol !== expected.protocol || actual.hostname !== expected.hostname) return false;
+      if (dynamic) return true;
+      return actual.port === expected.port;
+    } catch { return false; }
   });
 }
 function validManifest(m) {
@@ -64,7 +73,7 @@ export class ModuleManager {
     const rec = this.get(name); if (!rec?.manifest) return error(MODULE_ERROR_CODES.MODULE_NOT_FOUND, `Module '${name}' was not found`, name);
     if (!rec.active) return error(MODULE_ERROR_CODES.MODULE_NOT_ACTIVE, `Module '${name}' is not active`, name, rec.manifest.version, true);
     if (rec.degraded) return error(MODULE_ERROR_CODES.MODULE_DEGRADED, `Module '${name}' is degraded${rec.reason ? `: ${rec.reason}` : ''}; recoverable after reset`, name, rec.manifest.version, true, { reason: rec.reason || 'failure threshold reached', fallback: 'core' });
-    if (origin && !originAllowed(origin, rec.manifest.allowedOrigins)) return error(MODULE_ERROR_CODES.ORIGIN_DENIED, `Origin '${origin}' is not allowed by module`, name, rec.manifest.version, true);
+    if (!originAllowed(origin, rec.manifest.allowedOrigins)) return error(MODULE_ERROR_CODES.ORIGIN_DENIED, `Origin '${origin}' is not allowed by module`, name, rec.manifest.version, true);
     if (capability && !rec.manifest.capabilities.includes(capability)) return error(MODULE_ERROR_CODES.CAPABILITY_DENIED, `Capability '${capability}' is not declared by module`, name, rec.manifest.version, true);
     if (capability === 'cdp' && !rec.cdpApproved) return error(MODULE_ERROR_CODES.CDP_NOT_APPROVED, 'chrome.debugger approval is required for this module', name, rec.manifest.version, true);
     return null;

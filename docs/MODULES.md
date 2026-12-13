@@ -21,7 +21,7 @@ Scenario modules are installed under `~/.tabbeam/modules/<name>` (or `TABBEAM_MO
 }
 ```
 
-`name` is 1–64 characters matching `/^[a-z0-9][a-z0-9-]{0,63}$/`. `version` is a non-empty module version string. `description` and `author` are descriptive metadata. `allowedOrigins` contains exact HTTP or HTTPS origins, including port when present, or the explicit wildcard `*`. `capabilities` declares the controlled primitives a module may request. `timeoutMs` bounds each tool invocation. `tools` is the exported tool list. Every tool has a `name`, optional `description`, and JSON Schema `inputSchema`.
+`name` is 1–64 characters matching `/^[a-z0-9][a-z0-9-]{0,63}$/`. `version` is a non-empty module version string. `description` and `author` are descriptive metadata. `allowedOrigins` contains exact HTTP or HTTPS origins, including port when present. Loopback dynamic ports may be written as `http://localhost:*`, `https://localhost:*`, `http://127.0.0.1:*`, or `https://127.0.0.1:*`. The explicit wildcard `*` is also supported. `capabilities` declares the controlled primitives a module may request. `timeoutMs` bounds each tool invocation. `tools` is the exported tool list. Every tool has a `name`, optional `description`, and JSON Schema `inputSchema`.
 
 ## Implementation
 
