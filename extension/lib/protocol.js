@@ -1,2 +1,4 @@
-export const PROTOCOL_MODULE_VERSION = 1;
-export function makeProtocolError(code, message) { return { code, message }; }
+export const PROTOCOL_MODULE_VERSION = 2;
+export function withTimeout(promise, ms, message) { if (!Number.isFinite(ms) || ms <= 0) return Promise.resolve(promise); return new Promise((resolve, reject) => { const timer = setTimeout(() => reject(new Error(message || `Operation timed out after ${ms}ms`)), ms); if (typeof timer?.unref === 'function') timer.unref(); Promise.resolve(promise).then(v => { clearTimeout(timer); resolve(v); }, e => { clearTimeout(timer); reject(e); }); }); }
+export function makeProtocolError(code, message, details = {}) { return { code, message, ...details }; }
+export function isTransientProtocolError(error) { return /Execution context was destroyed|Cannot find context|frame was removed|Frame with ID .* was removed|No frame with id|Back-forward cache/i.test(error?.message || String(error)); }

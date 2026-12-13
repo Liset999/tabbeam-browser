@@ -1,22 +1,20 @@
 import { redactBody, redactHeaders, redactUrl } from './redaction.js';
-import { PAGE_HELPERS_VERSION } from './lib/page-helpers.js';
-import { CURSOR_MODULE_VERSION } from './lib/cursor.js';
-import { MOTION_MODULE_VERSION } from './lib/motion.js';
-import { DEBUGGER_MODULE_VERSION } from './lib/debugger.js';
-import { PROTOCOL_MODULE_VERSION } from './lib/protocol.js';
-
+import { PAGE_HELPERS_VERSION, pageSnapshot, pageFind, pageRead, pageResolveClick, pageResolveFill, pageFillFormLocal, pageLocateRect, pageHasElement, pageResolveIframeHint, pagePrepareTypeFocus, pageCheckWaitOnce, pageWaitCondition, pageScrollMetrics, pageScrollByDelta, pageScrollToTarget, pageEval } from './lib/page-helpers.js';
+import { CURSOR_MODULE_VERSION, pageRenderAiCursor } from './lib/cursor.js';
+import { MOTION_MODULE_VERSION, armMotionProbe, motionProbeResult } from './lib/motion.js';
+import { DEBUGGER_MODULE_VERSION, createDebuggerApi } from './lib/debugger.js';
+import { PROTOCOL_MODULE_VERSION, withTimeout } from './lib/protocol.js';
 let wsUrl = '';
 const EXT_VERSION = chrome.runtime.getManifest().version;
 let paired = false;
 let pairingRequired = false;
 let refreshLocalToken = false;
-
 let ws = null;
 let reconnectTimer = null;
 let heartbeatTimer = null;
 let reconnectDelayMs = 1000;
 let connecting = false;
-let daemonReachable = null; // null = not probed yet, false = daemon not listening
+let daemonReachable = null;
 let aiCursorEnabled = true;
 let aiCursorSoundEnabled = false;
 try {
@@ -33,25 +31,22 @@ try {
     }
   });
 } catch {}
-
-// Session state: sessionName -> { currentTabId, tabs: Map<tabId, { borrowed, groupId, mark, workId }>, groupId, workId }
 const sessions = new Map();
 const attachedDebuggers = new Set();
 const networkCaptures = new Map(); // tabId -> { active, requests: Map<reqId, obj>, order: [] }
 const snapshotCursors = new Map(); // cursorId -> { url, title, text, createdAt }
 const snapshotBaselines = new Map(); // `${sessionName}:${tabId}:${key}` -> { url, lines, tree }
-const snapshotCache = new Map(); // short-lived identical reads avoid duplicate DOM/frame work
-const recentDownloads = new Map(); // downloadId -> download metadata
+const snapshotCache = new Map();
+const recentDownloads = new Map();
 const busyTabs = new Map(); // tabId -> { depth, timer, shown }
-const tabQueues = new Map(); // tabId -> promise chain for commands targeting that tab
+const tabQueues = new Map();
 const armedDialogHandlers = new Map(); // tabId -> { accept, promptText, handled: [] }
 const debuggerAttachInFlight = new Map();
 const debuggerDetachInFlight = new Map();
-
+const { ensureDebugger, detachDebugger, cdpSend } = createDebuggerApi({ chromeApi: chrome, attachedDebuggers, attachInFlight: debuggerAttachInFlight, detachInFlight: debuggerDetachInFlight, dialogHandlers: armedDialogHandlers });
 const BUSY_FAVICON = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2563eb"/><path d="M8 5l4 19 5-6 6 7 3-3-6-7 8-1L8 5z" fill="white" stroke="white" stroke-linejoin="round"/></svg>',
 );
-
 const sessionActions = new Set(['navigate', 'attach_tab', 'find_tab', 'mark_tab',
   'close_tab', 'close_session', 'finish_browser_work', 'list_tabs']);
 const queueBypassActions = new Set([
@@ -70,7 +65,6 @@ const tabWriteActions = new Set([
 ]);
 const sessionsReady = restoreSessions();
 let lastWrite = Promise.resolve();
-
 async function restoreSessions() {
   const { managedSessions = [] } = await chrome.storage.session.get('managedSessions');
   if (!managedSessions.length) return;
@@ -86,7 +80,6 @@ async function restoreSessions() {
     }
   }
 }
-
 function saveSessions() {
   const write = () => {
     const managedSessions = [];
@@ -100,11 +93,9 @@ function saveSessions() {
   lastWrite = lastWrite.then(write, write);
   return lastWrite;
 }
-
 function makeWorkId() {
   return crypto.randomUUID();
 }
-
 function getSessionState(sessionName) {
   let state = sessions.get(sessionName);
   if (!state) {
@@ -118,37 +109,21 @@ function getSessionState(sessionName) {
   }
   return state;
 }
-
 function getTargetTabId(sessionName, args) {
   if (args && Number.isInteger(args.tabId)) return args.tabId;
   const st = getSessionState(sessionName);
   if (Number.isInteger(st.currentTabId)) return st.currentTabId;
   throw new Error('No active tab in this session. Call navigate, find_tab, or attach_tab first.');
 }
-
 function sessionOwnsTab(sessionName, tabId) {
   return Boolean(sessions.get(sessionName)?.tabs.has(tabId));
 }
-
 async function ensureSessionTab(sessionName, tabId) {
   if (!sessionOwnsTab(sessionName, tabId)) {
     throw new Error(`Tab ${tabId} is not part of session '${sessionName}'. Call attach_tab or find_tab first.`);
   }
   return await ensureTabExists(tabId);
 }
-
-function withTimeout(promise, ms, message) {
-  if (!Number.isFinite(ms) || ms <= 0) return Promise.resolve(promise);
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(message || `Operation timed out after ${ms}ms`)), ms);
-    if (typeof timer?.unref === 'function') timer.unref();
-    Promise.resolve(promise).then(
-      (val) => { clearTimeout(timer); resolve(val); },
-      (err) => { clearTimeout(timer); reject(err); },
-    );
-  });
-}
-
 function clearTabRuntimeState(tabId) {
   tabQueues.delete(tabId);
   armedDialogHandlers.delete(tabId);
@@ -164,7 +139,6 @@ function clearTabRuntimeState(tabId) {
   if (busy?.timer) clearTimeout(busy.timer);
   busyTabs.delete(tabId);
 }
-
 if (typeof chrome !== 'undefined' && chrome.downloads) {
   const trackDownloadItem = (item) => {
     if (!item || item.id == null) return;
@@ -204,14 +178,10 @@ if (typeof chrome !== 'undefined' && chrome.downloads) {
     recentDownloads.set(delta.id, next);
   });
 }
-
 function withTabQueue(tabId, operation, queueTimeoutMs = 30000) {
   if (!Number.isInteger(tabId)) return operation();
   const previous = tabQueues.get(tabId) || Promise.resolve();
   const waitPrevious = previous.catch(() => {});
-  // Keep the queue entry alive until the operation really settles. A caller may
-  // stop waiting on its timeout, but that must never let a later command enter
-  // the same tab concurrently.
   const run = waitPrevious.then(operation);
   tabQueues.set(tabId, run);
   run.finally(() => {
@@ -221,7 +191,6 @@ function withTabQueue(tabId, operation, queueTimeoutMs = 30000) {
     ? withTimeout(run, queueTimeoutMs, `Tab ${tabId} queue busy timeout after ${queueTimeoutMs}ms`)
     : run;
 }
-
 function withTabQueues(tabIds, operation) {
   const ids = [...new Set(tabIds.filter((id) => Number.isInteger(id)))].sort((a, b) => a - b);
   const run = (index) => index >= ids.length
@@ -229,11 +198,9 @@ function withTabQueues(tabIds, operation) {
     : withTabQueue(ids[index], () => run(index + 1));
   return run(0);
 }
-
 function cleanupEmptySession(sessionName, state) {
   if (state.tabs.size === 0 && state.currentTabId === null) sessions.delete(sessionName);
 }
-
 async function ensureTabExists(tabId) {
   try {
     return await chrome.tabs.get(tabId);
@@ -241,7 +208,6 @@ async function ensureTabExists(tabId) {
     throw new Error(`Tab ${tabId} no longer exists.`);
   }
 }
-
 function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
   const { expectNavigation = false, prevUrl = '', targetUrl = '', waitUntil = 'complete' } = opts;
   const readyState = waitUntil === 'domcontentloaded' ? 'domcontentloaded' : 'complete';
@@ -294,56 +260,6 @@ function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
     });
   });
 }
-
-async function ensureDebugger(tabId, timeoutMs = 10000) {
-  if (attachedDebuggers.has(tabId)) return;
-  const pendingDetach = debuggerDetachInFlight.get(tabId);
-  if (pendingDetach) await pendingDetach.catch(() => {});
-  if (attachedDebuggers.has(tabId)) return;
-  let pending = debuggerAttachInFlight.get(tabId);
-  if (!pending) {
-    pending = withTimeout(
-      chrome.debugger.attach({ tabId }, '1.3'),
-      timeoutMs,
-      `Debugger attach timed out on tab ${tabId}`,
-    ).then(() => {
-      attachedDebuggers.add(tabId);
-    }).finally(() => {
-      if (debuggerAttachInFlight.get(tabId) === pending) debuggerAttachInFlight.delete(tabId);
-    });
-    debuggerAttachInFlight.set(tabId, pending);
-  }
-  return pending;
-}
-
-async function detachDebugger(tabId) {
-  armedDialogHandlers.delete(tabId);
-  const pendingAttach = debuggerAttachInFlight.get(tabId);
-  if (pendingAttach) await pendingAttach.catch(() => {});
-  if (!attachedDebuggers.has(tabId) && !debuggerDetachInFlight.has(tabId)) return false;
-  let pending = debuggerDetachInFlight.get(tabId);
-  if (!pending) {
-    pending = withTimeout(chrome.debugger.detach({ tabId }), 3000, 'Debugger detach timed out')
-      .catch(() => {})
-      .finally(() => {
-        if (debuggerDetachInFlight.get(tabId) === pending) debuggerDetachInFlight.delete(tabId);
-        attachedDebuggers.delete(tabId);
-      });
-    debuggerDetachInFlight.set(tabId, pending);
-  }
-  await pending;
-  return true;
-}
-
-async function cdpSend(tabId, method, params = {}, timeoutMs = 15000) {
-  await ensureDebugger(tabId, Math.min(timeoutMs, 10000));
-  return await withTimeout(
-    chrome.debugger.sendCommand({ tabId }, method, params),
-    timeoutMs,
-    `CDP ${method} timed out after ${timeoutMs}ms`,
-  );
-}
-
 chrome.debugger.onDetach.addListener((source) => {
   if (source?.tabId != null) {
     attachedDebuggers.delete(source.tabId);
@@ -352,7 +268,6 @@ chrome.debugger.onDetach.addListener((source) => {
     if (cap) cap.active = false;
   }
 });
-
 chrome.debugger.onEvent.addListener((source, method, params) => {
   const tabId = source?.tabId;
   if (tabId == null) return;
@@ -376,7 +291,6 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   }
   const cap = networkCaptures.get(tabId);
   if (!cap || !cap.active) return;
-
   if (method === 'Network.requestWillBeSent') {
     const reqId = params.requestId;
     if (!cap.requests.has(reqId)) {
@@ -414,7 +328,6 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
     }
   }
 });
-
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   await sessionsReady;
   let changed = false;
@@ -428,9 +341,6 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
       touched = true;
       st.currentTabId = null;
     }
-    // Only drop a session that this removal emptied. A session that is empty because
-    // its navigate is still awaiting chrome.tabs.create must survive another
-    // session's tab closing, or its new tab is registered on an orphaned state.
     if (touched) {
       changed = true;
       if (st.tabs.size === 0 && st.currentTabId === null) sessions.delete(name);
@@ -438,7 +348,6 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   }
   if (changed) await saveSessions();
 });
-
 function parseRefSelector(selector) {
   if (typeof selector !== 'string') return { isRef: false, frameId: null, localSelector: selector };
   const frameMatch = /^@ef(-?\d+)-(\d+)$/.exec(selector);
@@ -450,14 +359,11 @@ function parseRefSelector(selector) {
   }
   return { isRef: false, frameId: null, localSelector: selector };
 }
-
 function rewriteRef(ref, frameId) {
   if (!frameId || typeof ref !== 'string' || !ref.startsWith('@e')) return ref;
   return `@ef${frameId}-${ref.slice(2)}`;
 }
-
 const TRANSIENT_EXEC_ERR_RE = /Execution context was destroyed|Cannot find context|frame was removed|Frame with ID .* was removed|No frame with id|Back-forward cache/i;
-
 async function runInPage(tabId, func, args = [], world = 'MAIN', { timeoutMs = 15000, frameId = 0 } = {}) {
   const target = Number.isInteger(frameId) && frameId !== 0 ? { tabId, frameIds: [frameId] } : { tabId };
   const maxAttempts = 3;
@@ -491,7 +397,6 @@ async function runInPage(tabId, func, args = [], world = 'MAIN', { timeoutMs = 1
     }
   }
 }
-
 async function runInFrames(tabId, func, args = [], world = 'ISOLATED', { timeoutMs = 15000, frameIds = null } = {}) {
   const target = frameIds ? { tabId, frameIds } : { tabId, allFrames: true };
   const maxAttempts = 3;
@@ -535,7 +440,6 @@ async function runInFrames(tabId, func, args = [], world = 'ISOLATED', { timeout
   if (!ok.length && firstError) throw new Error(firstError);
   return ok;
 }
-
 function setBusyFavicon(favicon) {
   const head = document.head || document.documentElement;
   if (!head) return false;
@@ -553,7 +457,6 @@ function setBusyFavicon(favicon) {
   icon.href = favicon;
   return true;
 }
-
 function clearBusyFavicon() {
   const state = window.__tabbeamFaviconState;
   const icon = document.querySelector('link[data-tabbeam-busy-favicon]');
@@ -565,7 +468,6 @@ function clearBusyFavicon() {
   delete window.__tabbeamFaviconState;
   return true;
 }
-
 async function beginBusyTab(tabId) {
   if (!Number.isInteger(tabId)) return;
   let state = busyTabs.get(tabId);
@@ -584,7 +486,6 @@ async function beginBusyTab(tabId) {
     }, 150);
   }
 }
-
 async function endBusyTab(tabId) {
   if (!Number.isInteger(tabId)) return;
   const state = busyTabs.get(tabId);
@@ -599,2168 +500,26 @@ async function endBusyTab(tabId) {
     }
   }
 }
-
 function operationTabId(sessionName, args) {
   if (args && Number.isInteger(args.tabId)) return args.tabId;
   const state = sessions.get(sessionName);
   return Number.isInteger(state?.currentTabId) ? state.currentTabId : null;
 }
-
-// --- Page-side helpers executed inside target tab ---
-
-function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
-  if (!window.__tabbeamRefs) window.__tabbeamRefs = new Map();
-  for (const [id, el] of window.__tabbeamRefs) {
-    if (!el?.isConnected) window.__tabbeamRefs.delete(id);
-  }
-  if (!window.__tabbeamRefIds) {
-    window.__tabbeamRefIds = new WeakMap();
-    for (const [id, el] of window.__tabbeamRefs) window.__tabbeamRefIds.set(el, id);
-  }
-  if (!window.__tabbeamRefSeq) window.__tabbeamRefSeq = 1;
-
-  const interactiveOnly = Boolean(options?.interactive);
-  const viewportOnly = Boolean(options?.viewportOnly);
-  const collapseRepeats = Boolean(options?.collapseRepeats);
-  const maxDepth = Number.isInteger(options?.depth) && options.depth >= 0 ? options.depth : null;
-
-  const getShadowRoot = (el) => {
-    if (!el || el.nodeType !== 1) return null;
-    if (el.shadowRoot) return el.shadowRoot;
-    try {
-      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
-        return chrome.dom.openOrClosedShadowRoot(el) || null;
-      }
-    } catch {}
-    return null;
-  };
-
-  const findInShadow = (rootNode, sel) => {
-    if (!rootNode || !sel) return null;
-    if (sel.includes('>>>')) {
-      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
-      let cur = rootNode;
-      for (const part of parts) {
-        cur = findInShadow(getShadowRoot(cur) || cur, part);
-        if (!cur) return null;
-      }
-      return cur;
-    }
-    if (typeof rootNode.querySelector === 'function') {
-      try {
-        const direct = rootNode.querySelector(sel);
-        if (direct) return direct;
-      } catch {}
-    }
-    const queue = [];
-    const rootSr = getShadowRoot(rootNode);
-    if (rootSr) queue.push(rootSr);
-    if (typeof rootNode.querySelectorAll === 'function') {
-      const all = rootNode.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) {
-        const sr = getShadowRoot(all[i]);
-        if (sr) queue.push(sr);
-      }
-    }
-    for (let i = 0; i < queue.length; i++) {
-      const sr = queue[i];
-      try {
-        const hit = sr.querySelector(sel);
-        if (hit) return hit;
-      } catch {}
-      const nested = sr.querySelectorAll('*');
-      for (let j = 0; j < nested.length; j++) {
-        const sr2 = getShadowRoot(nested[j]);
-        if (sr2) queue.push(sr2);
-      }
-    }
-    return null;
-  };
-
-  const collectMatching = (startRoot, sel) => {
-    const hostHasShadow = Boolean(getShadowRoot(startRoot));
-    const allEls = typeof startRoot.querySelectorAll === 'function' ? startRoot.querySelectorAll('*') : [];
-    let hasShadow = hostHasShadow;
-    if (!hasShadow) {
-      for (let i = 0; i < allEls.length; i++) {
-        if (getShadowRoot(allEls[i])) { hasShadow = true; break; }
-      }
-    }
-    if (!hasShadow && maxDepth === null) {
-      const children = startRoot.querySelectorAll(sel);
-      return scopeSelector && startRoot.matches?.(sel) ? [startRoot, ...children] : children;
-    }
-    const out = [];
-    const walk = (node, depth) => {
-      if (!node) return;
-      if (maxDepth !== null && depth > maxDepth) return;
-      if (node.nodeType === 1) {
-        if (node.matches?.(sel)) out.push(node);
-        const sr = getShadowRoot(node);
-        if (sr) walk(sr, depth + 1);
-      }
-      const kids = node.children;
-      if (kids) {
-        for (let i = 0; i < kids.length; i++) walk(kids[i], depth + 1);
-      }
-    };
-    walk(startRoot, 0);
-    return out;
-  };
-
-  const isVisible = (el) => {
-    if (!el || el.nodeType !== 1) return false;
-    if (el.tagName !== 'BODY' && el.getClientRects().length === 0) return false;
-    if (el.closest?.('[data-tabbeam-ui]')) return false;
-    const style = window.getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
-    return true;
-  };
-
-  const getRef = (el) => {
-    const existing = window.__tabbeamRefIds.get(el);
-    if (existing) return existing;
-    const id = `@e${window.__tabbeamRefSeq++}`;
-    window.__tabbeamRefIds.set(el, id);
-    window.__tabbeamRefs.set(id, el);
-    return id;
-  };
-
-  const getRole = (el) => {
-    const explicit = el.getAttribute('role');
-    if (explicit) return explicit;
-    const tag = el.tagName.toLowerCase();
-    if (tag === 'a' && el.hasAttribute('href')) return 'link';
-    if (tag === 'button') return 'button';
-    if (tag === 'input') return `input:${el.type || 'text'}`;
-    if (tag === 'textarea') return 'textbox';
-    if (tag === 'select') return 'combobox';
-    if (/^h[1-6]$/.test(tag)) return `heading:${tag}`;
-    if (el.isContentEditable) return 'textbox';
-    return tag;
-  };
-
-  const getLabel = (el) => {
-    const aria = el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder');
-    if (aria) {
-      const base = aria.trim().slice(0, 100);
-      return el.id && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA')
-        ? `${base} (#${el.id})`.slice(0, 120)
-        : base;
-    }
-    if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') {
-      const lbl = el.labels?.[0]?.textContent?.replace(/\s+/g, ' ').trim();
-      const ident = el.id ? `#${el.id}` : (el.name ? `[name=${el.name}]` : '');
-      if (lbl && ident) return `${lbl} (${ident})`.slice(0, 120);
-      if (lbl) return lbl.slice(0, 120);
-      if (ident) return ident.slice(0, 120);
-    }
-    const raw = (el.textContent || (el.type === 'password' ? '' : el.value) || '').replace(/\s+/g, ' ').trim();
-    return raw.slice(0, 120);
-  };
-
-  const root = scopeSelector ? findInShadow(document, scopeSelector) : targetRef && window.__tabbeamRefs.get(targetRef) ? window.__tabbeamRefs.get(targetRef) : document.body;
-  if (!root) return { url: location.href, title: document.title, tree: [], frames: [] };
-
-  const interactiveSelector = interactiveOnly
-    ? 'a[href],button,input,textarea,select,[role="button"],[role="link"],[role="textbox"],[role="menuitem"],[role="option"],[role="tab"],[role="checkbox"],[role="radio"],[role="switch"],[role="combobox"],[role="listbox"],[contenteditable="true"]'
-    : 'a[href],button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],[role="menuitem"],[role="option"],[role="tab"],[role="checkbox"],[role="radio"],[role="switch"],[role="combobox"],[role="listbox"],[contenteditable="true"],h1,h2,h3';
-
-  const NODE_LIMIT = 400;
-  let nodesTruncated = false;
-  const nodes = [];
-  const seen = new Set();
-  const candidates = collectMatching(root, interactiveSelector);
-  for (const el of candidates) {
-    if (seen.has(el) || !isVisible(el)) continue;
-    if (viewportOnly && typeof el.getBoundingClientRect === 'function') {
-      const r = el.getBoundingClientRect();
-      const vw = window.innerWidth || document.documentElement?.clientWidth || 1280;
-      const vh = window.innerHeight || document.documentElement?.clientHeight || 800;
-      if (r.bottom < 0 || r.right < 0 || r.top > vh || r.left > vw) continue;
-    }
-    seen.add(el);
-    const label = getLabel(el);
-    if (interactiveOnly && !label && el.tagName !== 'INPUT' && el.tagName !== 'SELECT' && el.tagName !== 'TEXTAREA' && !el.isContentEditable) {
-      continue;
-    }
-    const ref = getRef(el);
-    const role = getRole(el);
-    const item = { ref, role, label };
-    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
-      if (el.type !== 'password') item.value = String(el.value || '').slice(0, 80);
-    }
-    if (el.tagName === 'SELECT' && el.options?.length) {
-      const opts = Array.from(el.options).slice(0, 12).map((o) => ({
-        value: String(o.value ?? ''),
-        label: String(o.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40),
-      }));
-      item.options = opts;
-      if (el.options.length > 12) item.optionsTruncated = true;
-    }
-    if (el.tagName === 'A' && el.getAttribute('href')) {
-      item.href = el.getAttribute('href').slice(0, 160);
-    }
-    nodes.push(item);
-    if (nodes.length >= NODE_LIMIT) { nodesTruncated = true; break; }
-  }
-  // candidates_total counts matching elements before the visibility filter, so it is an upper bound.
-  const truncInfo = nodesTruncated
-    ? { nodes_truncated: true, node_limit: NODE_LIMIT, candidates_total: candidates.length }
-    : {};
-
-  const frames = Array.from(document.querySelectorAll('iframe')).map((fr, idx) => ({
-    frame: `#f${idx + 1}`,
-    src: fr.getAttribute('src') || '',
-    title: fr.getAttribute('title') || '',
-  }));
-
-  if (ariaMode) {
-    let lines = nodes.map((n) => {
-      const val = n.value !== undefined && n.value !== '' ? ` value=${JSON.stringify(n.value)}` : '';
-      const opts = Array.isArray(n.options) && n.options.length
-        ? ` options=[${n.options.map((o) => (o.value === o.label || !o.label ? JSON.stringify(o.value) : `${JSON.stringify(o.value)}:${JSON.stringify(o.label)}`)).join(',')}${n.optionsTruncated ? ',...' : ''}]`
-        : '';
-      return `${n.ref} [${n.role}] ${n.label}${val}${opts}`.trim();
-    });
-    if (collapseRepeats && lines.length > 16) {
-      const patternOf = (line) => line.replace(/^@e\S+\s+/, '').replace(/\d+/g, '#');
-      const collapsed = [];
-      let i = 0;
-      while (i < lines.length) {
-        const pat = patternOf(lines[i]);
-        let j = i + 1;
-        while (j < lines.length && patternOf(lines[j]) === pat) j++;
-        const runLen = j - i;
-        if (runLen > 10) {
-          collapsed.push(lines[i], lines[i + 1], lines[i + 2]);
-          collapsed.push(`... (+${runLen - 5} similar items; use find or selector)`);
-          collapsed.push(lines[j - 2], lines[j - 1]);
-        } else {
-          for (let k = i; k < j; k++) collapsed.push(lines[k]);
-        }
-        i = j;
-      }
-      lines = collapsed;
-    }
-    if (nodesTruncated) {
-      lines.push(`[truncated] showing first ${NODE_LIMIT} visible nodes of up to ${candidates.length} candidates; narrow with ref or find`);
-    }
-    return {
-      url: location.href,
-      title: document.title,
-      tree_text: lines.join('\n'),
-      frames,
-      candidates_total: candidates.length,
-      ...truncInfo,
-    };
-  }
-
-  return {
-    url: location.href,
-    title: document.title,
-    tree: nodes,
-    frames,
-    candidates_total: candidates.length,
-    ...truncInfo,
-  };
-}
-
-function pageFind(query, maxResults = 40) {
-  if (!window.__tabbeamRefs) window.__tabbeamRefs = new Map();
-  if (!window.__tabbeamRefIds) {
-    window.__tabbeamRefIds = new WeakMap();
-    for (const [id, el] of window.__tabbeamRefs) window.__tabbeamRefIds.set(el, id);
-  }
-  if (!window.__tabbeamRefSeq) window.__tabbeamRefSeq = 1;
-
-  const getShadowRoot = (el) => {
-    if (!el || el.nodeType !== 1) return null;
-    if (el.shadowRoot) return el.shadowRoot;
-    try {
-      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
-        return chrome.dom.openOrClosedShadowRoot(el) || null;
-      }
-    } catch {}
-    return null;
-  };
-
-  const sel = 'a,button,input,textarea,select,[role],[contenteditable="true"],h1,h2,h3,p,span,div';
-  const allEls = document.querySelectorAll('*');
-  let hasShadow = false;
-  for (let i = 0; i < allEls.length; i++) {
-    if (getShadowRoot(allEls[i])) { hasShadow = true; break; }
-  }
-  let els;
-  if (!hasShadow) {
-    els = document.querySelectorAll(sel);
-  } else {
-    els = [];
-    const walk = (node) => {
-      if (!node) return;
-      if (node.nodeType === 1) {
-        if (node.matches?.(sel)) els.push(node);
-        const sr = getShadowRoot(node);
-        if (sr) walk(sr);
-      }
-      const kids = node.children;
-      if (kids) {
-        for (let i = 0; i < kids.length; i++) walk(kids[i]);
-      }
-    };
-    walk(document.body || document.documentElement);
-  }
-
-  const q = String(query || '').toLowerCase().trim();
-  if (!q) return { matches: [], totalMatches: 0, truncated: false };
-  const limit = Math.min(100, Math.max(1, Number(maxResults) || 40));
-  const matches = [];
-  let truncated = false;
-  for (const el of els) {
-    if (el.closest?.('[data-tabbeam-ui]')) continue;
-    const txt = (
-      el.innerText ||
-      el.textContent ||
-      el.getAttribute('aria-label') ||
-      el.getAttribute('placeholder') ||
-      (el.type === 'password' ? '' : el.value) ||
-      ''
-    )
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (!txt || !txt.toLowerCase().includes(q)) continue;
-    if (el.children.length > 4 && el.tagName === 'DIV') continue;
-    if (matches.length >= limit) {
-      truncated = true;
-      break;
-    }
-    let ref = window.__tabbeamRefIds.get(el);
-    if (!ref) {
-      ref = `@e${window.__tabbeamRefSeq++}`;
-      window.__tabbeamRefIds.set(el, ref);
-      window.__tabbeamRefs.set(ref, el);
-    }
-    matches.push({ ref, tag: el.tagName.toLowerCase(), text: txt.slice(0, 120) });
-  }
-  return { matches, totalMatches: matches.length, truncated, ...(truncated ? { result_limit: limit } : {}) };
-}
-
-function pageRead(maxChars, start, frameSelector, mode = 'text') {
-  let doc = document;
-  let echoedFrame = null;
-  if (frameSelector) {
-    const frames = Array.from(document.querySelectorAll('iframe'));
-    let frEl = null;
-    if (/^#f\d+$/.test(frameSelector)) {
-      const idx = Number(frameSelector.slice(2)) - 1;
-      frEl = frames[idx] || null;
-    } else {
-      frEl = document.querySelector(frameSelector);
-    }
-    if (frEl && frEl.contentDocument) {
-      doc = frEl.contentDocument;
-      echoedFrame = frameSelector;
-    }
-  }
-  const getShadowRoot = (el) => {
-    if (!el || el.nodeType !== 1) return null;
-    if (el.shadowRoot) return el.shadowRoot;
-    try {
-      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
-        return chrome.dom.openOrClosedShadowRoot(el) || null;
-      }
-    } catch {}
-    return null;
-  };
-  const collectShadowText = (rootNode) => {
-    if (!rootNode) return '';
-    const chunks = [];
-    const queue = [];
-    const rootSr = getShadowRoot(rootNode);
-    if (rootSr) queue.push(rootSr);
-    if (typeof rootNode.querySelectorAll === 'function') {
-      const all = rootNode.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) {
-        const sr = getShadowRoot(all[i]);
-        if (sr) queue.push(sr);
-      }
-    }
-    for (let i = 0; i < queue.length; i++) {
-      const sr = queue[i];
-      for (const ch of sr.children || []) {
-        if (ch.tagName === 'STYLE' || ch.tagName === 'SCRIPT') continue;
-        const t = (ch.innerText ?? ch.textContent ?? '').trim();
-        if (t) chunks.push(t);
-      }
-      const nested = sr.querySelectorAll('*');
-      for (let j = 0; j < nested.length; j++) {
-        const sr2 = getShadowRoot(nested[j]);
-        if (sr2) queue.push(sr2);
-      }
-    }
-    return chunks.join('\n');
-  };
-  if (mode === 'structured') {
-    const clean = (s, n = 120) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
-    const notUi = (el) => !el?.closest?.('[data-tabbeam-ui]');
-    const headings = Array.from(doc.querySelectorAll('h1,h2,h3')).filter(notUi).slice(0, 15).map((h) => ({
-      tag: h.tagName.toLowerCase(),
-      text: clean(h.innerText || h.textContent, 120),
-    })).filter((h) => h.text);
-    const forms = Array.from(doc.querySelectorAll('form')).filter(notUi).slice(0, 8).map((f) => ({
-      id: f.id || null,
-      action: f.getAttribute('action') || null,
-      fields: Array.from(f.querySelectorAll('input,select,textarea,button')).filter(notUi).slice(0, 30).map((el) => ({
-        tag: el.tagName.toLowerCase(),
-        type: el.type || null,
-        id: el.id || null,
-        name: el.name || null,
-        label: clean(el.labels?.[0]?.textContent || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.textContent, 60),
-      })),
-    }));
-    const tables = Array.from(doc.querySelectorAll('table')).filter(notUi).slice(0, 5).map((t) => {
-      const rows = Array.from(t.querySelectorAll('tr')).slice(0, 8).map((tr) =>
-        Array.from(tr.querySelectorAll('th,td')).map((c) => clean(c.innerText || c.textContent, 60)),
-      );
-      return { rows, totalRows: t.querySelectorAll('tr').length };
-    });
-    const lists = Array.from(doc.querySelectorAll('ul,ol')).filter(notUi).slice(0, 5).map((l) => {
-      const items = Array.from(l.children).filter((c) => c.tagName === 'LI');
-      return {
-        tag: l.tagName.toLowerCase(),
-        totalItems: items.length,
-        samples: items.slice(0, 5).map((li) => clean(li.innerText || li.textContent, 80)),
-      };
-    });
-    const links = Array.from(doc.querySelectorAll('a[href]')).filter(notUi).slice(0, 20).map((a) => ({
-      text: clean(a.innerText || a.textContent, 60),
-      href: (a.getAttribute('href') || '').slice(0, 160),
-    }));
-    return {
-      url: location.href,
-      title: document.title,
-      mode: 'structured',
-      headings,
-      forms,
-      tables,
-      lists,
-      links,
-      ...(echoedFrame ? { frame: echoedFrame } : {}),
-    };
-  }
-  const lightText = (doc.body?.innerText || '').trim();
-  const shadowText = collectShadowText(doc.body);
-  const combined = shadowText ? (lightText ? `${lightText}\n${shadowText}` : shadowText) : lightText;
-  const fullText = combined.replace(/\n{3,}/g, '\n\n').trim();
-  const offset = Math.max(0, Number(start) || 0);
-  const limit = Math.min(60000, Math.max(200, Number(maxChars) || 20000));
-  const slice = fullText.slice(offset, offset + limit);
-  const complete = offset + slice.length >= fullText.length;
-  const out = {
-    url: location.href,
-    title: document.title,
-    text: slice,
-    complete,
-    totalLength: fullText.length,
-  };
-  if (!complete) out.nextStart = offset + slice.length;
-  if (echoedFrame) out.frame = echoedFrame;
-  return out;
-}
-
-function pageHasElement(selector) {
-  if (!selector) return false;
-  if (selector.startsWith('@e')) return Boolean(window.__tabbeamRefs?.get(selector)?.isConnected);
-  const getShadowRoot = (el) => {
-    if (!el || el.nodeType !== 1) return null;
-    if (el.shadowRoot) return el.shadowRoot;
-    try {
-      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
-        return chrome.dom.openOrClosedShadowRoot(el) || null;
-      }
-    } catch {}
-    return null;
-  };
-  const findDeep = (rootNode, sel) => {
-    if (!rootNode || !sel) return null;
-    if (sel.includes('>>>')) {
-      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
-      let cur = rootNode;
-      for (const part of parts) {
-        cur = findDeep(getShadowRoot(cur) || cur, part);
-        if (!cur) return null;
-      }
-      return cur;
-    }
-    if (typeof rootNode.querySelector === 'function') {
-      try {
-        const direct = rootNode.querySelector(sel);
-        if (direct) return direct;
-      } catch {}
-    }
-    const queue = [];
-    const rootSr = getShadowRoot(rootNode);
-    if (rootSr) queue.push(rootSr);
-    if (typeof rootNode.querySelectorAll === 'function') {
-      const all = rootNode.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) {
-        const sr = getShadowRoot(all[i]);
-        if (sr) queue.push(sr);
-      }
-    }
-    for (let i = 0; i < queue.length; i++) {
-      const sr = queue[i];
-      try {
-        const hit = sr.querySelector(sel);
-        if (hit) return hit;
-      } catch {}
-      const nested = sr.querySelectorAll('*');
-      for (let j = 0; j < nested.length; j++) {
-        const sr2 = getShadowRoot(nested[j]);
-        if (sr2) queue.push(sr2);
-      }
-    }
-    return null;
-  };
-  return Boolean(findDeep(document, selector));
-}
-
-function pageResolveIframeHint(selector) {
-  const str = String(selector || '').trim();
-  if (str.includes('>>>')) {
-    const parts = str.split('>>>').map((s) => s.trim()).filter(Boolean);
-    if (parts.length >= 2) {
-      return { src: '', resolvedSrc: '', innerSelector: parts[parts.length - 1] };
-    }
-  }
-  const m = /^(\S+)\s+(.+)$/.exec(str);
-  if (!m) return null;
-  const fr = document.querySelector(m[1]);
-  if (!fr || fr.tagName !== 'IFRAME') return null;
-  const rest = m[2].trim();
-  const tokens = rest.split(/\s+/);
-  return {
-    src: fr.getAttribute('src') || '',
-    resolvedSrc: fr.src || '',
-    innerSelector: rest,
-    leafSelector: tokens.length > 1 ? tokens[tokens.length - 1] : null,
-  };
-}
-
-function pageResolveClick(selector, options = {}) {
-  const getShadowRoot = (el) => {
-    if (!el || el.nodeType !== 1) return null;
-    if (el.shadowRoot) return el.shadowRoot;
-    try {
-      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
-        return chrome.dom.openOrClosedShadowRoot(el) || null;
-      }
-    } catch {}
-    return null;
-  };
-  const findDeep = (rootNode, sel) => {
-    if (!rootNode || !sel) return null;
-    if (sel.includes('>>>')) {
-      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
-      let cur = rootNode;
-      for (const part of parts) {
-        cur = findDeep(getShadowRoot(cur) || cur, part);
-        if (!cur) return null;
-      }
-      return cur;
-    }
-    if (typeof rootNode.querySelector === 'function') {
-      try {
-        const direct = rootNode.querySelector(sel);
-        if (direct) return direct;
-      } catch {}
-    }
-    const queue = [];
-    const rootSr = getShadowRoot(rootNode);
-    if (rootSr) queue.push(rootSr);
-    if (typeof rootNode.querySelectorAll === 'function') {
-      const all = rootNode.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) {
-        const sr = getShadowRoot(all[i]);
-        if (sr) queue.push(sr);
-      }
-    }
-    for (let i = 0; i < queue.length; i++) {
-      const sr = queue[i];
-      try {
-        const hit = sr.querySelector(sel);
-        if (hit) return hit;
-      } catch {}
-      const nested = sr.querySelectorAll('*');
-      for (let j = 0; j < nested.length; j++) {
-        const sr2 = getShadowRoot(nested[j]);
-        if (sr2) queue.push(sr2);
-      }
-    }
-    return null;
-  };
-  const describeEl = (node) => {
-    if (!node || node.nodeType !== 1) return 'overlay';
-    const tag = node.tagName.toLowerCase();
-    const id = node.id ? `#${node.id}` : '';
-    const cls = typeof node.className === 'string'
-      ? node.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((c) => `.${c}`).join('')
-      : '';
-    return `${tag}${id}${cls}`;
-  };
-
-  const el = selector.startsWith('@e')
-    ? window.__tabbeamRefs?.get(selector)
-    : findDeep(document, selector);
-  if (!el) return { success: false, notFound: true, error: `Element not found: ${selector}` };
-  if (!el.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
-
-  const force = Boolean(options?.force);
-  const win = el.ownerDocument?.defaultView || window;
-  if (!force) {
-    if (el.disabled === true || el.getAttribute?.('aria-disabled') === 'true') {
-      return { success: false, blocked: 'disabled', error: `Element is disabled: ${selector}` };
-    }
-    if (typeof win.getComputedStyle === 'function') {
-      const cs = win.getComputedStyle(el);
-      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) {
-        return { success: false, blocked: 'hidden', error: `Element is not visible: ${selector}` };
-      }
-    }
-    if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) {
-      return { success: false, blocked: 'hidden', error: `Element is not visible: ${selector}` };
-    }
-  }
-
-  const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
-  if (!rect || rect.top < 0 || rect.bottom > (win.innerHeight || 0) || rect.left < 0 || rect.right > (win.innerWidth || 0)) {
-    el.scrollIntoView?.({ block: 'center', inline: 'center' });
-  }
-
-  if (!force && typeof el.getBoundingClientRect === 'function') {
-    const r = el.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) {
-      return { success: false, blocked: 'hidden', error: `Element has zero size: ${selector}` };
-    }
-    const doc = el.ownerDocument || document;
-    if (typeof doc.elementFromPoint === 'function') {
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      let hit = doc.elementFromPoint(cx, cy);
-      let guard = 0;
-      while (hit && guard++ < 12) {
-        if (hit.closest?.('[data-tabbeam-ui]')) {
-          hit = null;
-          break;
-        }
-        if (hit === el || el.contains?.(hit) || (hit.tagName === 'LABEL' && hit.control === el)) {
-          hit = null;
-          break;
-        }
-        const sr = getShadowRoot(hit);
-        if (sr && typeof sr.elementFromPoint === 'function') {
-          const inner = sr.elementFromPoint(cx, cy);
-          if (inner && inner !== hit) {
-            hit = inner;
-            continue;
-          }
-        }
-        break;
-      }
-      if (hit) {
-        const coveredBy = describeEl(hit);
-        return {
-          success: false,
-          blocked: 'occluded',
-          coveredBy,
-          error: `Element ${selector} is covered by ${coveredBy}; dismiss the overlay or pass force: true`,
-        };
-      }
-    }
-  }
-
-  const previousTransform = el.style?.transform || '';
-  if (el.style) {
-    el.style.transition = 'transform 160ms cubic-bezier(0.23, 1, 0.32, 1)';
-    el.style.transform = 'scale(0.97)';
-    setTimeout(() => { if (el.isConnected) el.style.transform = previousTransform; }, 160);
-  }
-  el.click();
-  return {
-    success: true,
-    tag: el.tagName.toLowerCase(),
-    text: (el.textContent || (el.type === 'password' ? '' : el.value) || '').replace(/\s+/g, ' ').trim().slice(0, 100),
-  };
-}
-
-function pageResolveFill(selector, value) {
-  const getShadowRoot = (el) => {
-    if (!el || el.nodeType !== 1) return null;
-    if (el.shadowRoot) return el.shadowRoot;
-    try {
-      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
-        return chrome.dom.openOrClosedShadowRoot(el) || null;
-      }
-    } catch {}
-    return null;
-  };
-  const findDeep = (rootNode, sel) => {
-    if (!rootNode || !sel) return null;
-    if (sel.includes('>>>')) {
-      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
-      let cur = rootNode;
-      for (const part of parts) {
-        cur = findDeep(getShadowRoot(cur) || cur, part);
-        if (!cur) return null;
-      }
-      return cur;
-    }
-    if (typeof rootNode.querySelector === 'function') {
-      try {
-        const direct = rootNode.querySelector(sel);
-        if (direct) return direct;
-      } catch {}
-    }
-    const queue = [];
-    const rootSr = getShadowRoot(rootNode);
-    if (rootSr) queue.push(rootSr);
-    if (typeof rootNode.querySelectorAll === 'function') {
-      const all = rootNode.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) {
-        const sr = getShadowRoot(all[i]);
-        if (sr) queue.push(sr);
-      }
-    }
-    for (let i = 0; i < queue.length; i++) {
-      const sr = queue[i];
-      try {
-        const hit = sr.querySelector(sel);
-        if (hit) return hit;
-      } catch {}
-      const nested = sr.querySelectorAll('*');
-      for (let j = 0; j < nested.length; j++) {
-        const sr2 = getShadowRoot(nested[j]);
-        if (sr2) queue.push(sr2);
-      }
-    }
-    return null;
-  };
-
-  const el = selector.startsWith('@e')
-    ? window.__tabbeamRefs?.get(selector)
-    : findDeep(document, selector);
-  if (!el) return { success: false, notFound: true, error: `Element not found: ${selector}` };
-  if (!el.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
-  el.focus();
-  const win = el.ownerDocument?.defaultView || window;
-  if (el.isContentEditable) {
-    el.innerText = value;
-    el.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: value, inputType: 'insertText' }));
-    el.dispatchEvent(new win.Event('change', { bubbles: true }));
-    return { success: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable' };
-  }
-  if (el.tagName === 'SELECT') {
-    const options = Array.from(el.options || []);
-    const lower = value.toLowerCase();
-    const matched =
-      options.find((opt) => opt.value === value) ||
-      options.find((opt) => (opt.textContent || '').trim() === value || opt.label === value) ||
-      options.find((opt) => opt.value.toLowerCase() === lower || (opt.textContent || '').trim().toLowerCase() === lower);
-    if (!matched) {
-      return { success: false, error: `No matching option "${value}" for select ${selector}` };
-    }
-    const setter = Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, 'value')?.set;
-    if (setter) setter.call(el, matched.value);
-    else el.value = matched.value;
-    matched.selected = true;
-    el.dispatchEvent(new win.Event('input', { bubbles: true }));
-    el.dispatchEvent(new win.Event('change', { bubbles: true }));
-    return { success: true, tag: 'select', mode: 'select', value: matched.value };
-  }
-  const proto = el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-  if (setter) setter.call(el, value);
-  else el.value = value;
-  el.dispatchEvent(new win.Event('input', { bubbles: true }));
-  el.dispatchEvent(new win.Event('change', { bubbles: true }));
-  return { success: true, tag: el.tagName.toLowerCase(), mode: 'value' };
-}
-
-function pagePrepareTypeFocus(selector, clearFirst = true) {
-  const getShadowRoot = (el) => {
-    if (!el || el.nodeType !== 1) return null;
-    if (el.shadowRoot) return el.shadowRoot;
-    try {
-      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
-        return chrome.dom.openOrClosedShadowRoot(el) || null;
-      }
-    } catch {}
-    return null;
-  };
-  const findDeep = (rootNode, sel) => {
-    if (!rootNode || !sel) return null;
-    if (typeof rootNode.querySelector === 'function') {
-      try {
-        const direct = rootNode.querySelector(sel);
-        if (direct) return direct;
-      } catch {}
-    }
-    const queue = [];
-    const rootSr = getShadowRoot(rootNode);
-    if (rootSr) queue.push(rootSr);
-    if (typeof rootNode.querySelectorAll === 'function') {
-      const all = rootNode.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) {
-        const sr = getShadowRoot(all[i]);
-        if (sr) queue.push(sr);
-      }
-    }
-    for (let i = 0; i < queue.length; i++) {
-      const sr = queue[i];
-      try {
-        const hit = sr.querySelector(sel);
-        if (hit) return hit;
-      } catch {}
-      const nested = sr.querySelectorAll('*');
-      for (let j = 0; j < nested.length; j++) {
-        const sr2 = getShadowRoot(nested[j]);
-        if (sr2) queue.push(sr2);
-      }
-    }
-    return null;
-  };
-  const el = selector.startsWith('@e')
-    ? window.__tabbeamRefs?.get(selector)
-    : findDeep(document, selector);
-  if (!el) return { success: false, notFound: true, error: `Element not found: ${selector}` };
-  if (!el.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
-  const win = el.ownerDocument?.defaultView || window;
-  const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
-  if (!rect || rect.top < 0 || rect.bottom > (win.innerHeight || 0) || rect.left < 0 || rect.right > (win.innerWidth || 0)) {
-    el.scrollIntoView?.({ block: 'center', inline: 'center' });
-  }
-  el.focus();
-  if (clearFirst) {
-    if (el.isContentEditable) {
-      el.innerText = '';
-      el.dispatchEvent(new win.Event('input', { bubbles: true }));
-    } else if (el.tagName === 'SELECT') {
-      // Selects are value controls. They cannot receive text input events, and
-      // invoking the HTMLInputElement setter on one throws an illegal receiver.
-      return { success: true, tag: 'select', mode: 'select' };
-    } else if ('value' in el) {
-      const proto = el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
-      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-      if (setter) setter.call(el, '');
-      else el.value = '';
-      el.dispatchEvent(new win.Event('input', { bubbles: true }));
-    }
-  }
-  const supported = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
-  if (!supported) return { success: false, error: `Unsupported fill target <${String(el.tagName || 'unknown').toLowerCase()}>` };
-  return { success: true, tag: el.tagName.toLowerCase(), mode: el.tagName === 'SELECT' ? 'select' : undefined };
-}
-
-function pageFillFormLocal(fields, stopOnError = true) {
-  const getShadowRoot = (el) => {
-    if (!el || el.nodeType !== 1) return null;
-    if (el.shadowRoot) return el.shadowRoot;
-    try {
-      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
-        return chrome.dom.openOrClosedShadowRoot(el) || null;
-      }
-    } catch {}
-    return null;
-  };
-  const findDeep = (rootNode, sel) => {
-    if (!rootNode || !sel) return null;
-    if (sel.includes('>>>')) {
-      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
-      let cur = rootNode;
-      for (const part of parts) {
-        cur = findDeep(getShadowRoot(cur) || cur, part);
-        if (!cur) return null;
-      }
-      return cur;
-    }
-    if (typeof rootNode.querySelector === 'function') {
-      try {
-        const direct = rootNode.querySelector(sel);
-        if (direct) return direct;
-      } catch {}
-    }
-    const queue = [];
-    const rootSr = getShadowRoot(rootNode);
-    if (rootSr) queue.push(rootSr);
-    if (typeof rootNode.querySelectorAll === 'function') {
-      const all = rootNode.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) {
-        const sr = getShadowRoot(all[i]);
-        if (sr) queue.push(sr);
-      }
-    }
-    for (let i = 0; i < queue.length; i++) {
-      const sr = queue[i];
-      try {
-        const hit = sr.querySelector(sel);
-        if (hit) return hit;
-      } catch {}
-      const nested = sr.querySelectorAll('*');
-      for (let j = 0; j < nested.length; j++) {
-        const sr2 = getShadowRoot(nested[j]);
-        if (sr2) queue.push(sr2);
-      }
-    }
-    return null;
-  };
-
-  const results = [];
-  for (let i = 0; i < fields.length; i++) {
-    const f = fields[i];
-    const sel = String(f.selector || '');
-    const val = String(f.value ?? '');
-    const el = sel.startsWith('@e') ? window.__tabbeamRefs?.get(sel) : findDeep(document, sel);
-    if (!el) {
-      const err = { index: i, selector: sel, ok: false, notFound: true, error: `Element not found: ${sel}` };
-      results.push(err);
-      if (stopOnError) return { ok: false, results, failed: err };
-      continue;
-    }
-    if (!el.isConnected) {
-      const err = { index: i, selector: sel, ok: false, error: `Stale ref (element detached from DOM): ${sel}` };
-      results.push(err);
-      if (stopOnError) return { ok: false, results, failed: err };
-      continue;
-    }
-    const win = el.ownerDocument?.defaultView || window;
-    el.focus();
-    if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
-      const wantChecked = val === 'true' || val === '1' || val === 'on' || val === el.value;
-      if (el.type === 'radio' || el.checked !== wantChecked) el.click();
-      results.push({ index: i, selector: sel, ok: true, tag: 'input', mode: el.type });
-      continue;
-    }
-    if (el.isContentEditable) {
-      el.innerText = val;
-      el.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: val, inputType: 'insertText' }));
-      el.dispatchEvent(new win.Event('change', { bubbles: true }));
-      results.push({ index: i, selector: sel, ok: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable' });
-      continue;
-    }
-    if (el.tagName === 'SELECT') {
-      const options = Array.from(el.options || []);
-      const lower = val.toLowerCase();
-      const matched =
-        options.find((opt) => opt.value === val) ||
-        options.find((opt) => (opt.textContent || '').trim() === val || opt.label === val) ||
-        options.find((opt) => opt.value.toLowerCase() === lower || (opt.textContent || '').trim().toLowerCase() === lower);
-      if (!matched) {
-        const err = { index: i, selector: sel, ok: false, error: `No matching option "${val}" for select ${sel}` };
-        results.push(err);
-        if (stopOnError) return { ok: false, results, failed: err };
-        continue;
-      }
-      const setter = Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, 'value')?.set;
-      if (setter) setter.call(el, matched.value);
-      else el.value = matched.value;
-      matched.selected = true;
-      el.dispatchEvent(new win.Event('input', { bubbles: true }));
-      el.dispatchEvent(new win.Event('change', { bubbles: true }));
-      results.push({ index: i, selector: sel, ok: true, tag: 'select', mode: 'select', value: matched.value });
-      continue;
-    }
-    if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') {
-      const err = { index: i, selector: sel, ok: false, error: `Unsupported fill target <${String(el.tagName || 'unknown').toLowerCase()}>` };
-      results.push(err);
-      if (stopOnError) return { ok: false, results, failed: err };
-      continue;
-    }
-    const proto = el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
-    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-    if (setter) setter.call(el, val);
-    else el.value = val;
-    el.dispatchEvent(new win.Event('input', { bubbles: true }));
-    el.dispatchEvent(new win.Event('change', { bubbles: true }));
-    results.push({ index: i, selector: sel, ok: true, tag: el.tagName.toLowerCase(), mode: 'value' });
-  }
-  const failed = results.find((r) => !r.ok) || null;
-  return { ok: !failed, results, ...(failed ? { failed } : {}) };
-}
-
-function pageLocateRect(selector) {
-  const getShadowRoot = (el) => {
-    if (!el || el.nodeType !== 1) return null;
-    if (el.shadowRoot) return el.shadowRoot;
-    try {
-      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
-        return chrome.dom.openOrClosedShadowRoot(el) || null;
-      }
-    } catch {}
-    return null;
-  };
-  const findDeep = (rootNode, sel) => {
-    if (!rootNode || !sel) return null;
-    if (sel.includes('>>>')) {
-      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
-      let cur = rootNode;
-      for (const part of parts) {
-        cur = findDeep(getShadowRoot(cur) || cur, part);
-        if (!cur) return null;
-      }
-      return cur;
-    }
-    if (typeof rootNode.querySelector === 'function') {
-      try {
-        const direct = rootNode.querySelector(sel);
-        if (direct) return direct;
-      } catch {}
-    }
-    const queue = [];
-    const rootSr = getShadowRoot(rootNode);
-    if (rootSr) queue.push(rootSr);
-    if (typeof rootNode.querySelectorAll === 'function') {
-      const all = rootNode.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) {
-        const sr = getShadowRoot(all[i]);
-        if (sr) queue.push(sr);
-      }
-    }
-    for (let i = 0; i < queue.length; i++) {
-      const sr = queue[i];
-      try {
-        const hit = sr.querySelector(sel);
-        if (hit) return hit;
-      } catch {}
-      const nested = sr.querySelectorAll('*');
-      for (let j = 0; j < nested.length; j++) {
-        const sr2 = getShadowRoot(nested[j]);
-        if (sr2) queue.push(sr2);
-      }
-    }
-    return null;
-  };
-  const el = selector.startsWith('@e')
-    ? window.__tabbeamRefs?.get(selector)
-    : findDeep(document, selector);
-  if (!el || !el.isConnected) return { found: false };
-  const preRect = el.getBoundingClientRect();
-  const viewportH = window.innerHeight || 0;
-  const viewportW = window.innerWidth || 0;
-  // Keep nearby content and page headers stable. `nearest` only nudges the
-  // smallest scroll container when a target is genuinely outside the view.
-  const margin = 28;
-  if (preRect.top < -margin || preRect.bottom > viewportH + margin || preRect.left < -margin || preRect.right > viewportW + margin) {
-    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }
-  const r = el.getBoundingClientRect();
-  let offsetX = 0;
-  let offsetY = 0;
-  try {
-    let win = el.ownerDocument?.defaultView || window;
-    while (win && win !== window.top && win.frameElement) {
-      const fr = win.frameElement.getBoundingClientRect();
-      offsetX += fr.left;
-      offsetY += fr.top;
-      win = win.parent;
-    }
-  } catch {}
-  return {
-    found: true,
-    x: offsetX + r.left + r.width / 2,
-    y: offsetY + r.top + r.height / 2,
-    width: r.width,
-    height: r.height,
-    tag: el.tagName.toLowerCase(),
-    text: (el.innerText || (el.type === 'password' ? '' : el.value) || '').trim().slice(0, 80),
-  };
-}
-
 function resolveCursorConfig(args, sessionName) {
-  const c = args?.cursor;
-  if (c === false) return null;
-  if (c === true || (c && typeof c === 'object')) {
-    const id = String((typeof c === 'object' && c.id) || sessionName || 'default');
-    const label = (typeof c === 'object' && c.label !== undefined) ? String(c.label) : id;
-    const color = (typeof c === 'object' && c.color) ? String(c.color) : null;
-    const sound = (typeof c === 'object' && c.sound !== undefined) ? Boolean(c.sound) : aiCursorSoundEnabled;
-    return { id, label, color, sound };
-  }
-  if (!aiCursorEnabled) return null;
-  const id = String(sessionName || 'default');
-  return { id, label: id, color: null, sound: aiCursorSoundEnabled };
+ const c=args?.cursor; if(c===false)return null; if(c===true||(c&&typeof c==='object')){const id=String((typeof c==='object'&&c.id)||sessionName||'default'); const label=(typeof c==='object'&&c.label!==undefined)?String(c.label):id; const color=(typeof c==='object'&&c.color)?String(c.color):null; const sound=(typeof c==='object'&&c.sound!==undefined)?Boolean(c.sound):aiCursorSoundEnabled; return {id,label,color,sound};} if(!aiCursorEnabled)return null; const id=String(sessionName||'default'); return {id,label:id,color:null,sound:aiCursorSoundEnabled};
 }
 
-function pageRenderAiCursor(opts) {
-  if (typeof document === 'undefined' || document.hidden) return { skipped: 'hidden' };
-  const key = String(opts?.id || 'default');
-  const palette = ['#1d4ed8', '#0f766e', '#0e7490', '#be185d', '#6d28d9', '#b45309', '#047857', '#3730a3'];
-  let hash = 0;
-  for (let i = 0; i < key.length; i++) hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0;
-  const color = opts?.color || palette[(hash >>> 0) % palette.length];
-
-  let tx = Number(opts?.x);
-  let ty = Number(opts?.y);
-  let targetBox = null;
-  if ((!Number.isFinite(tx) || !Number.isFinite(ty)) && opts?.selector) {
-    const sel = String(opts.selector);
-    const getShadowRoot = (el) => {
-      if (!el || el.nodeType !== 1) return null;
-      if (el.shadowRoot) return el.shadowRoot;
-      try {
-        if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
-          return chrome.dom.openOrClosedShadowRoot(el) || null;
-        }
-      } catch {}
-      return null;
-    };
-    const findDeep = (rootNode, s) => {
-      if (!rootNode || !s) return null;
-      if (typeof rootNode.querySelector === 'function') {
-        try {
-          const direct = rootNode.querySelector(s);
-          if (direct) return direct;
-        } catch {}
-      }
-      const queue = [];
-      const all = typeof rootNode.querySelectorAll === 'function' ? rootNode.querySelectorAll('*') : [];
-      for (let i = 0; i < all.length; i++) {
-        const sr = getShadowRoot(all[i]);
-        if (sr) queue.push(sr);
-      }
-      for (let i = 0; i < queue.length; i++) {
-        const sr = queue[i];
-        try {
-          const hit = sr.querySelector(s);
-          if (hit) return hit;
-        } catch {}
-        const nested = sr.querySelectorAll('*');
-        for (let j = 0; j < nested.length; j++) {
-          const sr2 = getShadowRoot(nested[j]);
-          if (sr2) queue.push(sr2);
-        }
-      }
-      return null;
-    };
-    const targetEl = sel.startsWith('@e') ? window.__tabbeamRefs?.get(sel) : findDeep(document, sel);
-    if (targetEl && typeof targetEl.getBoundingClientRect === 'function') {
-      const r = targetEl.getBoundingClientRect();
-      if (r.width > 0 || r.height > 0) {
-        tx = r.left + r.width / 2;
-        ty = r.top + r.height / 2;
-        targetBox = { left: r.left, top: r.top, width: r.width, height: r.height };
-      }
-    }
-  }
-  if (!Number.isFinite(tx) || !Number.isFinite(ty)) return { skipped: 'no_coords' };
-  const vw = window.innerWidth || 1280;
-  const vh = window.innerHeight || 800;
-  const targetX = Math.round(tx);
-  const targetY = Math.round(ty);
-
-  if (!window.__tabbeamCursors) window.__tabbeamCursors = new Map();
-  // Keep labels readable when several sessions converge on one control. The
-  // offsets are deliberately small so the pointer still clearly belongs to
-  // its highlighted target and never leaves the viewport.
-  const offsets = [[0, 0], [0, -26], [0, 26], [-34, 0], [34, 0], [-26, -22], [26, -22], [-26, 22], [26, 22]];
-  const occupied = [...window.__tabbeamCursors.values()]
-    .filter((cursor) => cursor?.root?.isConnected)
-    .map((cursor) => [cursor.lastX, cursor.lastY]);
-  const placed = offsets.find(([ox, oy]) => {
-    const x = Math.max(12, Math.min(vw - 12, targetX + ox));
-    const y = Math.max(12, Math.min(vh - 12, targetY + oy));
-    return occupied.every(([px, py]) => Math.hypot(x - px, y - py) > 28);
-  }) || [0, 0];
-  tx = Math.max(12, Math.min(vw - 12, targetX + placed[0]));
-  ty = Math.max(12, Math.min(vh - 12, targetY + placed[1]));
-  const mount = document.documentElement || document.body;
-  if (!mount) return { skipped: 'no_mount' };
-
-  let entry = window.__tabbeamCursors.get(key);
-  if (!entry || !entry.root?.isConnected) {
-    const root = document.createElement('div');
-    root.setAttribute('data-tabbeam-ui', '1');
-    root.setAttribute('data-tabbeam-cursor-id', key);
-    root.style.position = 'fixed';
-    root.style.left = '-5px';
-    root.style.top = '-4px';
-    root.style.zIndex = '2147483647';
-    root.style.pointerEvents = 'none';
-    root.style.userSelect = 'none';
-    root.style.willChange = 'transform, opacity';
-    root.style.display = 'flex';
-    root.style.alignItems = 'flex-start';
-    root.style.gap = '2px';
-
-    const svgNS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(svgNS, 'svg');
-    svg.setAttribute('width', '20');
-    svg.setAttribute('height', '20');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.style.display = 'block';
-    svg.style.filter = 'drop-shadow(0 1.5px 3px rgba(0,0,0,0.28))';
-    const path = document.createElementNS(svgNS, 'path');
-    path.setAttribute('d', 'M4.6 3.9 C4.2 3.1 4.9 2.4 5.7 2.8 L20.6 9.4 C21.5 9.8 21.4 11.1 20.4 11.3 L13.9 12.9 C13.4 13 13 13.4 12.9 13.9 L11.3 20.4 C11.1 21.4 9.8 21.5 9.4 20.6 Z');
-    path.setAttribute('fill', color);
-    path.setAttribute('stroke', '#ffffff');
-    path.setAttribute('stroke-width', '1.25');
-    path.setAttribute('stroke-linejoin', 'round');
-    svg.appendChild(path);
-
-    const pill = document.createElement('span');
-    pill.style.marginTop = '10px';
-    pill.style.opacity = '0';
-    pill.style.transition = 'opacity 120ms ease-out';
-    pill.style.padding = '2px 8px';
-    pill.style.borderRadius = '999px';
-    pill.style.background = color;
-    pill.style.color = '#ffffff';
-    pill.style.fontFamily = '-apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
-    pill.style.fontSize = '11px';
-    pill.style.fontWeight = '600';
-    pill.style.lineHeight = '1.25';
-    pill.style.letterSpacing = '0.01em';
-    pill.style.whiteSpace = 'nowrap';
-    pill.style.boxShadow = '0 2px 8px rgba(0,0,0,0.22)';
-
-    root.appendChild(svg);
-    root.appendChild(pill);
-    mount.appendChild(root);
-    entry = { root, pill, lastX: tx, lastY: ty, vx: 0, vy: 0, timer: null, fadeAnim: null, color, raf: 0, labelTimer: null, targetBox: null, selection: null };
-    window.__tabbeamCursors.set(key, entry);
-  }
-
-  const roleLabel = String(opts?.label || key).split(' · ')[0].trim().slice(0, 14);
-  entry.pill.textContent = roleLabel || key;
-  entry.pill.style.opacity = '0';
-  if (entry.labelTimer) clearTimeout(entry.labelTimer);
-  entry.labelTimer = setTimeout(() => { entry.pill.style.opacity = '1'; }, 80);
-  const prevX = entry.lastX;
-  const prevY = entry.lastY;
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  entry.goalX = tx; entry.goalY = ty;
-  const raf = window.requestAnimationFrame || ((fn) => setTimeout(fn, 16));
-  const cancelRaf = window.cancelAnimationFrame || clearTimeout;
-  if (entry.raf) cancelRaf(entry.raf);
-  const animate = () => {
-    const dx = entry.goalX - entry.lastX; const dy = entry.goalY - entry.lastY;
-    if (reduced) { entry.lastX = entry.goalX; entry.lastY = entry.goalY; entry.vx = 0; entry.vy = 0; }
-    else { entry.vx += dx * 0.22; entry.vy += dy * 0.22; entry.vx *= 0.68; entry.vy *= 0.68; entry.lastX += entry.vx; entry.lastY += entry.vy; }
-    entry.root.style.transform = `translate3d(${entry.lastX}px, ${entry.lastY}px, 0)`;
-    if (Math.abs(entry.goalX-entry.lastX)+Math.abs(entry.goalY-entry.lastY) > .5 || Math.abs(entry.vx)+Math.abs(entry.vy) > .5) entry.raf=raf(animate); else entry.raf=0;
-  };
-  entry.raf=raf(animate);
-
-  if (targetBox && targetBox.width > 0 && targetBox.height > 0) {
-    const box = document.createElement('div');
-    box.setAttribute('data-tabbeam-ui', '1');
-    box.style.position = 'fixed';
-    box.style.left = `${Math.max(0, Math.round(targetBox.left) - 2)}px`;
-    box.style.top = `${Math.max(0, Math.round(targetBox.top) - 2)}px`;
-    box.style.width = `${Math.round(targetBox.width) + 4}px`;
-    box.style.height = `${Math.round(targetBox.height) + 4}px`;
-    box.style.borderRadius = '5px';
-    box.style.border = `1.5px solid ${entry.color}`;
-    box.style.pointerEvents = 'none';
-    box.style.userSelect = 'none';
-    box.style.zIndex = '2147483645';
-    mount.appendChild(box);
-    if (typeof box.animate === 'function') {
-      const bAnim = box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
-      const cleanup = () => box.remove();
-      bAnim.oncancel = cleanup;
-      setTimeout(() => { const out = box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' }); out.onfinish = cleanup; out.oncancel = cleanup; }, 900);
-    } else {
-      setTimeout(() => box.remove(), 420);
-    }
-  }
-
-  if (opts?.sound) {
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) {
-        if (!window.__tabbeamAudioCtx) window.__tabbeamAudioCtx = new AC();
-        const ctx = window.__tabbeamAudioCtx;
-        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-        if (ctx.state === 'running') {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          const now = ctx.currentTime;
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(520, now);
-          osc.frequency.exponentialRampToValueAtTime(340, now + 0.03);
-          gain.gain.setValueAtTime(0.012, now);
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
-          if (typeof ctx.createStereoPanner === 'function') {
-            const pan = ctx.createStereoPanner();
-            pan.pan.value = Math.max(-0.85, Math.min(0.85, (tx / Math.max(1, vw)) * 2 - 1));
-            osc.connect(gain);
-            gain.connect(pan);
-            pan.connect(ctx.destination);
-          } else {
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-          }
-          osc.start(now);
-          osc.stop(now + 0.045);
-        }
-      }
-    } catch {}
-  }
-
-  if (entry.timer) clearTimeout(entry.timer);
-  entry.timer = setTimeout(() => {
-    const removeSelf = () => {
-      entry.root.remove();
-      if (window.__tabbeamCursors?.get(key) === entry) {
-        window.__tabbeamCursors.delete(key);
-      }
-    };
-    if (typeof entry.root.animate === 'function') {
-      const fade = entry.root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' });
-      entry.fadeAnim = fade;
-      fade.onfinish = () => {
-        if (entry.fadeAnim === fade) {
-          entry.fadeAnim = null;
-          removeSelf();
-        }
-      };
-      fade.oncancel = () => {
-        if (entry.fadeAnim === fade) entry.fadeAnim = null;
-      };
-    } else {
-      removeSelf();
-    }
-  }, 1800);
-
-  return { rendered: true, id: key, color: entry.color, x: tx, y: ty, count: window.__tabbeamCursors.size };
-}
-
-function pageCheckWaitOnce(args) {
-  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const getShadowRoot = (el) => {
-    if (!el || el.nodeType !== 1) return null;
-    if (el.shadowRoot) return el.shadowRoot;
-    try {
-      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
-        return chrome.dom.openOrClosedShadowRoot(el) || null;
-      }
-    } catch {}
-    return null;
-  };
-  const findDeep = (rootNode, sel) => {
-    if (!rootNode || !sel) return null;
-    if (sel.includes('>>>')) {
-      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
-      let cur = rootNode;
-      for (const part of parts) {
-        cur = findDeep(getShadowRoot(cur) || cur, part);
-        if (!cur) return null;
-      }
-      return cur;
-    }
-    if (typeof rootNode.querySelector === 'function') {
-      try {
-        const direct = rootNode.querySelector(sel);
-        if (direct) return direct;
-      } catch {}
-    }
-    const queue = [];
-    const rootSr = getShadowRoot(rootNode);
-    if (rootSr) queue.push(rootSr);
-    if (typeof rootNode.querySelectorAll === 'function') {
-      const all = rootNode.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) {
-        const sr = getShadowRoot(all[i]);
-        if (sr) queue.push(sr);
-      }
-    }
-    for (let i = 0; i < queue.length; i++) {
-      const sr = queue[i];
-      try {
-        const hit = sr.querySelector(sel);
-        if (hit) return hit;
-      } catch {}
-      const nested = sr.querySelectorAll('*');
-      for (let j = 0; j < nested.length; j++) {
-        const sr2 = getShadowRoot(nested[j]);
-        if (sr2) queue.push(sr2);
-      }
-    }
-    return null;
-  };
-  const collectShadowText = (rootNode) => {
-    if (!rootNode) return '';
-    const chunks = [];
-    const queue = [];
-    const rootSr = getShadowRoot(rootNode);
-    if (rootSr) queue.push(rootSr);
-    if (typeof rootNode.querySelectorAll === 'function') {
-      const all = rootNode.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) {
-        const sr = getShadowRoot(all[i]);
-        if (sr) queue.push(sr);
-      }
-    }
-    for (let i = 0; i < queue.length; i++) {
-      const sr = queue[i];
-      for (const ch of sr.children || []) {
-        if (ch.tagName === 'STYLE' || ch.tagName === 'SCRIPT') continue;
-        const t = (ch.innerText ?? ch.textContent ?? '').trim();
-        if (t) chunks.push(t);
-      }
-      const nested = sr.querySelectorAll('*');
-      for (let j = 0; j < nested.length; j++) {
-        const sr2 = getShadowRoot(nested[j]);
-        if (sr2) queue.push(sr2);
-      }
-    }
-    return chunks.join('\n');
-  };
-
-  const element = args.selector
-    ? (args.selector.startsWith('@e') ? window.__tabbeamRefs?.get(args.selector) : findDeep(document, args.selector))
-    : null;
-  if (element && (!args.visible || (element.getClientRects().length && getComputedStyle(element).visibility === 'visible'))) {
-    return { matched: 'selector' };
-  }
-  const needText = Boolean(args.text || args.text_gone);
-  const bodyText = needText ? norm(`${document.body?.innerText || ''}\n${collectShadowText(document.body)}`) : '';
-  if (args.text && bodyText.includes(norm(args.text))) return { matched: 'text' };
-  if (args.text_gone && !bodyText.includes(norm(args.text_gone))) return { matched: 'text_gone' };
-  if (args.frame === 'any') {
-    if (window !== window.top && (document.body?.innerText || '').trim()) return { matched: 'frame' };
-    const ifr = Array.from(document.querySelectorAll('iframe')).find((f) => f.contentDocument?.body?.innerText?.trim());
-    if (ifr) return { matched: 'frame' };
-  }
-  return null;
-}
-
-async function pageWaitCondition(args) {
-  const timeout = Math.min(60000, Math.max(200, Number(args.timeout_ms) || 10000));
-  const deadline = Date.now() + timeout;
-  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const getShadowRoot = (el) => {
-    if (!el || el.nodeType !== 1) return null;
-    if (el.shadowRoot) return el.shadowRoot;
-    try {
-      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
-        return chrome.dom.openOrClosedShadowRoot(el) || null;
-      }
-    } catch {}
-    return null;
-  };
-  const findDeep = (rootNode, sel) => {
-    if (!rootNode || !sel) return null;
-    if (sel.includes('>>>')) {
-      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
-      let cur = rootNode;
-      for (const part of parts) {
-        cur = findDeep(getShadowRoot(cur) || cur, part);
-        if (!cur) return null;
-      }
-      return cur;
-    }
-    if (typeof rootNode.querySelector === 'function') {
-      try {
-        const direct = rootNode.querySelector(sel);
-        if (direct) return direct;
-      } catch {}
-    }
-    const queue = [];
-    const rootSr = getShadowRoot(rootNode);
-    if (rootSr) queue.push(rootSr);
-    if (typeof rootNode.querySelectorAll === 'function') {
-      const all = rootNode.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) {
-        const sr = getShadowRoot(all[i]);
-        if (sr) queue.push(sr);
-      }
-    }
-    for (let i = 0; i < queue.length; i++) {
-      const sr = queue[i];
-      try {
-        const hit = sr.querySelector(sel);
-        if (hit) return hit;
-      } catch {}
-      const nested = sr.querySelectorAll('*');
-      for (let j = 0; j < nested.length; j++) {
-        const sr2 = getShadowRoot(nested[j]);
-        if (sr2) queue.push(sr2);
-      }
-    }
-    return null;
-  };
-  const collectShadowText = (rootNode) => {
-    if (!rootNode) return '';
-    const chunks = [];
-    const queue = [];
-    const rootSr = getShadowRoot(rootNode);
-    if (rootSr) queue.push(rootSr);
-    if (typeof rootNode.querySelectorAll === 'function') {
-      const all = rootNode.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) {
-        const sr = getShadowRoot(all[i]);
-        if (sr) queue.push(sr);
-      }
-    }
-    for (let i = 0; i < queue.length; i++) {
-      const sr = queue[i];
-      for (const ch of sr.children || []) {
-        if (ch.tagName === 'STYLE' || ch.tagName === 'SCRIPT') continue;
-        const t = (ch.innerText ?? ch.textContent ?? '').trim();
-        if (t) chunks.push(t);
-      }
-      const nested = sr.querySelectorAll('*');
-      for (let j = 0; j < nested.length; j++) {
-        const sr2 = getShadowRoot(nested[j]);
-        if (sr2) queue.push(sr2);
-      }
-    }
-    return chunks.join('\n');
-  };
-
-  const check = () => {
-    const element = args.selector
-      ? (args.selector.startsWith('@e') ? window.__tabbeamRefs?.get(args.selector) : findDeep(document, args.selector))
-      : null;
-    if (element && (!args.visible || (element.getClientRects().length && getComputedStyle(element).visibility === 'visible'))) {
-      return { matched: 'selector' };
-    }
-    const bodyText = args.text || args.text_gone ? norm(`${document.body?.innerText || ''}\n${collectShadowText(document.body)}`) : '';
-    if (args.text && bodyText.includes(norm(args.text))) return { matched: 'text' };
-    if (args.text_gone && !bodyText.includes(norm(args.text_gone))) return { matched: 'text_gone' };
-    if (args.frame === 'any') {
-      const ifr = Array.from(document.querySelectorAll('iframe')).find((f) => f.contentDocument?.body?.innerText?.trim());
-      if (ifr) return { matched: 'frame' };
-    }
-    return null;
-  };
-
-  // Observe selector changes immediately. Poll as well for CSS state changes
-  // (e.g. :focus) or shadow-root mutations that do not bubble to document.
-  if (args.selector && !args.text && !args.text_gone && args.frame !== 'any') {
-    const initial = check();
-    if (initial) return { timedOut: false, ...initial };
-    return new Promise((resolve) => {
-      const finish = (result) => {
-        observer.disconnect();
-        clearInterval(poll);
-        clearTimeout(timer);
-        resolve(result);
-      };
-      const inspect = () => {
-        const hit = check();
-        if (hit) finish({ timedOut: false, ...hit });
-      };
-      const observer = new MutationObserver(inspect);
-      observer.observe(document, { subtree: true, childList: true, attributes: true });
-      const all = document.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) {
-        const sr = getShadowRoot(all[i]);
-        if (sr) {
-          observer.observe(sr, { subtree: true, childList: true, attributes: true });
-        }
-      }
-      const poll = setInterval(inspect, 60);
-      const timer = setTimeout(() => finish({ timedOut: true }), timeout);
-    });
-  }
-  while (Date.now() < deadline) {
-    const hit = check();
-    if (hit) return { timedOut: false, ...hit };
-    await new Promise((r) => setTimeout(r, 75));
-  }
-  return { timedOut: true };
-}
-
-function pageScrollMetrics() {
-  const findScrollable = () => {
-    const docEl = document.scrollingElement || document.documentElement;
-    if (docEl && docEl.scrollHeight > window.innerHeight + 1) return null;
-    let best = null;
-    let bestSpan = 0;
-    for (const el of document.querySelectorAll('*')) {
-      if (el.scrollHeight <= el.clientHeight + 1 || el.clientHeight < 60) continue;
-      const st = getComputedStyle(el);
-      if (!/(auto|scroll|overlay)/.test(st.overflowY)) continue;
-      const span = el.scrollHeight - el.clientHeight;
-      if (span > bestSpan) {
-        bestSpan = span;
-        best = el;
-      }
-    }
-    return best;
-  };
-  return new Promise((resolve) => {
-    const read = () => {
-      const container = findScrollable();
-      const scrollY = container
-        ? Math.round(container.scrollTop)
-        : Math.round(window.scrollY || document.documentElement.scrollTop || 0);
-      const maxScrollY = container
-        ? Math.max(0, Math.round(container.scrollHeight - container.clientHeight))
-        : Math.max(0, Math.round((document.documentElement.scrollHeight || 0) - window.innerHeight));
-      const scrollPercent = maxScrollY > 0 ? Number(((scrollY / maxScrollY) * 100).toFixed(2)) : 0;
-      resolve({ scrollY, maxScrollY, scrollPercent });
-    };
-    if (document.hidden) setTimeout(read, 16);
-    else requestAnimationFrame(read);
-  });
-}
-
-function pageScrollByDelta(deltaY, steps = 1, intervalMs = 35) {
-  const docEl = document.scrollingElement || document.documentElement;
-  let container = null;
-  if (!docEl || docEl.scrollHeight <= window.innerHeight + 1) {
-    let bestSpan = 0;
-    for (const el of document.querySelectorAll('*')) {
-      if (el.scrollHeight <= el.clientHeight + 1 || el.clientHeight < 60) continue;
-      const st = getComputedStyle(el);
-      if (!/(auto|scroll|overlay)/.test(st.overflowY)) continue;
-      const span = el.scrollHeight - el.clientHeight;
-      if (span > bestSpan) {
-        bestSpan = span;
-        container = el;
-      }
-    }
-  }
-  const applyStep = (stepDelta) => {
-    if (container) {
-      container.scrollTop += stepDelta;
-      container.dispatchEvent(new Event('scroll'));
-    } else {
-      window.scrollBy({ top: stepDelta, behavior: 'instant' });
-      window.dispatchEvent(new Event('scroll'));
-    }
-  };
-  return (async () => {
-    let dispatched = 0;
-    for (let i = 0; i < steps; i += 1) {
-      const stepDelta = i === steps - 1 ? deltaY - dispatched : deltaY / steps;
-      dispatched += stepDelta;
-      applyStep(stepDelta);
-      if (i < steps - 1 && intervalMs > 0) {
-        await new Promise((r) => setTimeout(r, intervalMs));
-      }
-    }
-    await new Promise((r) => setTimeout(r, 60));
-    const scrollY = container
-      ? Math.round(container.scrollTop)
-      : Math.round(window.scrollY || document.documentElement.scrollTop || 0);
-    const maxScrollY = container
-      ? Math.max(0, Math.round(container.scrollHeight - container.clientHeight))
-      : Math.max(0, Math.round((document.documentElement.scrollHeight || 0) - window.innerHeight));
-    const scrollPercent = maxScrollY > 0 ? Number(((scrollY / maxScrollY) * 100).toFixed(2)) : 0;
-    return { scrollY, maxScrollY, scrollPercent };
-  })();
-}
-
-function pageScrollToTarget(to) {
-  const getShadowRoot = (el) => {
-    if (!el || el.nodeType !== 1) return null;
-    if (el.shadowRoot) return el.shadowRoot;
-    try {
-      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
-        return chrome.dom.openOrClosedShadowRoot(el) || null;
-      }
-    } catch {}
-    return null;
-  };
-  const findDeep = (rootNode, sel) => {
-    if (!rootNode || !sel) return null;
-    if (typeof rootNode.querySelector === 'function') {
-      try {
-        const direct = rootNode.querySelector(sel);
-        if (direct) return direct;
-      } catch {}
-    }
-    const queue = [];
-    const rootSr = getShadowRoot(rootNode);
-    if (rootSr) queue.push(rootSr);
-    if (typeof rootNode.querySelectorAll === 'function') {
-      const all = rootNode.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) {
-        const sr = getShadowRoot(all[i]);
-        if (sr) queue.push(sr);
-      }
-    }
-    for (let i = 0; i < queue.length; i++) {
-      const sr = queue[i];
-      try {
-        const hit = sr.querySelector(sel);
-        if (hit) return hit;
-      } catch {}
-      const nested = sr.querySelectorAll('*');
-      for (let j = 0; j < nested.length; j++) {
-        const sr2 = getShadowRoot(nested[j]);
-        if (sr2) queue.push(sr2);
-      }
-    }
-    return null;
-  };
-  const findScrollableContainer = (el) => {
-    let cur = el?.parentElement;
-    while (cur && cur !== document.body && cur !== document.documentElement) {
-      if (cur.scrollHeight > cur.clientHeight + 1 && /(auto|scroll|overlay)/.test(getComputedStyle(cur).overflowY)) {
-        return cur;
-      }
-      cur = cur.parentElement;
-    }
-    const docEl = document.scrollingElement || document.documentElement;
-    if (docEl && docEl.scrollHeight > window.innerHeight + 1) return null;
-    let best = null;
-    let bestSpan = 0;
-    for (const node of document.querySelectorAll('*')) {
-      if (node.scrollHeight <= node.clientHeight + 1 || node.clientHeight < 60) continue;
-      if (!/(auto|scroll|overlay)/.test(getComputedStyle(node).overflowY)) continue;
-      const span = node.scrollHeight - node.clientHeight;
-      if (span > bestSpan) {
-        bestSpan = span;
-        best = node;
-      }
-    }
-    return best;
-  };
-
-  let targetEl = null;
-  if (to !== 'top' && to !== 'bottom') {
-    targetEl = to.startsWith('@e') ? window.__tabbeamRefs?.get(to) : findDeep(document, to);
-    if (!targetEl) return { found: false };
-    if (!targetEl.isConnected) return { found: false, stale: true, error: `Stale ref (element detached from DOM): ${to}` };
-  }
-
-  const container = findScrollableContainer(targetEl);
-  const docEl = document.scrollingElement || document.documentElement;
-  const initialScrollY = Math.round(container ? container.scrollTop : (window.scrollY || docEl.scrollTop || 0));
-  const initialContentHeight = Math.round(container ? container.scrollHeight : (docEl.scrollHeight || 0));
-  const maxScrollY = container
-    ? Math.max(0, Math.round(container.scrollHeight - container.clientHeight))
-    : Math.max(0, Math.round((docEl.scrollHeight || 0) - window.innerHeight));
-
-  let targetY;
-  if (to === 'top') {
-    targetY = 0;
-  } else if (to === 'bottom') {
-    targetY = maxScrollY;
-  } else if (container) {
-    const cr = container.getBoundingClientRect();
-    const er = targetEl.getBoundingClientRect();
-    targetY = Math.max(0, Math.min(maxScrollY, Math.round(container.scrollTop + (er.top - cr.top) - Math.max(0, (container.clientHeight - er.height) / 2))));
-  } else {
-    const r = targetEl.getBoundingClientRect();
-    targetY = Math.max(0, Math.min(maxScrollY, Math.round(r.top + (window.scrollY || 0) - Math.max(0, (window.innerHeight - r.height) / 2))));
-  }
-
-  const readY = () => (container ? container.scrollTop : (window.scrollY || docEl.scrollTop || 0));
-  const jumpInstant = () => {
-    if (container) {
-      container.scrollTo({ top: targetY, behavior: 'instant' });
-      if (Math.abs(container.scrollTop - targetY) > 2) container.scrollTop = targetY;
-      void container.offsetHeight;
-      container.dispatchEvent(new Event('scroll'));
-    } else {
-      window.scrollTo({ top: targetY, behavior: 'instant' });
-      if (Math.abs(readY() - targetY) > 2) docEl.scrollTop = targetY;
-      void docEl.offsetHeight;
-      window.dispatchEvent(new Event('scroll'));
-    }
-  };
-  const readResult = () => {
-    const scrollY = Math.round(readY());
-    const maxY = container
-      ? Math.max(0, Math.round(container.scrollHeight - container.clientHeight))
-      : Math.max(0, Math.round((docEl.scrollHeight || 0) - window.innerHeight));
-    const scrollPercent = maxY > 0 ? Number(((scrollY / maxY) * 100).toFixed(2)) : 0;
-    const contentHeight = Math.round(container ? container.scrollHeight : (docEl.scrollHeight || 0));
-    return {
-      found: true,
-      scrollY,
-      maxScrollY: maxY,
-      scrollPercent,
-      scrollDelta: scrollY - initialScrollY,
-      contentHeight,
-      contentHeightDelta: contentHeight - initialContentHeight,
-    };
-  };
-
-  if (document.hidden) {
-    // Background tabs throttle requestAnimationFrame/smooth-scroll animations; jump immediately
-    // and dispatch scroll so lazy-load listeners run even while hidden.
-    jumpInstant();
-    return new Promise((resolve) => {
-      setTimeout(() => resolve(readResult()), 40);
-    });
-  }
-
-  if (container) container.scrollTo({ top: targetY, behavior: 'smooth' });
-  else window.scrollTo({ top: targetY, behavior: 'smooth' });
-
-  return new Promise((resolve) => {
-    let lastY = readY();
-    let stableFrames = 0;
-    const deadline = performance.now() + 1200;
-    const finish = () => {
-      if (Math.abs(readY() - targetY) > 2) jumpInstant();
-      resolve(readResult());
-    };
-    const tick = () => {
-      const y = readY();
-      if (Math.abs(y - targetY) <= 1) {
-        finish();
-        return;
-      }
-      if (Math.abs(y - lastY) < 0.5) stableFrames += 1;
-      else stableFrames = 0;
-      lastY = y;
-      if (stableFrames >= 4 || performance.now() >= deadline) {
-        finish();
-        return;
-      }
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
-}
-
-// Runs in the isolated world. Supports both decoupled `observe` mode (motion_observe)
-// and trigger-coupled `test` mode (motion_test).
-function armMotionProbe(opts) {
-  const {
-    id,
-    mode = 'test',
-    triggerSelector = '',
-    targetSelector = 'body',
-    duration = 1800,
-    settle = 200,
-    actionType = 'click',
-    includeSubtree = true,
-    maxFrames = 600,
-  } = opts || {};
-  const isObserve = mode === 'observe';
-
-  const resolve = selector => {
-    if (!selector) return null;
-    return selector.startsWith('@e')
-      ? window.__tabbeamRefs?.get(selector) : document.querySelector(selector);
-  };
-  const trigger = !isObserve && triggerSelector ? resolve(triggerSelector) : null;
-  if (!isObserve && actionType !== 'scroll' && !trigger) throw new Error('Trigger not found');
-  resolve(targetSelector); // Check selector syntax before acting.
-  if (window.__tabbeamMotion) {
-    if (isObserve && window.__tabbeamMotion.mode === 'observe') {
-      window.__tabbeamMotion.cancel();
-    } else {
-      throw new Error('Another motion test is running on this page');
-    }
-  }
-  if (document.hidden) throw new Error('Motion observation needs a visible tab for animation frames');
-  if (trigger) trigger.scrollIntoView({ block: 'center', inline: 'center' });
-
-  function describeEl(el) {
-    if (!el || el.nodeType !== 1) return '';
-    const tag = el.tagName.toLowerCase();
-    const idPart = el.id ? `#${el.id}` : '';
-    const cls = typeof el.className === 'string'
-      ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(c => `.${c}`).join('')
-      : '';
-    return `${tag}${idPart}${cls}`;
-  }
-
-  function getScrollInfo() {
-    const scrollY = Math.round(window.scrollY || document.documentElement.scrollTop || 0);
-    const maxScrollY = Math.max(0, Math.round((document.documentElement.scrollHeight || 0) - window.innerHeight));
-    const scrollPercent = maxScrollY > 0 ? Number(((scrollY / maxScrollY) * 100).toFixed(2)) : 0;
-    return { scrollY, maxScrollY, scrollPercent };
-  }
-
-  function measure() {
-    const el = resolve(targetSelector);
-    if (!el?.isConnected) return null;
-    const rect = el.getBoundingClientRect();
-    const style = getComputedStyle(el);
-    return [
-      Number(rect.x.toFixed(2)),
-      Number(rect.y.toFixed(2)),
-      Number(rect.width.toFixed(2)),
-      Number(rect.height.toFixed(2)),
-      Number(Number(style.opacity).toFixed(4)),
-      style.transform,
-      style.visibility,
-      style.display,
-    ];
-  }
-
-  const seenAnimations = new Map();
-  function captureAnimations(t = 0) {
-    const root = resolve(targetSelector);
-    if (!root?.isConnected) return;
-    let list = [];
-    try {
-      list = typeof root.getAnimations === 'function'
-        ? root.getAnimations({ subtree: Boolean(includeSubtree) })
-        : [];
-    } catch {}
-    const { scrollY, scrollPercent } = getScrollInfo();
-    for (const anim of list) {
-      const eff = anim.effect;
-      const targetEl = eff?.target;
-      if (targetEl?.closest?.('[data-tabbeam-ui]')) continue;
-      const timing = eff && typeof eff.getTiming === 'function' ? eff.getTiming() : {};
-      const kind = anim.animationName ? 'css-animation' : (anim.transitionProperty ? 'css-transition' : 'waapi');
-      const name = anim.animationName || anim.transitionProperty || anim.id || 'anonymous';
-      const key = `${kind}:${name}:${describeEl(targetEl)}:${timing.duration}:${timing.easing}`;
-      if (seenAnimations.has(key) || seenAnimations.size >= 24) continue;
-      let keyframes = [];
-      try {
-        if (eff && typeof eff.getKeyframes === 'function') {
-          keyframes = eff.getKeyframes().slice(0, 6).map(kf => {
-            const clean = {};
-            for (const [k, v] of Object.entries(kf)) {
-              if (k === 'composite' || k === 'computedOffset' || v === undefined || v === null) continue;
-              clean[k] = v;
-            }
-            return clean;
-          });
-        }
-      } catch {}
-      seenAnimations.set(key, {
-        kind,
-        name,
-        target: describeEl(targetEl),
-        duration_ms: typeof timing.duration === 'number' ? timing.duration : String(timing.duration ?? ''),
-        delay_ms: Number(timing.delay || 0),
-        easing: timing.easing || 'linear',
-        iterations: timing.iterations === Infinity ? 'infinite' : (timing.iterations ?? 1),
-        fill: timing.fill || 'none',
-        trigger_ms: t,
-        scroll_y: scrollY,
-        scroll_percent: scrollPercent,
-        keyframes,
-      });
-    }
-  }
-
-  function summarizeCurve(rows, withScrollY) {
-    const off = withScrollY ? 2 : 1;
-    const valid = rows.filter(r => r[off] !== null);
-    if (valid.length < 2) return null;
-    const first = valid[0];
-    const last = valid[valid.length - 1];
-    const dx = Number((last[off] - first[off]).toFixed(2));
-    const dy = Number((last[off + 1] - first[off + 1]).toFixed(2));
-    const dw = Number((last[off + 2] - first[off + 2]).toFixed(2));
-    const dh = Number((last[off + 3] - first[off + 3]).toFixed(2));
-    const dOpacity = Number((last[off + 4] - first[off + 4]).toFixed(4));
-    const xs = valid.map(r => r[off]);
-    const ys = valid.map(r => r[off + 1]);
-    const xOvershoot = Math.max(...xs) > Math.max(first[off], last[off]) + 0.5 || Math.min(...xs) < Math.min(first[off], last[off]) - 0.5;
-    const yOvershoot = Math.max(...ys) > Math.max(first[off + 1], last[off + 1]) + 0.5 || Math.min(...ys) < Math.min(first[off + 1], last[off + 1]) - 0.5;
-    const out = { dx, dy, dw, dh, dOpacity, overshoot: xOvershoot || yOvershoot };
-    if (withScrollY) out.dScrollY = Number((last[1] - first[1]).toFixed(2));
-    return out;
-  }
-
-  let notifyStart, notifyDone, timer, frame, startedAt, previous, lastFrame, finalResult;
-  let seenTarget = false;
-  let started = false, lastChange = null, longest = 0, hidden = false, finished = false, totalFrames = 0;
-  const curve = [];
-  const probe = {
-    id,
-    mode,
-    startNow() {
-      if (startedAt === undefined) beginSampling();
-    },
-    dispatched() {
-      if (startedAt === undefined) {
-        if (actionType === 'click') finish();
-        else beginSampling();
-      }
-    },
-    stop() {
-      const res = finish();
-      cleanup();
-      return res;
-    },
-    changed: new Promise(resolve => { notifyStart = resolve; }),
-    done: new Promise(resolve => { notifyDone = resolve; }),
-    cancel: cleanup,
-  };
-  window.__tabbeamMotion = probe;
-
-  function cleanup() {
-    cancelAnimationFrame(frame);
-    clearTimeout(timer);
-    window.removeEventListener('click', onClick, true);
-    window.removeEventListener('pointermove', onHover, true);
-    window.removeEventListener('scroll', onScroll, true);
-    document.removeEventListener('visibilitychange', visibility);
-    if (window.__tabbeamMotion === probe) delete window.__tabbeamMotion;
-  }
-  function visibility() { if (document.hidden) hidden = true; }
-  function finish() {
-    if (finished) return finalResult;
-    finished = true;
-    window.removeEventListener('click', onClick, true);
-    window.removeEventListener('pointermove', onHover, true);
-    window.removeEventListener('scroll', onScroll, true);
-    clearTimeout(timer);
-    timer = setTimeout(cleanup, 60000);
-    cancelAnimationFrame(frame);
-    captureAnimations(lastFrame ?? 0);
-    const el = resolve(targetSelector);
-    const active = el?.getAnimations?.({ subtree: Boolean(includeSubtree) }).some(a => a.playState === 'running' || a.pending);
-    let cssTransition = null;
-    if (el?.isConnected) {
-      const cs = getComputedStyle(el);
-      cssTransition = {
-        property: cs.transitionProperty,
-        duration: cs.transitionDuration,
-        timingFunction: cs.transitionTimingFunction,
-        delay: cs.transitionDelay,
-      };
-    }
-    if (isObserve) {
-      const sampled = totalFrames >= 2;
-      const status = hidden || !sampled ? 'insufficient_frames' :
-        !seenTarget ? 'target_not_observed' :
-        !started ? 'no_change' :
-        active ? 'still_changing_or_unsettled' : 'settled';
-      finalResult = {
-        status,
-        frame_count: Math.max(0, totalFrames - 1),
-        active_duration_ms: lastChange !== null ? Number(lastChange.toFixed(1)) : 0,
-        longest_frame_gap_ms: totalFrames > 2 ? Number(longest.toFixed(2)) : null,
-        summary: summarizeCurve(curve, true),
-        css_transition: cssTransition,
-        animations: Array.from(seenAnimations.values()),
-        columns: ['ms', 'scrollY', 'x', 'y', 'width', 'height', 'opacity', 'transform', 'visibility', 'display'],
-        curve,
-      };
-    } else {
-      const sampled = totalFrames >= 3;
-      const settled = started && lastFrame - lastChange >= settle && !active;
-      const status = startedAt === undefined ? 'trigger_not_observed' :
-        hidden || !sampled ? 'insufficient_frames' : !seenTarget ? 'target_not_observed' :
-        !started ? 'no_change' :
-        settled ? 'settled' : 'still_changing_or_unsettled';
-      finalResult = {
-        status,
-        action: actionType,
-        trigger_observed: startedAt !== undefined,
-        started,
-        settled: status === 'settled',
-        frame_count: Math.max(0, totalFrames - 1),
-        active_duration_ms: lastChange !== null ? Number(lastChange.toFixed(1)) : 0,
-        longest_frame_gap_ms: totalFrames > 2 ? Number(longest.toFixed(2)) : null,
-        summary: summarizeCurve(curve, false),
-        css_transition: cssTransition,
-        animations: Array.from(seenAnimations.values()),
-        columns: ['ms', 'x', 'y', 'width', 'height', 'opacity', 'transform', 'visibility', 'display'],
-        curve,
-      };
-    }
-    notifyStart(false);
-    notifyDone(finalResult);
-    return finalResult;
-  }
-  function sample() {
-    const t = Number((performance.now() - startedAt).toFixed(2));
-    const values = measure();
-    const { scrollY } = getScrollInfo();
-    const prevAnimCount = seenAnimations.size;
-    captureAnimations(t);
-    if (values) seenTarget = true;
-    if (lastFrame !== undefined) longest = Math.max(longest, t - lastFrame);
-    const serialized = JSON.stringify(isObserve ? [scrollY, values] : values);
-    if (serialized !== previous || (isObserve && seenAnimations.size > prevAnimCount)) {
-      previous = serialized;
-      lastChange = t;
-      started = true;
-      notifyStart(true);
-    }
-    totalFrames += 1;
-    if (!maxFrames || curve.length < maxFrames) {
-      curve.push(isObserve
-        ? [t, scrollY, ...(values || Array(8).fill(null))]
-        : [t, ...(values || Array(8).fill(null))]);
-    }
-    lastFrame = t;
-    frame = requestAnimationFrame(sample);
-  }
-  function beginSampling() {
-    startedAt = performance.now();
-    const baseline = measure();
-    const { scrollY } = getScrollInfo();
-    seenTarget = Boolean(baseline);
-    previous = JSON.stringify(isObserve ? [scrollY, baseline] : baseline);
-    totalFrames = 1;
-    curve.push(isObserve
-      ? [0, scrollY, ...(baseline || Array(8).fill(null))]
-      : [0, ...(baseline || Array(8).fill(null))]);
-    captureAnimations(0);
-    frame = requestAnimationFrame(sample);
-    clearTimeout(timer);
-    timer = setTimeout(finish, duration);
-  }
-  function onClick(event) {
-    if (!event.isTrusted || !trigger || !event.composedPath().includes(trigger) || startedAt !== undefined) return;
-    beginSampling();
-  }
-  function onHover(event) {
-    if (!event.isTrusted || !trigger || !event.composedPath().includes(trigger) || startedAt !== undefined) return;
-    beginSampling();
-  }
-  function onScroll() {
-    if (startedAt !== undefined) return;
-    beginSampling();
-  }
-  document.addEventListener('visibilitychange', visibility);
-  if (isObserve) {
-    beginSampling();
-  } else {
-    if (actionType === 'click') window.addEventListener('click', onClick, true);
-    else if (actionType === 'hover') window.addEventListener('pointermove', onHover, true);
-    else if (actionType === 'scroll') window.addEventListener('scroll', onScroll, true);
-    timer = setTimeout(cleanup, 60000);
-  }
-}
-
-function motionProbeResult(id, field) {
-  if (field === 'stop_observe') {
-    if (window.__tabbeamMotion?.mode !== 'observe') throw new Error('No active motion observer on this page');
-    return window.__tabbeamMotion.stop();
-  }
-  if (window.__tabbeamMotion?.id !== id) throw new Error('Motion probe lost its document');
-  if (field === 'dispatch_complete') return window.__tabbeamMotion.dispatched();
-  if (field === 'start_now') return window.__tabbeamMotion.startNow();
-  if (field === 'cancel') return window.__tabbeamMotion.cancel();
-  return window.__tabbeamMotion[field];
-}
-
-function pageEval(codeStr) {
-  const isCsp = (e) => e instanceof EvalError || /unsafe-eval|Content Security Policy|TrustedScript|Trusted Type/i.test(e?.message || '');
-  const fail = (e) => ({ ok: false, error: e?.message || String(e) });
-  // Compile first, execute exactly once: a runtime error must never trigger a second run.
-  let fn;
-  try {
-    fn = new Function(`return (${codeStr})`);
-  } catch (e1) {
-    if (isCsp(e1)) return { ok: false, cspBlocked: true, error: e1.message };
-    try {
-      fn = new Function(codeStr);
-    } catch (e2) {
-      return isCsp(e2) ? { ok: false, cspBlocked: true, error: e2.message } : fail(e2);
-    }
-  }
-  try {
-    const val = fn();
-    if (val && typeof val.then === 'function') {
-      return val.then((resolved) => ({ ok: true, value: resolved }), fail);
-    }
-    return { ok: true, value: val };
-  } catch (err) {
-    return fail(err);
-  }
+function normalizeDialogOption(args) {
+ if (!args || typeof args !== 'object') return null;
+ if (args.dialog !== undefined && args.dialog !== null) {
+  if (typeof args.dialog === 'string') { const act=args.dialog.trim().toLowerCase(); if (['accept','ok','true'].includes(act)) return {accept:true,promptText:args.promptText??args.prompt_text??args.text}; if (['dismiss','cancel','false'].includes(act)) return {accept:false}; }
+  else if (typeof args.dialog === 'object') { const act=String(args.dialog.action || (args.dialog.accept===false?'dismiss':'accept')).toLowerCase(); return {accept:act!=='dismiss'&&act!=='cancel'&&args.dialog.accept!==false,promptText:args.dialog.promptText??args.dialog.prompt_text??args.dialog.text??args.promptText??args.prompt_text}; }
+  else if (typeof args.dialog === 'boolean') return {accept:args.dialog,promptText:args.promptText??args.prompt_text};
+ }
+ if (typeof args.accept_dialog === 'boolean') return {accept:args.accept_dialog,promptText:args.promptText??args.prompt_text};
+ if (typeof args.acceptDialog === 'boolean') return {accept:args.acceptDialog,promptText:args.promptText??args.prompt_text};
+ if (typeof args.dialog_action === 'string') return {accept:!['dismiss','cancel'].includes(args.dialog_action.trim().toLowerCase()),promptText:args.promptText??args.prompt_text};
+ return null;
 }
 
 const NAMED_KEY_SPECS = (() => {
@@ -2825,6 +584,7 @@ const PUNCTUATION_KEY_SPECS = {
   '(': { code: 'Digit9', windowsVirtualKeyCode: 57, base: '9', shift: true },
   ')': { code: 'Digit0', windowsVirtualKeyCode: 48, base: '0', shift: true },
 };
+
 
 function resolveKeySpec(rawKeys, userAgent = '') {
   const raw = String(rawKeys ?? '');
@@ -2906,41 +666,6 @@ function resolveKeySpec(rawKeys, userAgent = '') {
   const base = { key: mainKey, code: mainKey, windowsVirtualKeyCode: 0 };
   return { modifiers, keyDown: base, keyUp: base, os };
 }
-
-function normalizeDialogOption(args) {
-  if (!args || typeof args !== 'object') return null;
-  if (args.dialog !== undefined && args.dialog !== null) {
-    if (typeof args.dialog === 'string') {
-      const act = args.dialog.trim().toLowerCase();
-      if (act === 'accept' || act === 'ok' || act === 'true') {
-        return { accept: true, promptText: args.promptText ?? args.prompt_text ?? args.text };
-      }
-      if (act === 'dismiss' || act === 'cancel' || act === 'false') {
-        return { accept: false };
-      }
-    } else if (typeof args.dialog === 'object') {
-      const act = String(args.dialog.action || (args.dialog.accept === false ? 'dismiss' : 'accept')).toLowerCase();
-      return {
-        accept: act !== 'dismiss' && act !== 'cancel' && args.dialog.accept !== false,
-        promptText: args.dialog.promptText ?? args.dialog.prompt_text ?? args.dialog.text ?? args.promptText ?? args.prompt_text,
-      };
-    } else if (typeof args.dialog === 'boolean') {
-      return { accept: args.dialog, promptText: args.promptText ?? args.prompt_text };
-    }
-  }
-  if (typeof args.accept_dialog === 'boolean') {
-    return { accept: args.accept_dialog, promptText: args.promptText ?? args.prompt_text };
-  }
-  if (typeof args.acceptDialog === 'boolean') {
-    return { accept: args.acceptDialog, promptText: args.promptText ?? args.prompt_text };
-  }
-  if (typeof args.dialog_action === 'string') {
-    const act = args.dialog_action.trim().toLowerCase();
-    return { accept: act !== 'dismiss' && act !== 'cancel', promptText: args.promptText ?? args.prompt_text };
-  }
-  return null;
-}
-
 async function withOptionalDialogHandler(tabId, dialogSpec, fn) {
   if (!dialogSpec) return await fn();
   const wasAttached = attachedDebuggers.has(tabId);
@@ -2971,7 +696,6 @@ async function withOptionalDialogHandler(tabId, dialogSpec, fn) {
     }
   }
 }
-
 function parseFrameArg(frameArg) {
   if (Number.isInteger(frameArg)) return frameArg;
   if (typeof frameArg === 'string') {
@@ -2981,7 +705,6 @@ function parseFrameArg(frameArg) {
   }
   return null;
 }
-
 async function runOnTargetElement(tabId, selector, func, extraArgs = [], { frame = null, timeoutMs = 15000 } = {}) {
   const parsed = parseRefSelector(selector);
   if (parsed.isRef) {
@@ -3036,7 +759,6 @@ async function runOnTargetElement(tabId, selector, func, extraArgs = [], { frame
   }
   return { frameId: 0, selector, res: mainRes };
 }
-
 async function withForegroundForInput(tabId, fn) {
   const tab = await ensureTabExists(tabId);
   let prevTabId = null;
@@ -3056,7 +778,6 @@ async function withForegroundForInput(tabId, fn) {
     }
   }
 }
-
 async function waitAcrossFrames(tabId, args) {
   const timeout = Math.min(60000, Math.max(200, Number(args.timeout_ms) || 10000));
   const waitBudgetMs = Math.min(70000, timeout + 5000);
@@ -3109,7 +830,6 @@ async function waitAcrossFrames(tabId, args) {
   }
   return { timedOut: true };
 }
-
 async function typeTextViaCdp(tabId, text, delayMs = 0, pressEnter = false) {
   const str = String(text ?? '');
   for (const ch of str) {
@@ -3140,7 +860,6 @@ async function typeTextViaCdp(tabId, text, delayMs = 0, pressEnter = false) {
     await cdpSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   }
 }
-
 function computeSnapshotDelta(sessionName, tabId, optKey, snap, ariaMode) {
   const cacheKey = `${sessionName}:${tabId}:${optKey}`;
   const prev = snapshotBaselines.get(cacheKey);
@@ -3182,7 +901,6 @@ function computeSnapshotDelta(sessionName, tabId, optKey, snap, ariaMode) {
         removed_count: removedCount,
       };
 }
-
 function snapshotCacheKey(sessionName, tabId, targetUrl, args = {}) {
   if (args.cursor || args.delta || args.ref) return null;
   return `${sessionName}:${tabId}:${targetUrl || ''}:${JSON.stringify({
@@ -3196,7 +914,6 @@ function snapshotCacheKey(sessionName, tabId, targetUrl, args = {}) {
     max_chars: args.max_chars || null,
   })}`;
 }
-
 function commandTimeoutMs(action, args) {
   const req = Number(args?.timeout_ms);
   if (action === 'wait' || action === 'wait_for_download') return Math.min(70000, Math.max(5000, (req > 0 ? req : 15000) + 5000));
@@ -3206,9 +923,6 @@ function commandTimeoutMs(action, args) {
   if (action === 'fill_form') return 35000;
   return req > 0 ? Math.min(70000, req + 5000) : 20000;
 }
-
-// --- Command Handlers ---
-
 async function maybeRenderAiCursor(tabId, args, sessionName, actionLabel, extra = {}) {
   const cfg = resolveCursorConfig(args, sessionName);
   if (!cfg) return null;
@@ -3231,7 +945,6 @@ async function maybeRenderAiCursor(tabId, args, sessionName, actionLabel, extra 
     return null;
   }
 }
-
 async function addWriteSummary(tabId, outcome, selector = null) {
   if (!outcome || typeof outcome !== 'object') return outcome;
   try {
@@ -3248,7 +961,6 @@ async function addWriteSummary(tabId, outcome, selector = null) {
     return outcome;
   }
 }
-
 async function handleCommand(action, args, sessionName) {
   await sessionsReady;
   const tabId = operationTabId(sessionName, args);
@@ -3262,7 +974,6 @@ async function handleCommand(action, args, sessionName) {
     } else if (tabWriteActions.has(action) && Number.isInteger(tabId)) {
       await ensureSessionTab(sessionName, tabId);
     }
-
     await beginBusyTab(tabId);
     try {
       if (tabWriteActions.has(action) && Number.isInteger(tabId)) {
@@ -3289,10 +1000,8 @@ async function handleCommand(action, args, sessionName) {
   }
   return await withTimeout(run(), cmdTimeout, `Command '${action}' timed out after ${cmdTimeout}ms`);
 }
-
 async function executeCommand(action, args, sessionName) {
   const st = getSessionState(sessionName);
-
   switch (action) {
     case 'navigate': {
       const url = args.url;
@@ -3319,12 +1028,9 @@ async function executeCommand(action, args, sessionName) {
         const active = args.background === false;
         tab = await chrome.tabs.create({ url, active });
         st.tabs.set(tab.id, { borrowed: false, mark: null, workId: st.workId });
-        // The state may have been dropped from the map while tabs.create was pending;
-        // re-attach it so the tab we just opened is owned (and later cleaned up) by this session.
         if (sessions.get(sessionName) !== st) sessions.set(sessionName, st);
         await saveSessions();
         tab = await waitForTabComplete(tab.id, 15000, { targetUrl: url, waitUntil: args.wait_until });
-        // Only create Chrome tab group if explicitly requested
         if (args.group_title) {
           try {
             const opts = st.groupId ? { groupId: st.groupId, tabIds: [tab.id] } : { tabIds: [tab.id] };
@@ -3332,8 +1038,6 @@ async function executeCommand(action, args, sessionName) {
             st.groupId = gid;
             await chrome.tabGroups.update(gid, { title: String(args.group_title) });
           } catch {
-            // The remembered group may have been closed by the user; forget it so
-            // the next attempt starts from a fresh group instead of failing again.
             st.groupId = null;
           }
         }
@@ -3347,7 +1051,6 @@ async function executeCommand(action, args, sessionName) {
       }
       return result;
     }
-
     case 'list_tabs': {
       const tabs = [];
       for (const [tid, meta] of st.tabs.entries()) {
@@ -3367,7 +1070,6 @@ async function executeCommand(action, args, sessionName) {
       }
       return { success: true, workId: st.workId, tabs };
     }
-
     case 'list_browser_tabs': {
       const queryOpts = args?.current_window_only ? { lastFocusedWindow: true } : {};
       let all = await chrome.tabs.query(queryOpts);
@@ -3384,7 +1086,6 @@ async function executeCommand(action, args, sessionName) {
           return true;
         });
       }
-      // Put active tab first, then newest tabId first so newly opened tabs always appear in default limit.
       all.sort((a, b) => (Number(Boolean(b.active)) - Number(Boolean(a.active))) || ((b.id || 0) - (a.id || 0)));
       const totalCount = all.length;
       const offset = Math.max(0, Number(args?.offset) || 0);
@@ -3406,7 +1107,6 @@ async function executeCommand(action, args, sessionName) {
         })),
       };
     }
-
     case 'attach_tab': {
       const tab = await ensureTabExists(args.tabId);
       if (!st.tabs.has(tab.id)) {
@@ -3421,7 +1121,6 @@ async function executeCommand(action, args, sessionName) {
         borrowed: Boolean(st.tabs.get(tab.id)?.borrowed),
       };
     }
-
     case 'find_tab': {
       if (args.active === true) {
         const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -3452,7 +1151,6 @@ async function executeCommand(action, args, sessionName) {
       }
       throw new Error(`No tab matching '${args.url}' in this session.`);
     }
-
     case 'mark_tab': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -3461,7 +1159,6 @@ async function executeCommand(action, args, sessionName) {
       st.tabs.set(tabId, entry);
       return { success: true, managed: true, keep: args.keep, workId: st.workId };
     }
-
     case 'close_tab': {
       const tabId = getTargetTabId(sessionName, args);
       await detachDebugger(tabId);
@@ -3472,7 +1169,6 @@ async function executeCommand(action, args, sessionName) {
       cleanupEmptySession(sessionName, st);
       return { success: true, closed: true };
     }
-
     case 'close_session':
     case 'finish_browser_work': {
       const closedTabIds = [];
@@ -3498,7 +1194,6 @@ async function executeCommand(action, args, sessionName) {
           failedTabs.push({ tabId: tid, error: err?.message || String(err) });
         }
       }
-      // Session-scoped observation state must not outlive the work.
       for (const [cursorId, cached] of snapshotCursors) {
         if (cached.session === sessionName) snapshotCursors.delete(cursorId);
       }
@@ -3508,8 +1203,6 @@ async function executeCommand(action, args, sessionName) {
       const groupIdBefore = st.groupId;
       const keepGroup = args.keep_group === true && groupIdBefore != null;
       st.currentTabId = null;
-      // Release the (possibly now empty) Chrome group so a later navigate with
-      // group_title creates a fresh group instead of reusing a stale groupId.
       st.groupId = keepGroup ? groupIdBefore : null;
       st.workId = makeWorkId();
       const reply = {
@@ -3523,12 +1216,9 @@ async function executeCommand(action, args, sessionName) {
         ...(keepGroup ? { keptGroupId: groupIdBefore } : {}),
       };
       if (!keepGroup) cleanupEmptySession(sessionName, st);
-      // Drop empty session state so nothing stale is restored after a restart.
-      // When keep_group was requested the group reference stays reachable in memory.
       if (!st.tabs.size && st.currentTabId === null && !keepGroup) sessions.delete(sessionName);
       return reply;
     }
-
     case 'snapshot': {
       const tabId = getTargetTabId(sessionName, args);
       const targetTab = await ensureTabExists(tabId);
@@ -3686,7 +1376,6 @@ async function executeCommand(action, args, sessionName) {
       }
       return snap;
     }
-
     case 'find': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -3709,7 +1398,6 @@ async function executeCommand(action, args, sessionName) {
       }
       return { matches, totalMatches: matches.length, ...(truncated ? { truncated: true, result_limit: maxResults } : { truncated: false }) };
     }
-
     case 'read_page': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -3759,7 +1447,6 @@ async function executeCommand(action, args, sessionName) {
         }
         return mainTry;
       }
-
       const frameResults = await runInFrames(tabId, pageRead, [60000, 0, null], 'ISOLATED', { timeoutMs: 12000 });
       frameResults.sort((a, b) => a.frameId - b.frameId);
       const main = frameResults.find((f) => f.frameId === 0)?.result || frameResults[0]?.result;
@@ -3787,7 +1474,6 @@ async function executeCommand(action, args, sessionName) {
         ...(complete ? {} : { nextStart: offset + slice.length }),
       };
     }
-
     case 'wait': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -3801,7 +1487,6 @@ async function executeCommand(action, args, sessionName) {
       }
       return waitRes;
     }
-
     case 'click': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -3827,7 +1512,6 @@ async function executeCommand(action, args, sessionName) {
         }
         return await addWriteSummary(tabId, clickOutcome, args.selector);
       }
-      // The click has happened. Observation errors must not invite a second click.
       try {
         const wait = await waitAcrossFrames(tabId, {
           selector: args.wait_for,
@@ -3844,7 +1528,6 @@ async function executeCommand(action, args, sessionName) {
         return await addWriteSummary(tabId, { ...clickOutcome, observation_error: error.message }, args.selector);
       }
     }
-
     case 'fill': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -3918,7 +1601,6 @@ async function executeCommand(action, args, sessionName) {
       }
       return await addWriteSummary(tabId, fillOutcome, args.selector);
     }
-
     case 'fill_form': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -3931,7 +1613,6 @@ async function executeCommand(action, args, sessionName) {
         const parsed = parseRefSelector(String(f.selector || ''));
         return !parsed.isRef || parsed.frameId === 0;
       });
-
       let results = [];
       let failed = null;
       if (canFastSingleCall) {
@@ -3942,8 +1623,6 @@ async function executeCommand(action, args, sessionName) {
         if (localRes?.ok) {
           results = localRes.results || [];
         } else if (localRes?.failed?.notFound) {
-          // Some selector wasn't in frame 0 (e.g. iframe); fall back to multi-frame resolution
-          // for remaining fields starting at the failed index.
           results = (localRes.results || []).filter((r) => r.ok);
           for (let i = results.length; i < rawFields.length; i++) {
             const f = rawFields[i];
@@ -3985,11 +1664,9 @@ async function executeCommand(action, args, sessionName) {
           }
         }
       }
-
       if (failed && stopOnError) {
         throw new Error(`fill_form failed at [${failed.index}] ${failed.selector}: ${failed.error}`);
       }
-
       let submitResult = null;
       if (args.submit) {
         submitResult = await executeCommand('click', {
@@ -4012,7 +1689,6 @@ async function executeCommand(action, args, sessionName) {
       }
       return await addWriteSummary(tabId, out, rawFields[0]?.selector || args.submit);
     }
-
     case 'drag': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -4024,7 +1700,6 @@ async function executeCommand(action, args, sessionName) {
       });
       const srcRect = srcTarget.res;
       if (!srcRect?.found) throw new Error(`Source element not found: ${sourceSel}`);
-
       let endX;
       let endY;
       const targetSel = args.target || args.to || args.target_selector;
@@ -4046,7 +1721,6 @@ async function executeCommand(action, args, sessionName) {
       } else {
         throw new Error('Specify target selector, delta_x/delta_y, or target_x/target_y for drag');
       }
-
       const steps = Math.min(40, Math.max(2, Math.round(Number(args.steps) || 12)));
       await maybeRenderAiCursor(tabId, args, sessionName, 'Dragging...', { x: endX, y: endY });
       await withForegroundForInput(tabId, async () => {
@@ -4087,7 +1761,6 @@ async function executeCommand(action, args, sessionName) {
       }
       return dragOut;
     }
-
     case 'list_downloads': {
       if (!chrome.downloads?.search) throw new Error('chrome.downloads permission is unavailable');
       const items = await chrome.downloads.search({ orderBy: ['-startTime'], limit: Math.min(50, Math.max(1, Number(args.limit) || 10)) });
@@ -4106,7 +1779,6 @@ async function executeCommand(action, args, sessionName) {
         })),
       };
     }
-
     case 'wait_for_download': {
       if (!chrome.downloads?.search) throw new Error('chrome.downloads permission is unavailable');
       const timeoutMs = Math.min(60000, Math.max(500, Number(args.timeout_ms) || 15000));
@@ -4116,7 +1788,6 @@ async function executeCommand(action, args, sessionName) {
         : (Number.isFinite(Number(args.since_ms)) ? Number(args.since_ms) : Date.now() - 15000);
       const nameFilter = String(args.filename_includes || args.filename || '').toLowerCase();
       const urlFilter = String(args.url_includes || '').toLowerCase();
-
       const matchItem = (d) => {
         if (!d) return false;
         const startMs = d.startTime ? Date.parse(d.startTime) : (d.createdAtMs || 0);
@@ -4125,7 +1796,6 @@ async function executeCommand(action, args, sessionName) {
         if (urlFilter && !String(d.url || d.finalUrl || '').toLowerCase().includes(urlFilter)) return false;
         return true;
       };
-
       while (Date.now() < deadline) {
         const searched = await chrome.downloads.search({ orderBy: ['-startTime'], limit: 20 });
         const merged = [...searched];
@@ -4155,7 +1825,6 @@ async function executeCommand(action, args, sessionName) {
       }
       throw new Error(`Timed out waiting for download after ${timeoutMs}ms`);
     }
-
     case 'handle_dialog': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -4179,7 +1848,6 @@ async function executeCommand(action, args, sessionName) {
         }
       }
     }
-
     case 'evaluate': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -4189,8 +1857,6 @@ async function executeCommand(action, args, sessionName) {
       return await withOptionalDialogHandler(tabId, dialogSpec, async () => {
         const res = await runInPage(tabId, pageEval, [args.code], 'MAIN', { timeoutMs: evalTimeout, frameId });
         if (res?.cspBlocked) {
-          // Strict page CSP / Trusted Types forbids string eval. Fall back to the debugger
-          // (V8 inspector is not subject to page CSP) and detach right away if we attached it.
           const wasAttached = attachedDebuggers.has(tabId);
           try {
             const code = String(args.code);
@@ -4211,7 +1877,6 @@ async function executeCommand(action, args, sessionName) {
         return { type: typeof res.value, value: res.value };
       });
     }
-
     case 'hover': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -4232,7 +1897,6 @@ async function executeCommand(action, args, sessionName) {
       });
       return { success: true, selector: args.selector, x: rect.x, y: rect.y };
     }
-
     case 'scroll': {
       const tabId = getTargetTabId(sessionName, args);
       const tab = await ensureTabExists(tabId);
@@ -4302,7 +1966,6 @@ async function executeCommand(action, args, sessionName) {
         scrollPercent: metrics.scrollPercent,
       };
     }
-
     case 'motion_observe': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -4339,7 +2002,6 @@ async function executeCommand(action, args, sessionName) {
       }
       throw new Error(`Unknown motion_observe cmd: ${cmd}`);
     }
-
     case 'motion_test': {
       const tabId = getTargetTabId(sessionName, args);
       const actionType = ['click', 'hover', 'scroll'].includes(args.action) ? args.action : 'click';
@@ -4402,7 +2064,6 @@ async function executeCommand(action, args, sessionName) {
         await runInPage(tabId, motionProbeResult, [id, 'cancel'], 'ISOLATED').catch(() => {});
       }
     }
-
     case 'mouse_click': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -4441,7 +2102,6 @@ async function executeCommand(action, args, sessionName) {
         });
       });
     }
-
     case 'send_keys': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -4494,7 +2154,6 @@ async function executeCommand(action, args, sessionName) {
         }
       });
     }
-
     case 'screenshot': {
       const tabId = getTargetTabId(sessionName, args);
       const tab = await ensureTabExists(tabId);
@@ -4503,7 +2162,6 @@ async function executeCommand(action, args, sessionName) {
       const fullPage = args.full_page === true;
       const hideUiForShot = args.include_cursor !== true;
       let uiHiddenCount = 0;
-
       if (hideUiForShot) {
         try {
           uiHiddenCount = await runInPage(tabId, () => {
@@ -4517,7 +2175,6 @@ async function executeCommand(action, args, sessionName) {
           }, [], 'ISOLATED', { frameId: 0, timeoutMs: 2000 }) || 0;
         } catch {}
       }
-
       try {
         if (args.selector) {
           const target = await runOnTargetElement(tabId, args.selector, pageLocateRect, [], {
@@ -4544,7 +2201,6 @@ async function executeCommand(action, args, sessionName) {
             if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
           }
         }
-
         if (!fullPage && tab.active && !attachedDebuggers.has(tabId)) {
           try {
             const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {
@@ -4554,10 +2210,8 @@ async function executeCommand(action, args, sessionName) {
             const base64 = dataUrl.split(',')[1] || '';
             if (base64) return { base64, format, pageTitle: tab.title || 'screenshot' };
           } catch {
-            // Fall back to CDP when the window is minimized, occluded, or captureVisibleTab fails.
           }
         }
-
         const wasAttached = attachedDebuggers.has(tabId);
         try {
           const res = await cdpSend(tabId, 'Page.captureScreenshot', {
@@ -4587,7 +2241,6 @@ async function executeCommand(action, args, sessionName) {
         }
       }
     }
-
     case 'save_as_pdf': {
       const tabId = getTargetTabId(sessionName, args);
       const tab = await ensureTabExists(tabId);
@@ -4608,7 +2261,6 @@ async function executeCommand(action, args, sessionName) {
       });
       return { base64: res.data, pageTitle: tab.title || 'page' };
     }
-
     case 'network': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -4662,14 +2314,11 @@ async function executeCommand(action, args, sessionName) {
       }
       throw new Error(`Unknown network cmd: ${cmd}`);
     }
-
     case 'upload': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
       const files = Array.isArray(args.files) ? args.files : [];
       if (!files.length) throw new Error('Missing files array');
-      // Per-call marker so concurrent uploads on the same page cannot locate each
-      // other's element, and cleanup always runs even when a CDP step throws.
       const marker = crypto.randomUUID();
       const markerSelector = `[data-tabbeam-upload-target="${marker}"]`;
       let targetFrameId = 0;
@@ -4790,13 +2439,11 @@ async function executeCommand(action, args, sessionName) {
       }
       return { success: true, fileCount: files.length };
     }
-
     case 'cdp': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
       return await cdpSend(tabId, args.method, args.params || {});
     }
-
     case 'detach_debugger': {
       if (Number.isInteger(args.tabId)) {
         const detached = await detachDebugger(args.tabId);
@@ -4806,21 +2453,16 @@ async function executeCommand(action, args, sessionName) {
       for (const tid of list) await detachDebugger(tid);
       return { success: true, detached: list };
     }
-
     case 'reload_extension': {
       setTimeout(() => {
         try { chrome.runtime.reload(); } catch {}
       }, 50);
       return { reloading: true };
     }
-
     default:
       throw new Error(`Unsupported action: ${action}`);
   }
 }
-
-// --- WebSocket Connection & Keepalive ---
-
 function scheduleReconnect() {
   if (reconnectTimer) return;
   reconnectTimer = setTimeout(() => {
@@ -4830,7 +2472,6 @@ function scheduleReconnect() {
   reconnectTimer.unref?.();
   reconnectDelayMs = Math.min(10000, Math.floor(reconnectDelayMs * 1.5));
 }
-
 function startHeartbeat() {
   stopHeartbeat();
   heartbeatTimer = setInterval(() => {
@@ -4841,14 +2482,12 @@ function startHeartbeat() {
     }
   }, 20000);
 }
-
 function stopHeartbeat() {
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
     heartbeatTimer = null;
   }
 }
-
 async function fetchTokenFromLocalFile() {
   try {
     const resp = await fetch(chrome.runtime.getURL('pairing.local.json'), { cache: 'no-store' });
@@ -4862,11 +2501,9 @@ async function fetchTokenFromLocalFile() {
       return data.token;
     }
   } catch {
-    // No local pairing file bundled; fall back to stored/manual pairing.
   }
   return null;
 }
-
 async function resolvePairingToken({ forceReload = false } = {}) {
   const localToken = await fetchTokenFromLocalFile();
   if (localToken) return localToken;
@@ -4875,15 +2512,10 @@ async function resolvePairingToken({ forceReload = false } = {}) {
   const { pairingToken } = stored;
   return typeof pairingToken === 'string' ? pairingToken : '';
 }
-
 function statusUrlFor(url) {
   const m = /^ws(s?):\/\/([^\s/]+)\/ws$/.exec(String(url || ''));
   return m ? `http${m[1]}://${m[2]}/status` : null;
 }
-
-// Probe the daemon over plain HTTP before opening the WebSocket, so a stopped
-// daemon shows up as a clear popup state instead of repeated
-// "WebSocket connection failed" entries on chrome://extensions.
 async function probeDaemon(url) {
   const statusUrl = statusUrlFor(url);
   if (!statusUrl) return false;
@@ -4891,14 +2523,13 @@ async function probeDaemon(url) {
   const timer = setTimeout(() => ctrl.abort(), 2000);
   try {
     await fetch(statusUrl, { cache: 'no-store', signal: ctrl.signal });
-    return true; // any HTTP reply (even 401) means the daemon is listening
+    return true;
   } catch {
     return false;
   } finally {
     clearTimeout(timer);
   }
 }
-
 async function connect() {
   if (connecting || (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING))) return;
   connecting = true;
@@ -4931,7 +2562,6 @@ async function connect() {
         }),
       );
     });
-
     socket.addEventListener('message', async (event) => {
       if (ws !== socket) return;
       let msg;
@@ -4949,7 +2579,6 @@ async function connect() {
       }
       if (!paired || msg.type === 'pong') return;
       if (msg.type !== 'command' || !msg.requestId) return;
-
       let reply;
       try {
         const data = await handleCommand(msg.action, msg.args || {}, msg.session || 'default');
@@ -4963,7 +2592,6 @@ async function connect() {
           },
         };
       }
-
       if (ws === socket && socket.readyState === WebSocket.OPEN) {
         socket.send(
           JSON.stringify({
@@ -4974,7 +2602,6 @@ async function connect() {
         );
       }
     });
-
     socket.addEventListener('close', (event) => {
       if (ws !== socket) return;
       paired = false;
@@ -4986,7 +2613,6 @@ async function connect() {
       ws = null;
       scheduleReconnect();
     });
-
     socket.addEventListener('error', () => {
       try { socket.close(); } catch {}
     });
@@ -4996,12 +2622,10 @@ async function connect() {
     connecting = false;
   }
 }
-
 chrome.alarms.create('tabbeam-browser-keepalive', { periodInMinutes: 0.4 });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'tabbeam-browser-keepalive') connect();
 });
-
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'get_status') {
     sendResponse({
@@ -5030,10 +2654,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
 });
-
 connect();
-
-// Exposed for Node-based unit tests; importing this module in Chrome is unaffected.
 export const __test = {
   handleCommand,
   executeCommand,

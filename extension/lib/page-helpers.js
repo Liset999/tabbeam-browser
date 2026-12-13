@@ -1,3 +1,1607 @@
-// Static MV3 helper boundary. Page execution remains local to the service worker.
-export const PAGE_HELPERS_VERSION = 1;
-export function isElementVisible(element) { return Boolean(element && element.getClientRects?.().length); }
+export const PAGE_HELPERS_VERSION = 2;
+export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
+  if (!window.__tabbeamRefs) window.__tabbeamRefs = new Map();
+  for (const [id, el] of window.__tabbeamRefs) {
+    if (!el?.isConnected) window.__tabbeamRefs.delete(id);
+  }
+  if (!window.__tabbeamRefIds) {
+    window.__tabbeamRefIds = new WeakMap();
+    for (const [id, el] of window.__tabbeamRefs) window.__tabbeamRefIds.set(el, id);
+  }
+  if (!window.__tabbeamRefSeq) window.__tabbeamRefSeq = 1;
+
+  const interactiveOnly = Boolean(options?.interactive);
+  const viewportOnly = Boolean(options?.viewportOnly);
+  const collapseRepeats = Boolean(options?.collapseRepeats);
+  const maxDepth = Number.isInteger(options?.depth) && options.depth >= 0 ? options.depth : null;
+
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+
+  const findInShadow = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findInShadow(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+
+  const collectMatching = (startRoot, sel) => {
+    const hostHasShadow = Boolean(getShadowRoot(startRoot));
+    const allEls = typeof startRoot.querySelectorAll === 'function' ? startRoot.querySelectorAll('*') : [];
+    let hasShadow = hostHasShadow;
+    if (!hasShadow) {
+      for (let i = 0; i < allEls.length; i++) {
+        if (getShadowRoot(allEls[i])) { hasShadow = true; break; }
+      }
+    }
+    if (!hasShadow && maxDepth === null) {
+      const children = startRoot.querySelectorAll(sel);
+      return scopeSelector && startRoot.matches?.(sel) ? [startRoot, ...children] : children;
+    }
+    const out = [];
+    const walk = (node, depth) => {
+      if (!node) return;
+      if (maxDepth !== null && depth > maxDepth) return;
+      if (node.nodeType === 1) {
+        if (node.matches?.(sel)) out.push(node);
+        const sr = getShadowRoot(node);
+        if (sr) walk(sr, depth + 1);
+      }
+      const kids = node.children;
+      if (kids) {
+        for (let i = 0; i < kids.length; i++) walk(kids[i], depth + 1);
+      }
+    };
+    walk(startRoot, 0);
+    return out;
+  };
+
+  const isVisible = (el) => {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.tagName !== 'BODY' && el.getClientRects().length === 0) return false;
+    if (el.closest?.('[data-tabbeam-ui]')) return false;
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+    return true;
+  };
+
+  const getRef = (el) => {
+    const existing = window.__tabbeamRefIds.get(el);
+    if (existing) return existing;
+    const id = `@e${window.__tabbeamRefSeq++}`;
+    window.__tabbeamRefIds.set(el, id);
+    window.__tabbeamRefs.set(id, el);
+    return id;
+  };
+
+  const getRole = (el) => {
+    const explicit = el.getAttribute('role');
+    if (explicit) return explicit;
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'a' && el.hasAttribute('href')) return 'link';
+    if (tag === 'button') return 'button';
+    if (tag === 'input') return `input:${el.type || 'text'}`;
+    if (tag === 'textarea') return 'textbox';
+    if (tag === 'select') return 'combobox';
+    if (/^h[1-6]$/.test(tag)) return `heading:${tag}`;
+    if (el.isContentEditable) return 'textbox';
+    return tag;
+  };
+
+  const getLabel = (el) => {
+    const aria = el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder');
+    if (aria) {
+      const base = aria.trim().slice(0, 100);
+      return el.id && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA')
+        ? `${base} (#${el.id})`.slice(0, 120)
+        : base;
+    }
+    if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') {
+      const lbl = el.labels?.[0]?.textContent?.replace(/\s+/g, ' ').trim();
+      const ident = el.id ? `#${el.id}` : (el.name ? `[name=${el.name}]` : '');
+      if (lbl && ident) return `${lbl} (${ident})`.slice(0, 120);
+      if (lbl) return lbl.slice(0, 120);
+      if (ident) return ident.slice(0, 120);
+    }
+    const raw = (el.textContent || (el.type === 'password' ? '' : el.value) || '').replace(/\s+/g, ' ').trim();
+    return raw.slice(0, 120);
+  };
+
+  const root = scopeSelector ? findInShadow(document, scopeSelector) : targetRef && window.__tabbeamRefs.get(targetRef) ? window.__tabbeamRefs.get(targetRef) : document.body;
+  if (!root) return { url: location.href, title: document.title, tree: [], frames: [] };
+
+  const interactiveSelector = interactiveOnly
+    ? 'a[href],button,input,textarea,select,[role="button"],[role="link"],[role="textbox"],[role="menuitem"],[role="option"],[role="tab"],[role="checkbox"],[role="radio"],[role="switch"],[role="combobox"],[role="listbox"],[contenteditable="true"]'
+    : 'a[href],button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],[role="menuitem"],[role="option"],[role="tab"],[role="checkbox"],[role="radio"],[role="switch"],[role="combobox"],[role="listbox"],[contenteditable="true"],h1,h2,h3';
+
+  const NODE_LIMIT = 400;
+  let nodesTruncated = false;
+  const nodes = [];
+  const seen = new Set();
+  const candidates = collectMatching(root, interactiveSelector);
+  for (const el of candidates) {
+    if (seen.has(el) || !isVisible(el)) continue;
+    if (viewportOnly && typeof el.getBoundingClientRect === 'function') {
+      const r = el.getBoundingClientRect();
+      const vw = window.innerWidth || document.documentElement?.clientWidth || 1280;
+      const vh = window.innerHeight || document.documentElement?.clientHeight || 800;
+      if (r.bottom < 0 || r.right < 0 || r.top > vh || r.left > vw) continue;
+    }
+    seen.add(el);
+    const label = getLabel(el);
+    if (interactiveOnly && !label && el.tagName !== 'INPUT' && el.tagName !== 'SELECT' && el.tagName !== 'TEXTAREA' && !el.isContentEditable) {
+      continue;
+    }
+    const ref = getRef(el);
+    const role = getRole(el);
+    const item = { ref, role, label };
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
+      if (el.type !== 'password') item.value = String(el.value || '').slice(0, 80);
+    }
+    if (el.tagName === 'SELECT' && el.options?.length) {
+      const opts = Array.from(el.options).slice(0, 12).map((o) => ({
+        value: String(o.value ?? ''),
+        label: String(o.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40),
+      }));
+      item.options = opts;
+      if (el.options.length > 12) item.optionsTruncated = true;
+    }
+    if (el.tagName === 'A' && el.getAttribute('href')) {
+      item.href = el.getAttribute('href').slice(0, 160);
+    }
+    nodes.push(item);
+    if (nodes.length >= NODE_LIMIT) { nodesTruncated = true; break; }
+  }
+  // candidates_total counts matching elements before the visibility filter, so it is an upper bound.
+  const truncInfo = nodesTruncated
+    ? { nodes_truncated: true, node_limit: NODE_LIMIT, candidates_total: candidates.length }
+    : {};
+
+  const frames = Array.from(document.querySelectorAll('iframe')).map((fr, idx) => ({
+    frame: `#f${idx + 1}`,
+    src: fr.getAttribute('src') || '',
+    title: fr.getAttribute('title') || '',
+  }));
+
+  if (ariaMode) {
+    let lines = nodes.map((n) => {
+      const val = n.value !== undefined && n.value !== '' ? ` value=${JSON.stringify(n.value)}` : '';
+      const opts = Array.isArray(n.options) && n.options.length
+        ? ` options=[${n.options.map((o) => (o.value === o.label || !o.label ? JSON.stringify(o.value) : `${JSON.stringify(o.value)}:${JSON.stringify(o.label)}`)).join(',')}${n.optionsTruncated ? ',...' : ''}]`
+        : '';
+      return `${n.ref} [${n.role}] ${n.label}${val}${opts}`.trim();
+    });
+    if (collapseRepeats && lines.length > 16) {
+      const patternOf = (line) => line.replace(/^@e\S+\s+/, '').replace(/\d+/g, '#');
+      const collapsed = [];
+      let i = 0;
+      while (i < lines.length) {
+        const pat = patternOf(lines[i]);
+        let j = i + 1;
+        while (j < lines.length && patternOf(lines[j]) === pat) j++;
+        const runLen = j - i;
+        if (runLen > 10) {
+          collapsed.push(lines[i], lines[i + 1], lines[i + 2]);
+          collapsed.push(`... (+${runLen - 5} similar items; use find or selector)`);
+          collapsed.push(lines[j - 2], lines[j - 1]);
+        } else {
+          for (let k = i; k < j; k++) collapsed.push(lines[k]);
+        }
+        i = j;
+      }
+      lines = collapsed;
+    }
+    if (nodesTruncated) {
+      lines.push(`[truncated] showing first ${NODE_LIMIT} visible nodes of up to ${candidates.length} candidates; narrow with ref or find`);
+    }
+    return {
+      url: location.href,
+      title: document.title,
+      tree_text: lines.join('\n'),
+      frames,
+      candidates_total: candidates.length,
+      ...truncInfo,
+    };
+  }
+
+  return {
+    url: location.href,
+    title: document.title,
+    tree: nodes,
+    frames,
+    candidates_total: candidates.length,
+    ...truncInfo,
+  };
+}
+
+export function pageFind(query, maxResults = 40) {
+  if (!window.__tabbeamRefs) window.__tabbeamRefs = new Map();
+  if (!window.__tabbeamRefIds) {
+    window.__tabbeamRefIds = new WeakMap();
+    for (const [id, el] of window.__tabbeamRefs) window.__tabbeamRefIds.set(el, id);
+  }
+  if (!window.__tabbeamRefSeq) window.__tabbeamRefSeq = 1;
+
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+
+  const sel = 'a,button,input,textarea,select,[role],[contenteditable="true"],h1,h2,h3,p,span,div';
+  const allEls = document.querySelectorAll('*');
+  let hasShadow = false;
+  for (let i = 0; i < allEls.length; i++) {
+    if (getShadowRoot(allEls[i])) { hasShadow = true; break; }
+  }
+  let els;
+  if (!hasShadow) {
+    els = document.querySelectorAll(sel);
+  } else {
+    els = [];
+    const walk = (node) => {
+      if (!node) return;
+      if (node.nodeType === 1) {
+        if (node.matches?.(sel)) els.push(node);
+        const sr = getShadowRoot(node);
+        if (sr) walk(sr);
+      }
+      const kids = node.children;
+      if (kids) {
+        for (let i = 0; i < kids.length; i++) walk(kids[i]);
+      }
+    };
+    walk(document.body || document.documentElement);
+  }
+
+  const q = String(query || '').toLowerCase().trim();
+  if (!q) return { matches: [], totalMatches: 0, truncated: false };
+  const limit = Math.min(100, Math.max(1, Number(maxResults) || 40));
+  const matches = [];
+  let truncated = false;
+  for (const el of els) {
+    if (el.closest?.('[data-tabbeam-ui]')) continue;
+    const txt = (
+      el.innerText ||
+      el.textContent ||
+      el.getAttribute('aria-label') ||
+      el.getAttribute('placeholder') ||
+      (el.type === 'password' ? '' : el.value) ||
+      ''
+    )
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!txt || !txt.toLowerCase().includes(q)) continue;
+    if (el.children.length > 4 && el.tagName === 'DIV') continue;
+    if (matches.length >= limit) {
+      truncated = true;
+      break;
+    }
+    let ref = window.__tabbeamRefIds.get(el);
+    if (!ref) {
+      ref = `@e${window.__tabbeamRefSeq++}`;
+      window.__tabbeamRefIds.set(el, ref);
+      window.__tabbeamRefs.set(ref, el);
+    }
+    matches.push({ ref, tag: el.tagName.toLowerCase(), text: txt.slice(0, 120) });
+  }
+  return { matches, totalMatches: matches.length, truncated, ...(truncated ? { result_limit: limit } : {}) };
+}
+
+
+export function pageRead(maxChars, start, frameSelector, mode = 'text') {
+  let doc = document;
+  let echoedFrame = null;
+  if (frameSelector) {
+    const frames = Array.from(document.querySelectorAll('iframe'));
+    let frEl = null;
+    if (/^#f\d+$/.test(frameSelector)) {
+      const idx = Number(frameSelector.slice(2)) - 1;
+      frEl = frames[idx] || null;
+    } else {
+      frEl = document.querySelector(frameSelector);
+    }
+    if (frEl && frEl.contentDocument) {
+      doc = frEl.contentDocument;
+      echoedFrame = frameSelector;
+    }
+  }
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const collectShadowText = (rootNode) => {
+    if (!rootNode) return '';
+    const chunks = [];
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      for (const ch of sr.children || []) {
+        if (ch.tagName === 'STYLE' || ch.tagName === 'SCRIPT') continue;
+        const t = (ch.innerText ?? ch.textContent ?? '').trim();
+        if (t) chunks.push(t);
+      }
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return chunks.join('\n');
+  };
+  if (mode === 'structured') {
+    const clean = (s, n = 120) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+    const notUi = (el) => !el?.closest?.('[data-tabbeam-ui]');
+    const headings = Array.from(doc.querySelectorAll('h1,h2,h3')).filter(notUi).slice(0, 15).map((h) => ({
+      tag: h.tagName.toLowerCase(),
+      text: clean(h.innerText || h.textContent, 120),
+    })).filter((h) => h.text);
+    const forms = Array.from(doc.querySelectorAll('form')).filter(notUi).slice(0, 8).map((f) => ({
+      id: f.id || null,
+      action: f.getAttribute('action') || null,
+      fields: Array.from(f.querySelectorAll('input,select,textarea,button')).filter(notUi).slice(0, 30).map((el) => ({
+        tag: el.tagName.toLowerCase(),
+        type: el.type || null,
+        id: el.id || null,
+        name: el.name || null,
+        label: clean(el.labels?.[0]?.textContent || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.textContent, 60),
+      })),
+    }));
+    const tables = Array.from(doc.querySelectorAll('table')).filter(notUi).slice(0, 5).map((t) => {
+      const rows = Array.from(t.querySelectorAll('tr')).slice(0, 8).map((tr) =>
+        Array.from(tr.querySelectorAll('th,td')).map((c) => clean(c.innerText || c.textContent, 60)),
+      );
+      return { rows, totalRows: t.querySelectorAll('tr').length };
+    });
+    const lists = Array.from(doc.querySelectorAll('ul,ol')).filter(notUi).slice(0, 5).map((l) => {
+      const items = Array.from(l.children).filter((c) => c.tagName === 'LI');
+      return {
+        tag: l.tagName.toLowerCase(),
+        totalItems: items.length,
+        samples: items.slice(0, 5).map((li) => clean(li.innerText || li.textContent, 80)),
+      };
+    });
+    const links = Array.from(doc.querySelectorAll('a[href]')).filter(notUi).slice(0, 20).map((a) => ({
+      text: clean(a.innerText || a.textContent, 60),
+      href: (a.getAttribute('href') || '').slice(0, 160),
+    }));
+    return {
+      url: location.href,
+      title: document.title,
+      mode: 'structured',
+      headings,
+      forms,
+      tables,
+      lists,
+      links,
+      ...(echoedFrame ? { frame: echoedFrame } : {}),
+    };
+  }
+  const lightText = (doc.body?.innerText || '').trim();
+  const shadowText = collectShadowText(doc.body);
+  const combined = shadowText ? (lightText ? `${lightText}\n${shadowText}` : shadowText) : lightText;
+  const fullText = combined.replace(/\n{3,}/g, '\n\n').trim();
+  const offset = Math.max(0, Number(start) || 0);
+  const limit = Math.min(60000, Math.max(200, Number(maxChars) || 20000));
+  const slice = fullText.slice(offset, offset + limit);
+  const complete = offset + slice.length >= fullText.length;
+  const out = {
+    url: location.href,
+    title: document.title,
+    text: slice,
+    complete,
+    totalLength: fullText.length,
+  };
+  if (!complete) out.nextStart = offset + slice.length;
+  if (echoedFrame) out.frame = echoedFrame;
+  return out;
+}
+
+
+export function pageResolveClick(selector, options = {}) {
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  const describeEl = (node) => {
+    if (!node || node.nodeType !== 1) return 'overlay';
+    const tag = node.tagName.toLowerCase();
+    const id = node.id ? `#${node.id}` : '';
+    const cls = typeof node.className === 'string'
+      ? node.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((c) => `.${c}`).join('')
+      : '';
+    return `${tag}${id}${cls}`;
+  };
+
+  const el = selector.startsWith('@e')
+    ? window.__tabbeamRefs?.get(selector)
+    : findDeep(document, selector);
+  if (!el) return { success: false, notFound: true, error: `Element not found: ${selector}` };
+  if (!el.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
+
+  const force = Boolean(options?.force);
+  const win = el.ownerDocument?.defaultView || window;
+  if (!force) {
+    if (el.disabled === true || el.getAttribute?.('aria-disabled') === 'true') {
+      return { success: false, blocked: 'disabled', error: `Element is disabled: ${selector}` };
+    }
+    if (typeof win.getComputedStyle === 'function') {
+      const cs = win.getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) {
+        return { success: false, blocked: 'hidden', error: `Element is not visible: ${selector}` };
+      }
+    }
+    if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) {
+      return { success: false, blocked: 'hidden', error: `Element is not visible: ${selector}` };
+    }
+  }
+
+  const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+  if (!rect || rect.top < 0 || rect.bottom > (win.innerHeight || 0) || rect.left < 0 || rect.right > (win.innerWidth || 0)) {
+    el.scrollIntoView?.({ block: 'center', inline: 'center' });
+  }
+
+  if (!force && typeof el.getBoundingClientRect === 'function') {
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) {
+      return { success: false, blocked: 'hidden', error: `Element has zero size: ${selector}` };
+    }
+    const doc = el.ownerDocument || document;
+    if (typeof doc.elementFromPoint === 'function') {
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      let hit = doc.elementFromPoint(cx, cy);
+      let guard = 0;
+      while (hit && guard++ < 12) {
+        if (hit.closest?.('[data-tabbeam-ui]')) {
+          hit = null;
+          break;
+        }
+        if (hit === el || el.contains?.(hit) || (hit.tagName === 'LABEL' && hit.control === el)) {
+          hit = null;
+          break;
+        }
+        const sr = getShadowRoot(hit);
+        if (sr && typeof sr.elementFromPoint === 'function') {
+          const inner = sr.elementFromPoint(cx, cy);
+          if (inner && inner !== hit) {
+            hit = inner;
+            continue;
+          }
+        }
+        break;
+      }
+      if (hit) {
+        const coveredBy = describeEl(hit);
+        return {
+          success: false,
+          blocked: 'occluded',
+          coveredBy,
+          error: `Element ${selector} is covered by ${coveredBy}; dismiss the overlay or pass force: true`,
+        };
+      }
+    }
+  }
+
+  const previousTransform = el.style?.transform || '';
+  if (el.style) {
+    el.style.transition = 'transform 160ms cubic-bezier(0.23, 1, 0.32, 1)';
+    el.style.transform = 'scale(0.97)';
+    setTimeout(() => { if (el.isConnected) el.style.transform = previousTransform; }, 160);
+  }
+  el.click();
+  return {
+    success: true,
+    tag: el.tagName.toLowerCase(),
+    text: (el.textContent || (el.type === 'password' ? '' : el.value) || '').replace(/\s+/g, ' ').trim().slice(0, 100),
+  };
+}
+
+
+export function pageResolveFill(selector, value) {
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+
+  const el = selector.startsWith('@e')
+    ? window.__tabbeamRefs?.get(selector)
+    : findDeep(document, selector);
+  if (!el) return { success: false, notFound: true, error: `Element not found: ${selector}` };
+  if (!el.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
+  el.focus();
+  const win = el.ownerDocument?.defaultView || window;
+  if (el.isContentEditable) {
+    el.innerText = value;
+    el.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: value, inputType: 'insertText' }));
+    el.dispatchEvent(new win.Event('change', { bubbles: true }));
+    return { success: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable' };
+  }
+  if (el.tagName === 'SELECT') {
+    const options = Array.from(el.options || []);
+    const lower = value.toLowerCase();
+    const matched =
+      options.find((opt) => opt.value === value) ||
+      options.find((opt) => (opt.textContent || '').trim() === value || opt.label === value) ||
+      options.find((opt) => opt.value.toLowerCase() === lower || (opt.textContent || '').trim().toLowerCase() === lower);
+    if (!matched) {
+      return { success: false, error: `No matching option "${value}" for select ${selector}` };
+    }
+    const setter = Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, 'value')?.set;
+    if (setter) setter.call(el, matched.value);
+    else el.value = matched.value;
+    matched.selected = true;
+    el.dispatchEvent(new win.Event('input', { bubbles: true }));
+    el.dispatchEvent(new win.Event('change', { bubbles: true }));
+    return { success: true, tag: 'select', mode: 'select', value: matched.value };
+  }
+  const proto = el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  if (setter) setter.call(el, value);
+  else el.value = value;
+  el.dispatchEvent(new win.Event('input', { bubbles: true }));
+  el.dispatchEvent(new win.Event('change', { bubbles: true }));
+  return { success: true, tag: el.tagName.toLowerCase(), mode: 'value' };
+}
+
+
+export function pageFillFormLocal(fields, stopOnError = true) {
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+
+  const results = [];
+  for (let i = 0; i < fields.length; i++) {
+    const f = fields[i];
+    const sel = String(f.selector || '');
+    const val = String(f.value ?? '');
+    const el = sel.startsWith('@e') ? window.__tabbeamRefs?.get(sel) : findDeep(document, sel);
+    if (!el) {
+      const err = { index: i, selector: sel, ok: false, notFound: true, error: `Element not found: ${sel}` };
+      results.push(err);
+      if (stopOnError) return { ok: false, results, failed: err };
+      continue;
+    }
+    if (!el.isConnected) {
+      const err = { index: i, selector: sel, ok: false, error: `Stale ref (element detached from DOM): ${sel}` };
+      results.push(err);
+      if (stopOnError) return { ok: false, results, failed: err };
+      continue;
+    }
+    const win = el.ownerDocument?.defaultView || window;
+    el.focus();
+    if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
+      const wantChecked = val === 'true' || val === '1' || val === 'on' || val === el.value;
+      if (el.type === 'radio' || el.checked !== wantChecked) el.click();
+      results.push({ index: i, selector: sel, ok: true, tag: 'input', mode: el.type });
+      continue;
+    }
+    if (el.isContentEditable) {
+      el.innerText = val;
+      el.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: val, inputType: 'insertText' }));
+      el.dispatchEvent(new win.Event('change', { bubbles: true }));
+      results.push({ index: i, selector: sel, ok: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable' });
+      continue;
+    }
+    if (el.tagName === 'SELECT') {
+      const options = Array.from(el.options || []);
+      const lower = val.toLowerCase();
+      const matched =
+        options.find((opt) => opt.value === val) ||
+        options.find((opt) => (opt.textContent || '').trim() === val || opt.label === val) ||
+        options.find((opt) => opt.value.toLowerCase() === lower || (opt.textContent || '').trim().toLowerCase() === lower);
+      if (!matched) {
+        const err = { index: i, selector: sel, ok: false, error: `No matching option "${val}" for select ${sel}` };
+        results.push(err);
+        if (stopOnError) return { ok: false, results, failed: err };
+        continue;
+      }
+      const setter = Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, 'value')?.set;
+      if (setter) setter.call(el, matched.value);
+      else el.value = matched.value;
+      matched.selected = true;
+      el.dispatchEvent(new win.Event('input', { bubbles: true }));
+      el.dispatchEvent(new win.Event('change', { bubbles: true }));
+      results.push({ index: i, selector: sel, ok: true, tag: 'select', mode: 'select', value: matched.value });
+      continue;
+    }
+    if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') {
+      const err = { index: i, selector: sel, ok: false, error: `Unsupported fill target <${String(el.tagName || 'unknown').toLowerCase()}>` };
+      results.push(err);
+      if (stopOnError) return { ok: false, results, failed: err };
+      continue;
+    }
+    const proto = el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    if (setter) setter.call(el, val);
+    else el.value = val;
+    el.dispatchEvent(new win.Event('input', { bubbles: true }));
+    el.dispatchEvent(new win.Event('change', { bubbles: true }));
+    results.push({ index: i, selector: sel, ok: true, tag: el.tagName.toLowerCase(), mode: 'value' });
+  }
+  const failed = results.find((r) => !r.ok) || null;
+  return { ok: !failed, results, ...(failed ? { failed } : {}) };
+}
+
+
+export function pageLocateRect(selector) {
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  const el = selector.startsWith('@e')
+    ? window.__tabbeamRefs?.get(selector)
+    : findDeep(document, selector);
+  if (!el || !el.isConnected) return { found: false };
+  const preRect = el.getBoundingClientRect();
+  const viewportH = window.innerHeight || 0;
+  const viewportW = window.innerWidth || 0;
+  // Keep nearby content and page headers stable. `nearest` only nudges the
+  // smallest scroll container when a target is genuinely outside the view.
+  const margin = 28;
+  if (preRect.top < -margin || preRect.bottom > viewportH + margin || preRect.left < -margin || preRect.right > viewportW + margin) {
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  const r = el.getBoundingClientRect();
+  let offsetX = 0;
+  let offsetY = 0;
+  try {
+    let win = el.ownerDocument?.defaultView || window;
+    while (win && win !== window.top && win.frameElement) {
+      const fr = win.frameElement.getBoundingClientRect();
+      offsetX += fr.left;
+      offsetY += fr.top;
+      win = win.parent;
+    }
+  } catch {}
+  return {
+    found: true,
+    x: offsetX + r.left + r.width / 2,
+    y: offsetY + r.top + r.height / 2,
+    width: r.width,
+    height: r.height,
+    tag: el.tagName.toLowerCase(),
+    text: (el.innerText || (el.type === 'password' ? '' : el.value) || '').trim().slice(0, 80),
+  };
+}
+
+function resolveCursorConfig(args, sessionName) {
+  const c = args?.cursor;
+  if (c === false) return null;
+  if (c === true || (c && typeof c === 'object')) {
+    const id = String((typeof c === 'object' && c.id) || sessionName || 'default');
+    const label = (typeof c === 'object' && c.label !== undefined) ? String(c.label) : id;
+    const color = (typeof c === 'object' && c.color) ? String(c.color) : null;
+    const sound = (typeof c === 'object' && c.sound !== undefined) ? Boolean(c.sound) : aiCursorSoundEnabled;
+    return { id, label, color, sound };
+  }
+  if (!aiCursorEnabled) return null;
+  const id = String(sessionName || 'default');
+  return { id, label: id, color: null, sound: aiCursorSoundEnabled };
+}
+
+
+
+export function pageHasElement(selector) {
+  if (!selector) return false;
+  if (selector.startsWith('@e')) return Boolean(window.__tabbeamRefs?.get(selector)?.isConnected);
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  return Boolean(findDeep(document, selector));
+}
+
+export function pageResolveIframeHint(selector) {
+  const str = String(selector || '').trim();
+  if (str.includes('>>>')) {
+    const parts = str.split('>>>').map((s) => s.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+      return { src: '', resolvedSrc: '', innerSelector: parts[parts.length - 1] };
+    }
+  }
+  const m = /^(\S+)\s+(.+)$/.exec(str);
+  if (!m) return null;
+  const fr = document.querySelector(m[1]);
+  if (!fr || fr.tagName !== 'IFRAME') return null;
+  const rest = m[2].trim();
+  const tokens = rest.split(/\s+/);
+  return {
+    src: fr.getAttribute('src') || '',
+    resolvedSrc: fr.src || '',
+    innerSelector: rest,
+    leafSelector: tokens.length > 1 ? tokens[tokens.length - 1] : null,
+  };
+}
+
+export function pagePrepareTypeFocus(selector, clearFirst = true) {
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  const el = selector.startsWith('@e')
+    ? window.__tabbeamRefs?.get(selector)
+    : findDeep(document, selector);
+  if (!el) return { success: false, notFound: true, error: `Element not found: ${selector}` };
+  if (!el.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
+  const win = el.ownerDocument?.defaultView || window;
+  const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+  if (!rect || rect.top < 0 || rect.bottom > (win.innerHeight || 0) || rect.left < 0 || rect.right > (win.innerWidth || 0)) {
+    el.scrollIntoView?.({ block: 'center', inline: 'center' });
+  }
+  el.focus();
+  if (clearFirst) {
+    if (el.isContentEditable) {
+      el.innerText = '';
+      el.dispatchEvent(new win.Event('input', { bubbles: true }));
+    } else if (el.tagName === 'SELECT') {
+      // Selects are value controls. They cannot receive text input events, and
+      // invoking the HTMLInputElement setter on one throws an illegal receiver.
+      return { success: true, tag: 'select', mode: 'select' };
+    } else if ('value' in el) {
+      const proto = el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+      if (setter) setter.call(el, '');
+      else el.value = '';
+      el.dispatchEvent(new win.Event('input', { bubbles: true }));
+    }
+  }
+  const supported = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
+  if (!supported) return { success: false, error: `Unsupported fill target <${String(el.tagName || 'unknown').toLowerCase()}>` };
+  return { success: true, tag: el.tagName.toLowerCase(), mode: el.tagName === 'SELECT' ? 'select' : undefined };
+}
+
+
+export async function pageWaitCondition(args) {
+  const timeout = Math.min(60000, Math.max(200, Number(args.timeout_ms) || 10000));
+  const deadline = Date.now() + timeout;
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  const collectShadowText = (rootNode) => {
+    if (!rootNode) return '';
+    const chunks = [];
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      for (const ch of sr.children || []) {
+        if (ch.tagName === 'STYLE' || ch.tagName === 'SCRIPT') continue;
+        const t = (ch.innerText ?? ch.textContent ?? '').trim();
+        if (t) chunks.push(t);
+      }
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return chunks.join('\n');
+  };
+
+  const check = () => {
+    const element = args.selector
+      ? (args.selector.startsWith('@e') ? window.__tabbeamRefs?.get(args.selector) : findDeep(document, args.selector))
+      : null;
+    if (element && (!args.visible || (element.getClientRects().length && getComputedStyle(element).visibility === 'visible'))) {
+      return { matched: 'selector' };
+    }
+    const bodyText = args.text || args.text_gone ? norm(`${document.body?.innerText || ''}\n${collectShadowText(document.body)}`) : '';
+    if (args.text && bodyText.includes(norm(args.text))) return { matched: 'text' };
+    if (args.text_gone && !bodyText.includes(norm(args.text_gone))) return { matched: 'text_gone' };
+    if (args.frame === 'any') {
+      const ifr = Array.from(document.querySelectorAll('iframe')).find((f) => f.contentDocument?.body?.innerText?.trim());
+      if (ifr) return { matched: 'frame' };
+    }
+    return null;
+  };
+
+  // Observe selector changes immediately. Poll as well for CSS state changes
+  // (e.g. :focus) or shadow-root mutations that do not bubble to document.
+  if (args.selector && !args.text && !args.text_gone && args.frame !== 'any') {
+    const initial = check();
+    if (initial) return { timedOut: false, ...initial };
+    return new Promise((resolve) => {
+      const finish = (result) => {
+        observer.disconnect();
+        clearInterval(poll);
+        clearTimeout(timer);
+        resolve(result);
+      };
+      const inspect = () => {
+        const hit = check();
+        if (hit) finish({ timedOut: false, ...hit });
+      };
+      const observer = new MutationObserver(inspect);
+      observer.observe(document, { subtree: true, childList: true, attributes: true });
+      const all = document.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) {
+          observer.observe(sr, { subtree: true, childList: true, attributes: true });
+        }
+      }
+      const poll = setInterval(inspect, 60);
+      const timer = setTimeout(() => finish({ timedOut: true }), timeout);
+    });
+  }
+  while (Date.now() < deadline) {
+    const hit = check();
+    if (hit) return { timedOut: false, ...hit };
+    await new Promise((r) => setTimeout(r, 75));
+  }
+  return { timedOut: true };
+}
+
+
+export function pageScrollMetrics() {
+  const findScrollable = () => {
+    const docEl = document.scrollingElement || document.documentElement;
+    if (docEl && docEl.scrollHeight > window.innerHeight + 1) return null;
+    let best = null;
+    let bestSpan = 0;
+    for (const el of document.querySelectorAll('*')) {
+      if (el.scrollHeight <= el.clientHeight + 1 || el.clientHeight < 60) continue;
+      const st = getComputedStyle(el);
+      if (!/(auto|scroll|overlay)/.test(st.overflowY)) continue;
+      const span = el.scrollHeight - el.clientHeight;
+      if (span > bestSpan) {
+        bestSpan = span;
+        best = el;
+      }
+    }
+    return best;
+  };
+  return new Promise((resolve) => {
+    const read = () => {
+      const container = findScrollable();
+      const scrollY = container
+        ? Math.round(container.scrollTop)
+        : Math.round(window.scrollY || document.documentElement.scrollTop || 0);
+      const maxScrollY = container
+        ? Math.max(0, Math.round(container.scrollHeight - container.clientHeight))
+        : Math.max(0, Math.round((document.documentElement.scrollHeight || 0) - window.innerHeight));
+      const scrollPercent = maxScrollY > 0 ? Number(((scrollY / maxScrollY) * 100).toFixed(2)) : 0;
+      resolve({ scrollY, maxScrollY, scrollPercent });
+    };
+    if (document.hidden) setTimeout(read, 16);
+    else requestAnimationFrame(read);
+  });
+}
+
+export function pageScrollByDelta(deltaY, steps = 1, intervalMs = 35) {
+  const docEl = document.scrollingElement || document.documentElement;
+  let container = null;
+  if (!docEl || docEl.scrollHeight <= window.innerHeight + 1) {
+    let bestSpan = 0;
+    for (const el of document.querySelectorAll('*')) {
+      if (el.scrollHeight <= el.clientHeight + 1 || el.clientHeight < 60) continue;
+      const st = getComputedStyle(el);
+      if (!/(auto|scroll|overlay)/.test(st.overflowY)) continue;
+      const span = el.scrollHeight - el.clientHeight;
+      if (span > bestSpan) {
+        bestSpan = span;
+        container = el;
+      }
+    }
+  }
+  const applyStep = (stepDelta) => {
+    if (container) {
+      container.scrollTop += stepDelta;
+      container.dispatchEvent(new Event('scroll'));
+    } else {
+      window.scrollBy({ top: stepDelta, behavior: 'instant' });
+      window.dispatchEvent(new Event('scroll'));
+    }
+  };
+  return (async () => {
+    let dispatched = 0;
+    for (let i = 0; i < steps; i += 1) {
+      const stepDelta = i === steps - 1 ? deltaY - dispatched : deltaY / steps;
+      dispatched += stepDelta;
+      applyStep(stepDelta);
+      if (i < steps - 1 && intervalMs > 0) {
+        await new Promise((r) => setTimeout(r, intervalMs));
+      }
+    }
+    await new Promise((r) => setTimeout(r, 60));
+    const scrollY = container
+      ? Math.round(container.scrollTop)
+      : Math.round(window.scrollY || document.documentElement.scrollTop || 0);
+    const maxScrollY = container
+      ? Math.max(0, Math.round(container.scrollHeight - container.clientHeight))
+      : Math.max(0, Math.round((document.documentElement.scrollHeight || 0) - window.innerHeight));
+    const scrollPercent = maxScrollY > 0 ? Number(((scrollY / maxScrollY) * 100).toFixed(2)) : 0;
+    return { scrollY, maxScrollY, scrollPercent };
+  })();
+}
+
+export function pageScrollToTarget(to) {
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  const findScrollableContainer = (el) => {
+    let cur = el?.parentElement;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (cur.scrollHeight > cur.clientHeight + 1 && /(auto|scroll|overlay)/.test(getComputedStyle(cur).overflowY)) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    const docEl = document.scrollingElement || document.documentElement;
+    if (docEl && docEl.scrollHeight > window.innerHeight + 1) return null;
+    let best = null;
+    let bestSpan = 0;
+    for (const node of document.querySelectorAll('*')) {
+      if (node.scrollHeight <= node.clientHeight + 1 || node.clientHeight < 60) continue;
+      if (!/(auto|scroll|overlay)/.test(getComputedStyle(node).overflowY)) continue;
+      const span = node.scrollHeight - node.clientHeight;
+      if (span > bestSpan) {
+        bestSpan = span;
+        best = node;
+      }
+    }
+    return best;
+  };
+
+  let targetEl = null;
+  if (to !== 'top' && to !== 'bottom') {
+    targetEl = to.startsWith('@e') ? window.__tabbeamRefs?.get(to) : findDeep(document, to);
+    if (!targetEl) return { found: false };
+    if (!targetEl.isConnected) return { found: false, stale: true, error: `Stale ref (element detached from DOM): ${to}` };
+  }
+
+  const container = findScrollableContainer(targetEl);
+  const docEl = document.scrollingElement || document.documentElement;
+  const initialScrollY = Math.round(container ? container.scrollTop : (window.scrollY || docEl.scrollTop || 0));
+  const initialContentHeight = Math.round(container ? container.scrollHeight : (docEl.scrollHeight || 0));
+  const maxScrollY = container
+    ? Math.max(0, Math.round(container.scrollHeight - container.clientHeight))
+    : Math.max(0, Math.round((docEl.scrollHeight || 0) - window.innerHeight));
+
+  let targetY;
+  if (to === 'top') {
+    targetY = 0;
+  } else if (to === 'bottom') {
+    targetY = maxScrollY;
+  } else if (container) {
+    const cr = container.getBoundingClientRect();
+    const er = targetEl.getBoundingClientRect();
+    targetY = Math.max(0, Math.min(maxScrollY, Math.round(container.scrollTop + (er.top - cr.top) - Math.max(0, (container.clientHeight - er.height) / 2))));
+  } else {
+    const r = targetEl.getBoundingClientRect();
+    targetY = Math.max(0, Math.min(maxScrollY, Math.round(r.top + (window.scrollY || 0) - Math.max(0, (window.innerHeight - r.height) / 2))));
+  }
+
+  const readY = () => (container ? container.scrollTop : (window.scrollY || docEl.scrollTop || 0));
+  const jumpInstant = () => {
+    if (container) {
+      container.scrollTo({ top: targetY, behavior: 'instant' });
+      if (Math.abs(container.scrollTop - targetY) > 2) container.scrollTop = targetY;
+      void container.offsetHeight;
+      container.dispatchEvent(new Event('scroll'));
+    } else {
+      window.scrollTo({ top: targetY, behavior: 'instant' });
+      if (Math.abs(readY() - targetY) > 2) docEl.scrollTop = targetY;
+      void docEl.offsetHeight;
+      window.dispatchEvent(new Event('scroll'));
+    }
+  };
+  const readResult = () => {
+    const scrollY = Math.round(readY());
+    const maxY = container
+      ? Math.max(0, Math.round(container.scrollHeight - container.clientHeight))
+      : Math.max(0, Math.round((docEl.scrollHeight || 0) - window.innerHeight));
+    const scrollPercent = maxY > 0 ? Number(((scrollY / maxY) * 100).toFixed(2)) : 0;
+    const contentHeight = Math.round(container ? container.scrollHeight : (docEl.scrollHeight || 0));
+    return {
+      found: true,
+      scrollY,
+      maxScrollY: maxY,
+      scrollPercent,
+      scrollDelta: scrollY - initialScrollY,
+      contentHeight,
+      contentHeightDelta: contentHeight - initialContentHeight,
+    };
+  };
+
+  if (document.hidden) {
+    // Background tabs throttle requestAnimationFrame/smooth-scroll animations; jump immediately
+    // and dispatch scroll so lazy-load listeners run even while hidden.
+    jumpInstant();
+    return new Promise((resolve) => {
+      setTimeout(() => resolve(readResult()), 40);
+    });
+  }
+
+  if (container) container.scrollTo({ top: targetY, behavior: 'smooth' });
+  else window.scrollTo({ top: targetY, behavior: 'smooth' });
+
+  return new Promise((resolve) => {
+    let lastY = readY();
+    let stableFrames = 0;
+    const deadline = performance.now() + 1200;
+    const finish = () => {
+      if (Math.abs(readY() - targetY) > 2) jumpInstant();
+      resolve(readResult());
+    };
+    const tick = () => {
+      const y = readY();
+      if (Math.abs(y - targetY) <= 1) {
+        finish();
+        return;
+      }
+      if (Math.abs(y - lastY) < 0.5) stableFrames += 1;
+      else stableFrames = 0;
+      lastY = y;
+      if (stableFrames >= 4 || performance.now() >= deadline) {
+        finish();
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+
+
+export function pageCheckWaitOnce(args) {
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeep = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  const collectShadowText = (rootNode) => {
+    if (!rootNode) return '';
+    const chunks = [];
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      for (const ch of sr.children || []) {
+        if (ch.tagName === 'STYLE' || ch.tagName === 'SCRIPT') continue;
+        const t = (ch.innerText ?? ch.textContent ?? '').trim();
+        if (t) chunks.push(t);
+      }
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return chunks.join('\n');
+  };
+
+  const element = args.selector
+    ? (args.selector.startsWith('@e') ? window.__tabbeamRefs?.get(args.selector) : findDeep(document, args.selector))
+    : null;
+  if (element && (!args.visible || (element.getClientRects().length && getComputedStyle(element).visibility === 'visible'))) {
+    return { matched: 'selector' };
+  }
+  const needText = Boolean(args.text || args.text_gone);
+  const bodyText = needText ? norm(`${document.body?.innerText || ''}\n${collectShadowText(document.body)}`) : '';
+  if (args.text && bodyText.includes(norm(args.text))) return { matched: 'text' };
+  if (args.text_gone && !bodyText.includes(norm(args.text_gone))) return { matched: 'text_gone' };
+  if (args.frame === 'any') {
+    if (window !== window.top && (document.body?.innerText || '').trim()) return { matched: 'frame' };
+    const ifr = Array.from(document.querySelectorAll('iframe')).find((f) => f.contentDocument?.body?.innerText?.trim());
+    if (ifr) return { matched: 'frame' };
+  }
+  return null;
+}
+
+
+export function pageEval(codeStr) {
+  const isCsp = (e) => e instanceof EvalError || /unsafe-eval|Content Security Policy|TrustedScript|Trusted Type/i.test(e?.message || '');
+  const fail = (e) => ({ ok: false, error: e?.message || String(e) });
+  // Compile first, execute exactly once: a runtime error must never trigger a second run.
+  let fn;
+  try {
+    fn = new Function(`return (${codeStr})`);
+  } catch (e1) {
+    if (isCsp(e1)) return { ok: false, cspBlocked: true, error: e1.message };
+    try {
+      fn = new Function(codeStr);
+    } catch (e2) {
+      return isCsp(e2) ? { ok: false, cspBlocked: true, error: e2.message } : fail(e2);
+    }
+  }
+  try {
+    const val = fn();
+    if (val && typeof val.then === 'function') {
+      return val.then((resolved) => ({ ok: true, value: resolved }), fail);
+    }
+    return { ok: true, value: val };
+  } catch (err) {
+    return fail(err);
+  }
+}

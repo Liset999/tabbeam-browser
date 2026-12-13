@@ -682,7 +682,7 @@ const CAP_TOOL_NAMES = { motion: new Set(['motion_observe', 'motion_test']), cap
 function initialTools() {
   let names = TOOLSET === 'core' ? new Set(['browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'finish_browser_work', 'snapshot', 'find', 'read_page', 'wait', 'click', 'fill', 'fill_form', 'scroll', 'evaluate', 'batch']) : TOOLSET === 'full' ? new Set(TOOLS.map(t => t.name)) : new Set(SLIM_TOOL_NAMES);
   for (const [cap, set] of Object.entries(CAP_TOOL_NAMES)) if (MCP_CAPS.has(cap)) for (const n of set) names.add(n);
-  for (const n of MODULE_META) names.add(n);
+  if (TOOLSET !== 'full') for (const n of MODULE_META) names.add(n); else for (const n of MODULE_META) names.delete(n);
   return names;
 }
 let ACTIVE_TOOLS = TOOLS.filter(t => initialTools().has(t.name));
@@ -706,6 +706,8 @@ function writeRpc(obj) {
     // A broken stdout means the client has gone away; stop writing silently.
   }
 }
+
+function contextOrigin(args) { return typeof args?.origin === 'string' ? args.origin : ''; }
 
 async function handleRequest(msg) {
   const { id, method, params } = msg;
@@ -764,7 +766,7 @@ async function handleRequest(msg) {
       if (tool.action === '__modules_list__' || tool.action === '__modules_search__') reply = { ok: true, modules: moduleManager.list(args.query || '') };
       else if (tool.action === '__modules_activate__') { reply = await moduleManager.activate(args.name, { approveCdp: args.approve_cdp === true }); refreshTools(); process.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }) + '\n'); }
       else if (tool.action === '__modules_deactivate__') { reply = moduleManager.deactivate(args.name); refreshTools(); process.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }) + '\n'); }
-      else if (tool.module) reply = await moduleManager.call(toolName, args);
+      else if (tool.module) reply = await moduleManager.call(toolName, args, { origin: args.origin || contextOrigin(args), capability: args.capability, command: async (action, commandArgs, commandContext = {}) => httpJson('POST', '/command', { action, args: commandArgs, session, origin: commandContext.origin, capability: commandContext.capability }, commandSocketTimeoutMs(action, commandArgs)) });
       else reply = tool.action === '__status__' ? await httpJson('GET', '/status', null, 8000) : await httpJson('POST', '/command', { action: tool.action, args, session }, commandSocketTimeoutMs(tool.action, args));
 
       const isError = reply?.ok === false;

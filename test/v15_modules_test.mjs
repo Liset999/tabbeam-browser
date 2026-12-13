@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync, spawn } from 'node:child_process';
+import { ModuleManager, installModule, removeModule, MODULE_ERROR_CODES } from '../daemon/modules.mjs';
+
+function tempDir() { return fs.mkdtempSync(path.join(os.tmpdir(), 'tabbeam-v15-')); }
+function writeModule(dir, name = 'lazy-mod', extra = {}) {
+  const root = path.join(dir, name); fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({ name, version: '1.0.0', allowedOrigins: ['http://localhost'], capabilities: ['dom'], tools: [{ name: 'probe', inputSchema: { type: 'object' } }], ...extra }));
+  fs.writeFileSync(path.join(root, 'impl.mjs'), `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(path.join(root, 'imported'))}, 'yes'); export async function probe(args, context) { if (args.fail) throw new Error('boom'); return { command: typeof context.command }; }`);
+  return root;
+}
+
+test('module manager lazy loads, exposes dynamic tools, and wraps untrusted values', async () => {
+  const dir = tempDir(); writeModule(dir); const manager = new ModuleManager({ dir, failureThreshold: 2 });
+  assert.equal(manager.get('lazy-mod').impl, null);
+  assert.equal(fs.existsSync(path.join(dir, 'lazy-mod', 'imported')), false);
+  assert.deepEqual(manager.toolDefinitions(), []);
+  const active = await manager.activate('lazy-mod'); assert.equal(active.ok, true);
+  assert.equal(fs.existsSync(path.join(dir, 'lazy-mod', 'imported')), true);
+  assert.equal(manager.toolDefinitions()[0].name, 'lazy-mod.probe');
+  const value = await manager.call('lazy-mod.probe', {}, { origin: 'http://localhost', capability: 'dom' });
+  assert.equal(value.ok, true); assert.equal(value.data.untrustedData, true); assert.equal(value.data.value.command, 'function');
+  manager.deactivate('lazy-mod'); assert.deepEqual(manager.toolDefinitions(), []);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('capability and exact origin authorization reject unsafe requests', async () => {
+  const dir = tempDir(); writeModule(dir); const manager = new ModuleManager({ dir }); await manager.activate('lazy-mod');
+  assert.equal(manager.authorize('lazy-mod', 'http://localhost.evil.com', 'dom').code, MODULE_ERROR_CODES.ORIGIN_DENIED);
+  assert.equal(manager.authorize('lazy-mod', 'http://localhost', 'cdp').code, MODULE_ERROR_CODES.CAPABILITY_DENIED);
+  assert.equal(manager.authorize('lazy-mod', 'http://localhost', 'cdp').recoverable, true);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('failure threshold degrades and short-circuits subsequent calls', async () => {
+  const dir = tempDir(); writeModule(dir); const manager = new ModuleManager({ dir, failureThreshold: 2 }); await manager.activate('lazy-mod');
+  const first = await manager.call('lazy-mod.probe', { fail: true }, { origin: 'http://localhost', capability: 'dom' });
+  assert.equal(first.ok, false); const second = await manager.call('lazy-mod.probe', { fail: true }, { origin: 'http://localhost', capability: 'dom' });
+  assert.equal(second.error.code, MODULE_ERROR_CODES.MODULE_INVALID); assert.equal(manager.get('lazy-mod').degraded, true);
+  const third = await manager.call('lazy-mod.probe', {}, { origin: 'http://localhost', capability: 'dom' });
+  assert.equal(third.error.code, MODULE_ERROR_CODES.MODULE_DEGRADED); assert.equal(third.error.recoverable, true); assert.equal(third.error.details.fallback, 'core');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('install and remove reject traversal names and CLI module lifecycle is end to end', () => {
+  const dir = tempDir(), source = tempDir(); writeModule(source, 'cli-mod');
+  assert.throws(() => installModule(source, dir));
+  const goodSource = tempDir(); writeModule(goodSource, 'cli-mod');
+  const env = { ...process.env, TABBEAM_MODULES_DIR: dir };
+  const cli = path.resolve('bin/cli.mjs');
+  let r = spawnSync(process.execPath, [cli, 'module', 'install', path.join(goodSource, 'cli-mod')], { env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr);
+  r = spawnSync(process.execPath, [cli, 'module', 'list'], { env, encoding: 'utf8' }); assert.equal(r.status, 0); assert.match(r.stdout, /cli-mod/);
+  r = spawnSync(process.execPath, [cli, 'module', 'enable', 'cli-mod'], { env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr);
+  r = spawnSync(process.execPath, [cli, 'module', 'disable', 'cli-mod'], { env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr);
+  r = spawnSync(process.execPath, [cli, 'module', 'remove', 'cli-mod'], { env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); assert.equal(fs.existsSync(path.join(dir, 'cli-mod')), false);
+  assert.throws(() => removeModule('../escape', dir)); fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(source, { recursive: true, force: true }); fs.rmSync(goodSource, { recursive: true, force: true });
+});
+
+async function mcpExchange(env, requests) {
+  const child = spawn(process.execPath, [path.resolve('daemon/mcp.mjs')], { env: { ...process.env, TABBEAM_BROWSER_PORT: '65500', TABBEAM_BROWSER_API_TOKEN: '', ...env }, stdio: ['pipe','pipe','pipe'] });
+  const out=[]; child.stdout.setEncoding('utf8'); child.stdout.on('data', chunk => { for (const line of chunk.split('\n')) if (line.trim()) out.push(JSON.parse(line)); });
+  for (const request of requests) child.stdin.write(JSON.stringify(request)+'\n');
+  const deadline=Date.now()+1500; while (out.filter(x=>x.id).length < requests.filter(x=>x.id).length && Date.now()<deadline) await new Promise(r=>setTimeout(r,20));
+  child.kill('SIGTERM'); await new Promise(r=>setTimeout(r,50)); return out;
+}
+
+test('MCP toolsets and capability groups have measurable payload reductions', async () => {
+  const slim = (await mcpExchange({ TABBEAM_MCP_TOOLSET: 'slim' }, [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }]))[0];
+  const core = (await mcpExchange({ TABBEAM_MCP_TOOLSET: 'core' }, [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }]))[0];
+  const full = (await mcpExchange({ TABBEAM_MCP_TOOLSET: 'full' }, [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }]))[0];
+  const motion = (await mcpExchange({ TABBEAM_MCP_TOOLSET: 'slim', TABBEAM_MCP_CAPS: 'motion' }, [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }]))[0];
+  assert.ok(slim.result.tools.length < full.result.tools.length); assert.ok(core.result.tools.length < full.result.tools.length); assert.equal(full.result.tools.length, 34);
+  assert.ok(JSON.stringify(slim).length < JSON.stringify(full).length); assert.ok(JSON.stringify(core).length < JSON.stringify(full).length);
+  assert.ok(motion.result.tools.some(t => t.name === 'motion_test'));
+});
+
+test('MCP activation changes tools/list and emits list_changed', async () => {
+  const dir = tempDir(); writeModule(dir, 'notify-mod');
+  const lines = await mcpExchange({ TABBEAM_MODULES_DIR: dir, TABBEAM_MCP_TOOLSET: 'slim' }, [
+    { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'modules_activate', arguments: { name: 'notify-mod' } } },
+    { jsonrpc: '2.0', id: 3, method: 'tools/list' },
+    { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'modules_deactivate', arguments: { name: 'notify-mod' } } },
+    { jsonrpc: '2.0', id: 5, method: 'tools/list' },
+  ]);
+assert.ok(lines.some(x => x.method === 'notifications/tools/list_changed'));
+  const activated = lines.find(x => x.id === 2); assert.ok(activated); const payload = JSON.parse(activated.result.content[0].text); assert.equal(payload.ok, true); assert.deepEqual(payload.tools, ['notify-mod.probe']);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
