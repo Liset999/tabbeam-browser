@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applySnapshotDeltaDefault } from '../scripts/challenge/run_ai.mjs';
+import { applyPostActionDiffDefault, applySnapshotDeltaDefault } from '../scripts/challenge/run_ai.mjs';
 
 const tabs = new Map();
 let scriptOverride;
@@ -8,6 +8,7 @@ let snapshotPhase = 0;
 let scrollY = 0;
 let dialogOpen = false;
 let refExists = true;
+let postActionPhase = 0;
 const debuggerEvents = [];
 const chromeMock = {
   runtime: { getManifest: () => ({ version: 'test' }), onMessage: { addListener() {} } },
@@ -151,5 +152,51 @@ test('stale snapshot refs return ref_stale and challenge --delta defaults to aut
     __test.snapshotStates.delete(tab.id);
     __test.sessions.delete('stale-ref-test');
     tabs.clear();
+  }
+});
+
+test('post-action evidence refreshes refs and reports compact changes', async () => {
+  const tab = { id: 33, url: 'https://delta.test/post-action', title: 'Post action', active: true, windowId: 1 };
+  tabs.set(tab.id, tab);
+  __test.snapshotStates.delete(tab.id);
+  __test.sessions.set('post-action-test', { currentTabId: tab.id, groupId: null, workId: 'post-action', tabs: new Map([[tab.id, { borrowed: false }]]) });
+  postActionPhase = 0;
+  scriptOverride = async ({ func }) => {
+    if (func.name === 'pageScrollMetrics') return [{ frameId: 0, result: { scrollY: 0, maxScrollY: 1000 } }];
+    if (func.name === 'pageSnapshot') {
+      const rows = ['@e1 [button] Add fields'];
+      if (postActionPhase) rows.push('@e2 [textbox] First name', '@e3 [textbox] Last name');
+      return [{ frameId: 0, result: { url: tab.url, title: tab.title, tree_text: rows.join('\n'), frames: [] } }];
+    }
+    if (func.name === 'pageResolveClick') {
+      postActionPhase = 1;
+      return [{ frameId: 0, result: { success: true, clicked: true } }];
+    }
+    if (func.name === 'pageHasElement') return [{ frameId: 0, result: true }];
+    if (func.name === 'pageResolveFill') return [{ frameId: 0, result: { success: true, tag: 'input', valueLength: 3 } }];
+    return [{ frameId: 0, result: { success: true } }];
+  };
+  try {
+    const first = await __test.executeCommand('snapshot', { tabId: tab.id }, 'post-action-test');
+    assert.equal(first.snapshot_mode, 'full');
+    const clicked = await __test.executeCommand('click', { tabId: tab.id, selector: '@e1', observe_changes: true }, 'post-action-test');
+    assert.deepEqual(clicked.state_changes.added, ['@e2 [textbox] First name', '@e3 [textbox] Last name']);
+    assert.equal(__test.snapshotStates.get(tab.id).snapshot_gen, 2);
+    const filled = await __test.executeCommand('fill', { tabId: tab.id, selector: '@e2', value: 'Ada' }, 'post-action-test');
+    assert.equal(filled.success, true);
+    const unchanged = await __test.executeCommand('click', { tabId: tab.id, selector: '@e1', observe_changes: true }, 'post-action-test');
+    assert.deepEqual(unchanged.state_changes, { unchanged: true });
+    assert.equal(applyPostActionDiffDefault('click', { selector: '@e1' }, true).observe_changes, true);
+    assert.deepEqual(applyPostActionDiffDefault('snapshot', { tabId: tab.id }, true), { tabId: tab.id });
+    assert.deepEqual(applyPostActionDiffDefault('batch', { steps: [{ action: 'fill', args: { selector: '@e2', value: 'Ada' } }] }, true).steps[0].args, {
+      selector: '@e2', value: 'Ada', observe_changes: true,
+    });
+    assert.equal(applyPostActionDiffDefault('fill', { selector: '@e2' }, false).observe_changes, undefined);
+  } finally {
+    scriptOverride = null;
+    __test.snapshotStates.delete(tab.id);
+    __test.sessions.delete('post-action-test');
+    tabs.clear();
+    postActionPhase = 0;
   }
 });

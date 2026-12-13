@@ -1007,6 +1007,55 @@ function computeSnapshotDelta(tabId, snap, ariaMode, scrollY, enabled, forcedFul
     ...(snap.canvas_detected ? { canvas_detected: snap.canvas_detected } : {}),
   };
 }
+async function observeWriteChanges(tabId, sessionName) {
+  const previous = snapshotStates.get(tabId);
+  try {
+    const snap = await executeCommand('snapshot', { tabId, delta: false, max_nodes: 400 }, sessionName);
+    const current = snapshotStates.get(tabId);
+    if (!previous) return { baseline_initialized: true };
+    if (!current) return { unchanged: true };
+    const refKey = (line) => /^(@e(?:f-?\d+-)?\d+)\b/.exec(line)?.[1] || null;
+    const oldByRef = new Map(previous.lastLines.map((line) => [refKey(line), line]).filter(([ref]) => ref));
+    const newByRef = new Map(current.lastLines.map((line) => [refKey(line), line]).filter(([ref]) => ref));
+    const addedLines = [];
+    const changedLines = [];
+    let removedCount = 0;
+    for (const [ref, line] of newByRef) {
+      if (!oldByRef.has(ref)) addedLines.push(line);
+      else if (oldByRef.get(ref) !== line) changedLines.push(line);
+    }
+    for (const ref of oldByRef.keys()) if (!newByRef.has(ref)) removedCount++;
+    if (addedLines.length === 0 && changedLines.length === 0 && removedCount === 0 && previous.lastUrl === current.lastUrl) {
+      return { unchanged: true };
+    }
+    const charLimit = 2200;
+    let chars = 0;
+    let totalCharsCapped = false;
+    const takeLines = (lines, limit) => {
+      const selected = [];
+      for (const line of lines) {
+        if (selected.length >= limit || chars + line.length > charLimit) {
+          totalCharsCapped = true;
+          continue;
+        }
+        selected.push(line);
+        chars += line.length;
+      }
+      if (lines.length > limit) totalCharsCapped = true;
+      return selected;
+    };
+    const changes = {
+      ...(previous.lastUrl !== current.lastUrl ? { url_changed: current.lastUrl } : {}),
+      added: takeLines(addedLines, 12),
+      changed: takeLines(changedLines, 8),
+      removed_count: removedCount,
+      total_chars_capped: totalCharsCapped,
+    };
+    return changes;
+  } catch {
+    return { observation_unavailable: true };
+  }
+}
 function snapshotNodeLimit(value) {
   const limit = Number(value);
   return Number.isInteger(limit) && limit > 0 ? Math.min(limit, 400) : 400;
@@ -1740,6 +1789,9 @@ async function executeCommand(action, args, sessionName) {
         if (sessions.get(sessionName) === st) await saveSessions();
         clickOutcome.opened_tabs = openedTabs;
       }
+      if (args.observe_changes === true && clickOutcome.success !== false) {
+        clickOutcome.state_changes = await observeWriteChanges(tabId, sessionName);
+      }
       if (!args.wait_for) {
         if (args.snapshot) {
           try {
@@ -1866,6 +1918,9 @@ async function executeCommand(action, args, sessionName) {
           };
         }
       }
+      if (args.observe_changes === true && fillOutcome.success !== false) {
+        fillOutcome.state_changes = await observeWriteChanges(tabId, sessionName);
+      }
       if (args.snapshot) {
         try {
           fillOutcome.observation = await executeCommand('snapshot', { tabId, interactive: true }, sessionName);
@@ -1954,6 +2009,9 @@ async function executeCommand(action, args, sessionName) {
         ...(failed ? { failed } : {}),
         ...(submitResult ? { submit: submitResult } : {}),
       };
+      if (args.observe_changes === true && out.success) {
+        out.state_changes = await observeWriteChanges(tabId, sessionName);
+      }
       if (args.snapshot) {
         try {
           out.observation = await executeCommand('snapshot', { tabId, interactive: true }, sessionName);

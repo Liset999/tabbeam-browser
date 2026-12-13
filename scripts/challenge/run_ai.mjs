@@ -24,7 +24,8 @@ const CURSOR = opt('--cursor', argv.includes('--cursor') ? '' : 'auto');
 if (!['auto', 'on', 'off'].includes(CURSOR)) throw new Error('--cursor expects auto, on or off');
 const ENABLE_BATCH = !process.argv.includes('--no-batch');
 const WITH_SCRIPT = process.argv.includes('--with-script');
-const ENABLE_DELTA = process.argv.includes('--delta');
+const ENABLE_POST_ACTION_DIFF = process.argv.includes('--post-action-diff');
+const ENABLE_DELTA = process.argv.includes('--delta') && !ENABLE_POST_ACTION_DIFF;
 const OUT = opt('--out', path.resolve('docs/assets/challenge-ai-tabbeam-deepseek-v1.4.6.json'));
 const FILTER = opt('--levels', '')
   ? new Set(opt('--levels', '').split(',').map((s) => s.trim()).filter(Boolean))
@@ -88,6 +89,7 @@ const BASE_AI_TOOLS = [
           selector: { type: 'string' },
           value: { type: 'string' },
           type: { type: 'boolean' },
+          observe_changes: { type: 'boolean' },
           tabId: { type: 'number' },
         },
         required: ['selector', 'value'],
@@ -105,6 +107,7 @@ const BASE_AI_TOOLS = [
           selector: { type: 'string' },
           force: { type: 'boolean' },
           dialog: { type: 'string', enum: ['accept', 'dismiss'] },
+          observe_changes: { type: 'boolean' },
           tabId: { type: 'number' },
         },
         required: ['selector'],
@@ -318,6 +321,7 @@ const BATCH_AI_TOOLS = [
             },
           },
           submit: { type: 'string' },
+          observe_changes: { type: 'boolean' },
           tabId: { type: 'number' },
         },
         required: ['fields'],
@@ -362,6 +366,20 @@ const AI_TOOLS = [
 
 export function applySnapshotDeltaDefault(name, args, enabled) {
   if (enabled && name === 'snapshot' && args.delta == null) return { ...args, delta: 'auto' };
+  return args;
+}
+
+export function applyPostActionDiffDefault(name, args, enabled) {
+  if (!enabled) return args;
+  if (['click', 'fill', 'fill_form'].includes(name) && args.observe_changes == null) {
+    return { ...args, observe_changes: true };
+  }
+  if (name === 'batch' && Array.isArray(args.steps)) {
+    return { ...args, steps: args.steps.map((step) => ({
+      ...step,
+      args: applyPostActionDiffDefault(step.action, step.args || {}, true),
+    })) };
+  }
   return args;
 }
 
@@ -523,7 +541,7 @@ async function runAiLevel(levelId, srv, run, sessionId) {
       },
       {
         role: 'user',
-        content: levelPrompt(levelId, tabId, { uploadFilePath: tmpUploadFile }),
+        content: `${levelPrompt(levelId, tabId, { uploadFilePath: tmpUploadFile })}${ENABLE_POST_ACTION_DIFF ? '\nPost-action state_changes include new live @e refs; skip another snapshot when they show your target.' : ''}`,
       },
     ];
 
@@ -567,6 +585,7 @@ async function runAiLevel(levelId, srv, run, sessionId) {
           args = {};
         }
         args = applySnapshotDeltaDefault(name, args, ENABLE_DELTA);
+        args = applyPostActionDiffDefault(name, args, ENABLE_POST_ACTION_DIFF);
         // Default tabId if omitted for tab-scoped actions
         if (name !== 'list_browser_tabs' && name !== 'attach_tab' && name !== 'wait_for_download' && args.tabId == null) {
           args.tabId = tabId;
@@ -695,6 +714,7 @@ async function main() {
     llm_model: LLM_MODEL,
     batch_enabled: ENABLE_BATCH,
     delta: ENABLE_DELTA,
+    post_action_diff: ENABLE_POST_ACTION_DIFF,
     cursor: CURSOR,
     foreground: process.env.TABBEAM_CHALLENGE_FOREGROUND === '1',
     navigate: { wait_until: 'domcontentloaded', wait_for: 'body' },
