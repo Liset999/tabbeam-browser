@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { hostForUrl, resolveConfig, resolveDataDir } from '../daemon/config.mjs';
+import { ModuleManager, installModule, removeModule } from '../daemon/modules.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -79,6 +80,7 @@ Usage:
   tabbeam-browser mcp                    Start the MCP stdio server
   tabbeam-browser extension-path         Sync extension to a stable path and print it
   tabbeam-browser bench                  Run the local latency & payload benchmark
+  tabbeam-browser module <list|install|enable|disable|remove> ... Manage scenario modules
   tabbeam-browser --version              Show version
 `);
   process.exit(0);
@@ -97,6 +99,17 @@ if (cmd === 'mcp') {
   process.exit(0);
 } else if (cmd === 'bench') {
   runScript('scripts/benchmark.mjs', rest);
+} else if (cmd === 'module') {
+  const manager = new ModuleManager();
+  const action = rest[0];
+  try {
+    if (action === 'list' || action === 'search') console.log(JSON.stringify(manager.list(rest[1] || ''), null, 2));
+    else if (action === 'install') console.log(JSON.stringify({ ok: true, module: installModule(rest[1]) }, null, 2));
+    else if (action === 'enable') console.log(JSON.stringify(await manager.activate(rest[1]), null, 2));
+    else if (action === 'disable') console.log(JSON.stringify(manager.deactivate(rest[1]), null, 2));
+    else if (action === 'remove') { removeModule(rest[1]); console.log(JSON.stringify({ ok: true, removed: rest[1] })); }
+    else throw new Error('Usage: tabbeam-browser module <list|install <local-path>|enable <name>|disable <name>|remove <name>>');
+  } catch (error) { console.error(JSON.stringify({ ok: false, error: error.message })); process.exitCode = 1; }
 } else if (cmd === 'status') {
   fetchDaemonStatus(resolveConfig())
     .then((status) => console.log(JSON.stringify(status, null, 2)))

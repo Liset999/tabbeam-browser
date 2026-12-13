@@ -3,7 +3,8 @@ import http from 'node:http';
 import readline from 'node:readline';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { resolveConfig } from './config.mjs';
+import { resolveConfig, resolveTimeouts } from './config.mjs';
+import { ModuleManager } from './modules.mjs';
 
 const PKG_VERSION = (() => {
   try {
@@ -76,11 +77,13 @@ function httpJson(method, urlPath, body = null, timeoutMs = 50000) {
   });
 }
 
-const TOOLSET = String(process.env.TABBEAM_MCP_TOOLSET || 'full').toLowerCase();
+const TOOLSET = String(process.env.TABBEAM_MCP_TOOLSET || 'slim').toLowerCase();
+const MCP_CAPS = new Set(String(process.env.TABBEAM_MCP_CAPS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+const moduleManager = new ModuleManager({ globalTimeoutMs: resolveTimeouts().moduleMs, failureThreshold: resolveTimeouts().moduleFailureThreshold });
 const SLIM_TOOL_NAMES = new Set([
   'browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'finish_browser_work',
   'snapshot', 'find', 'read_page', 'wait', 'click', 'fill', 'fill_form', 'drag',
-  'scroll', 'evaluate', 'upload', 'handle_dialog', 'wait_for_download', 'batch',
+  'scroll', 'evaluate', 'upload', 'handle_dialog', 'wait_for_download', 'batch', 'hover', 'send_keys',
 ]);
 const DIALOG_SCHEMA = {
   oneOf: [
@@ -660,10 +663,32 @@ const TOOLS = [
     },
     action: 'batch',
   },
+  {
+    name: 'modules_list', description: 'List installed scenario modules.', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, additionalProperties: false }, action: '__modules_list__',
+  },
+  {
+    name: 'modules_search', description: 'Search installed scenario modules.', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, additionalProperties: false }, action: '__modules_search__',
+  },
+  {
+    name: 'modules_activate', description: 'Activate a scenario module and expose its tools.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, approve_cdp: { type: 'boolean' } }, required: ['name'], additionalProperties: false }, action: '__modules_activate__',
+  },
+  {
+    name: 'modules_deactivate', description: 'Deactivate a scenario module.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false }, action: '__modules_deactivate__',
+  },
 ];
 
-const ACTIVE_TOOLS = TOOLSET === 'slim' ? TOOLS.filter((t) => SLIM_TOOL_NAMES.has(t.name)) : TOOLS;
-const TOOL_BY_NAME = new Map(ACTIVE_TOOLS.map((t) => [t.name, t]));
+const MODULE_META = new Set(['modules_list', 'modules_search', 'modules_activate', 'modules_deactivate']);
+const CAP_TOOL_NAMES = { motion: new Set(['motion_observe', 'motion_test']), capture: new Set(['screenshot', 'save_as_pdf', 'upload', 'wait_for_download']), network: new Set(['network']), cdp: new Set(['cdp', 'detach_debugger']), tabs: new Set(['find_tab', 'list_tabs', 'close_tab', 'close_session', 'mark_tab']) };
+function initialTools() {
+  let names = TOOLSET === 'core' ? new Set(['browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'finish_browser_work', 'snapshot', 'find', 'read_page', 'wait', 'click', 'fill', 'fill_form', 'scroll', 'evaluate', 'batch']) : TOOLSET === 'full' ? new Set(TOOLS.map(t => t.name)) : new Set(SLIM_TOOL_NAMES);
+  for (const [cap, set] of Object.entries(CAP_TOOL_NAMES)) if (MCP_CAPS.has(cap)) for (const n of set) names.add(n);
+  for (const n of MODULE_META) names.add(n);
+  return names;
+}
+let ACTIVE_TOOLS = TOOLS.filter(t => initialTools().has(t.name));
+const TOOL_BY_NAME = new Map();
+function refreshTools() { ACTIVE_TOOLS = TOOLS.filter(t => initialTools().has(t.name)).concat(moduleManager.toolDefinitions()); TOOL_BY_NAME.clear(); for (const t of ACTIVE_TOOLS) TOOL_BY_NAME.set(t.name, t); }
+refreshTools();
 
 // Keep the HTTP socket open longer than the daemon's own budget, so the daemon can always
 // answer with structured timeout/partial-batch JSON before this adapter gives up.
@@ -721,16 +746,13 @@ async function handleRequest(msg) {
 
   if (method === 'tools/call') {
     const toolName = params?.name;
+    refreshTools();
     const tool = TOOL_BY_NAME.get(toolName);
     if (!tool) {
-      return writeRpc({
-        jsonrpc: '2.0',
-        id,
-        result: {
-          isError: true,
-          content: [{ type: 'text', text: `Unknown tool: ${toolName}` }],
-        },
-      });
+      const moduleName = String(toolName || '').split('.')[0];
+      const knownModule = moduleManager.get(moduleName);
+      const payload = knownModule ? { ok: false, error: { code: 'module_not_active', message: `Module '${moduleName}' is not active`, module: moduleName, version: knownModule.manifest?.version || null, recoverable: true, traceId: crypto.randomUUID() } } : { ok: false, error: { code: 'unknown_tool', message: `Unknown tool: ${toolName}` } };
+      return writeRpc({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: JSON.stringify(payload) }] } });
     }
 
     const args = { ...(params?.arguments || {}) };
@@ -738,10 +760,12 @@ async function handleRequest(msg) {
     delete args.session;
 
     try {
-      const reply =
-        tool.action === '__status__'
-          ? await httpJson('GET', '/status', null, 8000)
-          : await httpJson('POST', '/command', { action: tool.action, args, session }, commandSocketTimeoutMs(tool.action, args));
+      let reply;
+      if (tool.action === '__modules_list__' || tool.action === '__modules_search__') reply = { ok: true, modules: moduleManager.list(args.query || '') };
+      else if (tool.action === '__modules_activate__') { reply = await moduleManager.activate(args.name, { approveCdp: args.approve_cdp === true }); refreshTools(); process.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }) + '\n'); }
+      else if (tool.action === '__modules_deactivate__') { reply = moduleManager.deactivate(args.name); refreshTools(); process.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }) + '\n'); }
+      else if (tool.module) reply = await moduleManager.call(toolName, args);
+      else reply = tool.action === '__status__' ? await httpJson('GET', '/status', null, 8000) : await httpJson('POST', '/command', { action: tool.action, args, session }, commandSocketTimeoutMs(tool.action, args));
 
       const isError = reply?.ok === false;
       return writeRpc({

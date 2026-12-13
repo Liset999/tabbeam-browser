@@ -1,0 +1,1 @@
+export const DEBUGGER_MODULE_VERSION = 1;

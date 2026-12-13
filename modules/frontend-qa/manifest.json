@@ -1,0 +1,1 @@
+{"name":"frontend-qa","version":"1.0.0","description":"Frontend motion and style acceptance","allowedOrigins":["http://localhost","https://localhost"],"capabilities":["dom"],"timeoutMs":10000,"tools":[{"name":"audit_motion","description":"Check motion acceptance","inputSchema":{"type":"object","properties":{"selector":{"type":"string"}},"additionalProperties":false}}]}

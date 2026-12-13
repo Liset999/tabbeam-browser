@@ -66,3 +66,12 @@ export function resolveConfig(env = process.env) {
   const port = validatePort(readEnv(env, 'TABBEAM_BROWSER_PORT', 'LANBO_BRIDGE_PORT', String(DEFAULT_PORT)));
   return { host, port, wsUrl: makeWsUrl(host, port), apiToken: readApiToken(env) };
 }
+
+export const DEFAULT_TIMEOUTS = Object.freeze({ mcpMs: 50000, daemonMs: 45000, extensionMs: 30000, moduleMs: 120000, moduleFailureThreshold: 3 });
+export function resolveTimeouts(env = process.env) {
+  const read = (name, fallback) => {
+    const value = Number(env[name]);
+    return Number.isFinite(value) && value > 0 ? value : fallback;
+  };
+  return { mcpMs: read('TABBEAM_MCP_TIMEOUT_MS', DEFAULT_TIMEOUTS.mcpMs), daemonMs: read('TABBEAM_DAEMON_TIMEOUT_MS', DEFAULT_TIMEOUTS.daemonMs), extensionMs: read('TABBEAM_EXTENSION_TIMEOUT_MS', DEFAULT_TIMEOUTS.extensionMs), moduleMs: read('TABBEAM_MODULE_TIMEOUT_MS', DEFAULT_TIMEOUTS.moduleMs), moduleFailureThreshold: read('TABBEAM_MODULE_FAILURE_THRESHOLD', DEFAULT_TIMEOUTS.moduleFailureThreshold) };
+}

@@ -15,6 +15,7 @@ import {
   resolveDataDir,
   resolveOutputDir,
 } from './config.mjs';
+import { ModuleManager } from './modules.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -485,6 +486,7 @@ export function createBridgeServer(options = {}) {
     wsUrl = makeWsUrl(DEFAULT_HOST, port),
   } = options;
   const pairingTokens = configuredPairingTokens || (pairingToken ? [pairingToken] : loadPairingTokens({ wsUrl }));
+  const moduleManager = options.moduleManager || new ModuleManager();
   /** @type {import('ws').WebSocket | null} */
   let activeExtensionWs = null;
   let extensionMeta = { version: null, profileHint: null, connectedAt: null };
@@ -620,6 +622,11 @@ export function createBridgeServer(options = {}) {
         const args = body.args && typeof body.args === 'object' ? body.args : {};
         const session = typeof body.session === 'string' && body.session.trim() ? body.session.trim() : 'default';
         const timeoutMs = Number(args.timeout_ms) > 0 ? Math.min(Number(args.timeout_ms) + 10000, 90000) : 45000;
+
+        if (action === 'module_list' || action === 'module_search') return sendJson(res, 200, { ok: true, modules: moduleManager.list(args.query || '') });
+        if (action === 'module_activate') return sendJson(res, 200, await moduleManager.activate(args.name, { approveCdp: args.approve_cdp === true }));
+        if (action === 'module_deactivate') return sendJson(res, 200, moduleManager.deactivate(args.name));
+        if (action.startsWith('module:')) return sendJson(res, 200, await moduleManager.call(action.slice('module:'.length), args, { origin: args.origin, capability: args.capability }));
 
         if (action === 'batch') {
           let aborted = false;

@@ -1,4 +1,9 @@
 import { redactBody, redactHeaders, redactUrl } from './redaction.js';
+import { PAGE_HELPERS_VERSION } from './lib/page-helpers.js';
+import { CURSOR_MODULE_VERSION } from './lib/cursor.js';
+import { MOTION_MODULE_VERSION } from './lib/motion.js';
+import { DEBUGGER_MODULE_VERSION } from './lib/debugger.js';
+import { PROTOCOL_MODULE_VERSION } from './lib/protocol.js';
 
 let wsUrl = '';
 const EXT_VERSION = chrome.runtime.getManifest().version;

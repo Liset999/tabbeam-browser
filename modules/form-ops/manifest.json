@@ -1,0 +1,1 @@
+{"name":"form-ops","version":"1.0.0","description":"Form batch processing and verification","allowedOrigins":["http://localhost","https://localhost"],"capabilities":["dom"],"timeoutMs":10000,"tools":[{"name":"verify_form","description":"Verify form fields","inputSchema":{"type":"object","properties":{"selector":{"type":"string"}},"additionalProperties":false}}]}

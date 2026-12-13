@@ -1,3 +1,8 @@
+## 1.5.0 - 2026-12-13
+
+- Added slim progressive MCP tool exposure and lazy Scenario Module protocol v1 with origin, capability, timeout, and degraded-state enforcement.
+- Added module CLI management and frontend-qa/form-ops examples.
+
 # Changelog
 
 ## 1.4.8 - 2026-12-12
