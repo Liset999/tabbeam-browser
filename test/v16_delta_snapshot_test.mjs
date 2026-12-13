@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyPostActionDiffDefault, applySnapshotDeltaDefault } from '../scripts/challenge/run_ai.mjs';
+import { applyPostActionDiffDefault, applySnapshotDeltaDefault, pruneStaleObservations } from '../scripts/challenge/run_ai.mjs';
 
 const tabs = new Map();
 let scriptOverride;
@@ -215,4 +215,30 @@ test('post-action evidence refreshes refs and reports compact changes', async ()
     scrollY = 0;
     failPostActionSnapshot = false;
   }
+});
+
+test('pruneStaleObservations retains latest full pages and preserves errors and write receipts', () => {
+  const calls = [
+    ['s1', 'snapshot'], ['r1', 'read_page'], ['s2', 'snapshot'], ['r2', 'read_page'],
+    ['s3', 'snapshot'], ['error', 'snapshot'], ['write', 'click'],
+  ];
+  const messages = [];
+  for (const [id, name] of calls) {
+    messages.push({ role: 'assistant', tool_calls: [{ id, function: { name, arguments: '{}' } }] });
+    const payload = name === 'snapshot' && id === 'error'
+      ? { ok: false, error: { message: 'x'.repeat(500) } }
+      : (name === 'click'
+        ? { ok: true, data: { success: true, state_changes: { added: ['@e1 '.padEnd(500, 'x')] } } }
+        : { ok: true, data: { tree_text: `${name}-${id} `.padEnd(1300, 'x') } });
+    messages.push({ role: 'tool', tool_call_id: id, content: JSON.stringify(payload) });
+  }
+  const originalSize = JSON.stringify(messages).length;
+  const pruned = pruneStaleObservations(messages);
+  const byId = new Map(pruned.filter((message) => message.role === 'tool').map((message) => [message.tool_call_id, message]));
+  for (const id of ['s1', 's2', 'r1']) assert.match(byId.get(id).content, /^\[pruned older /);
+  for (const id of ['s3', 'r2', 'error', 'write']) assert.equal(byId.get(id).content, messages.find((message) => message.tool_call_id === id).content);
+  assert.match(byId.get('error').content, /"ok":false/);
+  assert.match(byId.get('write').content, /state_changes/);
+  assert.ok(JSON.stringify(pruned).length < originalSize * 0.7, `${originalSize} -> ${JSON.stringify(pruned).length}`);
+  assert.doesNotMatch(messages.find((message) => message.tool_call_id === 's1').content, /^\[pruned older /);
 });

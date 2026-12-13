@@ -25,6 +25,8 @@ if (!['auto', 'on', 'off'].includes(CURSOR)) throw new Error('--cursor expects a
 const ENABLE_BATCH = !process.argv.includes('--no-batch');
 const WITH_SCRIPT = process.argv.includes('--with-script');
 const ENABLE_POST_ACTION_DIFF = process.argv.includes('--post-action-diff');
+const ENABLE_NO_DIFF_PROMPT = process.argv.includes('--no-diff-prompt');
+const ENABLE_PRUNE_HISTORY = process.argv.includes('--prune-history');
 const ENABLE_DELTA = process.argv.includes('--delta') && !ENABLE_POST_ACTION_DIFF;
 const OUT = opt('--out', path.resolve('docs/assets/challenge-ai-tabbeam-deepseek-v1.4.6.json'));
 const FILTER = opt('--levels', '')
@@ -383,6 +385,42 @@ export function applyPostActionDiffDefault(name, args, enabled) {
   return args;
 }
 
+export function pruneStaleObservations(messages) {
+  if (!Array.isArray(messages)) return [];
+  const toolNamesById = new Map();
+  for (const message of messages) {
+    if (message?.role !== 'assistant' || !Array.isArray(message.tool_calls)) continue;
+    for (const toolCall of message.tool_calls) {
+      const id = toolCall?.id;
+      const name = toolCall?.function?.name;
+      if (id && typeof name === 'string') toolNamesById.set(id, name);
+    }
+  }
+  const latestLargeObservation = new Map();
+  for (let index = 0; index < messages.length; index++) {
+    const message = messages[index];
+    if (message?.role !== 'tool' || typeof message.content !== 'string' || message.content.length <= 300) continue;
+    const action = toolNamesById.get(message.tool_call_id) || message.name;
+    if (action !== 'snapshot' && action !== 'read_page') continue;
+    let payload;
+    try { payload = JSON.parse(message.content); } catch { continue; }
+    if (!payload || payload.ok !== true || Object.hasOwn(payload, 'error')) continue;
+    latestLargeObservation.set(action, index);
+  }
+  return messages.map((message, index) => {
+    if (message?.role !== 'tool' || typeof message.content !== 'string' || message.content.length <= 300) return message;
+    const action = toolNamesById.get(message.tool_call_id) || message.name;
+    if (action !== 'snapshot' && action !== 'read_page') return message;
+    if (latestLargeObservation.get(action) === index) return message;
+    let payload;
+    try { payload = JSON.parse(message.content); } catch { return message; }
+    if (!payload || payload.ok !== true || Object.hasOwn(payload, 'error')) return message;
+    const chars = message.content.length;
+    const replacement = `[pruned older ${action}: ${chars} chars, superseded by newer observation]`;
+    return { ...message, content: replacement };
+  });
+}
+
 function chromeVersion() {
   try {
     return execFileSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--version'], {
@@ -534,18 +572,19 @@ async function runAiLevel(levelId, srv, run, sessionId) {
     allowedTabs.add(tabId);
     if (levelId === 'L8b_js_dialog') dismissDialogTabId = tabId;
 
-    const messages = [
+    let messages = [
       {
         role: 'system',
         content: 'You are a precise browser automation agent. Always verify outcomes on the page before concluding. If a browser capability is unsupported or blocked after genuine attempts, stop and explain concisely why.',
       },
       {
         role: 'user',
-        content: `${levelPrompt(levelId, tabId, { uploadFilePath: tmpUploadFile })}${ENABLE_POST_ACTION_DIFF ? '\nPost-action state_changes include new live @e refs; skip another snapshot when they show your target.' : ''}`,
+        content: `${levelPrompt(levelId, tabId, { uploadFilePath: tmpUploadFile })}${ENABLE_POST_ACTION_DIFF && !ENABLE_NO_DIFF_PROMPT ? '\nPost-action state_changes include new live @e refs; skip another snapshot when they show your target.' : ''}`,
       },
     ];
 
     for (let turn = 1; turn <= maxTurns; turn++) {
+      if (ENABLE_PRUNE_HISTORY) messages = pruneStaleObservations(messages);
       llmTurns = turn;
       let resp;
       try {
@@ -715,6 +754,8 @@ async function main() {
     batch_enabled: ENABLE_BATCH,
     delta: ENABLE_DELTA,
     post_action_diff: ENABLE_POST_ACTION_DIFF,
+    no_diff_prompt: ENABLE_NO_DIFF_PROMPT,
+    prune_history: ENABLE_PRUNE_HISTORY,
     cursor: CURSOR,
     foreground: process.env.TABBEAM_CHALLENGE_FOREGROUND === '1',
     navigate: { wait_until: 'domcontentloaded', wait_for: 'body' },
