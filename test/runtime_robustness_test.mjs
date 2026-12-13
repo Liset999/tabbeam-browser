@@ -1658,3 +1658,176 @@ test('hover enables focus emulation, dispatches mouseMoved without tab switching
     liveTabs.delete(996);
   }
 });
+
+test('role= and loc=role: locators pierce Shadow DOM in findDeep, pageResolveClick, and pageResolveFill', () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  let saveClicked = 0;
+  let cancelClicked = 0;
+  const emailLabel = { nodeType: 1, tagName: 'LABEL', innerText: 'Work   Email', textContent: 'Work   Email', getAttribute: () => null, closest: () => null };
+  const shadowSaveBtn = {
+    nodeType: 1, tagName: 'BUTTON', isConnected: true, isContentEditable: false,
+    innerText: '  Save  ', textContent: '  Save  ',
+    getClientRects: () => [1],
+    getBoundingClientRect: () => ({ left: 10, top: 10, width: 80, height: 30 }),
+    getAttribute: () => null,
+    hasAttribute: () => false,
+    closest: () => null,
+    scrollIntoView() {},
+    click() { saveClicked += 1; },
+  };
+  const shadowEmailInput = {
+    nodeType: 1, tagName: 'INPUT', type: 'email', id: 'user-email', isConnected: true, isContentEditable: false,
+    value: '', labels: [emailLabel],
+    getClientRects: () => [1],
+    getAttribute: (k) => (k === 'type' ? 'email' : null),
+    hasAttribute: () => false,
+    closest: () => null,
+    focus() {},
+    dispatchEvent() {},
+  };
+  const lightCancelBtn = {
+    nodeType: 1, tagName: 'INPUT', type: 'button', value: 'Cancel', isConnected: true, isContentEditable: false,
+    getClientRects: () => [1],
+    getAttribute: (k) => (k === 'type' ? 'button' : k === 'value' ? 'Cancel' : null),
+    hasAttribute: () => false,
+    closest: () => null,
+    scrollIntoView() {},
+    click() { cancelClicked += 1; },
+  };
+  const shadowRoot = {
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel === '*' ? [shadowEmailInput, shadowSaveBtn] : []),
+  };
+  const host = {
+    nodeType: 1, tagName: 'DIV', isConnected: true, shadowRoot,
+    getAttribute: () => null, hasAttribute: () => false, closest: () => null,
+  };
+  class FakeInputProto {}
+  Object.defineProperty(FakeInputProto.prototype, 'value', { set(v) { this._v = v; }, get() { return this._v; } });
+  class FakeEvent { constructor(t) { this.type = t; } }
+  const winMock = {
+    HTMLInputElement: FakeInputProto,
+    HTMLTextAreaElement: class {},
+    HTMLSelectElement: class {},
+    Event: FakeEvent,
+    InputEvent: FakeEvent,
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }),
+  };
+  shadowEmailInput.ownerDocument = { defaultView: winMock };
+  globalThis.window = winMock;
+  globalThis.document = {
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel === '*' ? [lightCancelBtn, host] : []),
+    elementFromPoint: () => shadowSaveBtn,
+  };
+  try {
+    assert.equal(__test.findDeep(globalThis.document, 'role=button[name="Save"]'), shadowSaveBtn);
+    assert.equal(__test.findDeep(globalThis.document, 'loc=role:button[name="save"]'), shadowSaveBtn);
+    assert.equal(__test.findDeep(globalThis.document, 'role=textbox[name*="Email"]'), shadowEmailInput);
+    assert.equal(__test.findDeep(globalThis.document, 'role=button[name="Cancel"]'), lightCancelBtn);
+
+    const fillRes = __test.pageResolveFill('role=textbox[name*="Email"]', 'ada@example.test');
+    assert.equal(fillRes.success, true);
+    assert.equal(shadowEmailInput._v, 'ada@example.test');
+
+    const clickRes = __test.pageResolveClick('role=button[name="Save"]');
+    assert.equal(clickRes.success, true);
+    assert.equal(saveClicked, 1);
+
+    globalThis.document.elementFromPoint = () => lightCancelBtn;
+    const cancelRes = __test.pageResolveClick('loc=role:button[name="Cancel"]');
+    assert.equal(cancelRes.success, true);
+    assert.equal(cancelClicked, 1);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test('fetch_with_cookies forwards args, parses JSON, handles non-2xx, truncates text, and rejects on timeout', async () => {
+  const savedWindow = globalThis.window;
+  const savedFetch = globalThis.fetch;
+  registerTab(997);
+  const st = { currentTabId: 997, groupId: null, workId: 'w-fetch', tabs: new Map([[997, { borrowed: false, mark: null, workId: 'w-fetch' }]]) };
+  __test.sessions.set('fetch-s', st);
+  const calls = [];
+  globalThis.window = {
+    fetch: async (url, init) => {
+      calls.push({ url, init });
+      if (url === '/api/items') {
+        return {
+          ok: true,
+          status: 201,
+          statusText: 'Created',
+          url: 'https://app.test/api/items',
+          headers: { get: (k) => (k.toLowerCase() === 'content-type' ? 'application/json; charset=utf-8' : null) },
+          text: async () => JSON.stringify({ id: 7, name: 'Widget' }),
+        };
+      }
+      if (url === '/api/missing') {
+        return {
+          ok: false,
+          status: 404,
+          statusText: 'Not Found',
+          url: 'https://app.test/api/missing',
+          headers: { get: () => 'application/json' },
+          text: async () => JSON.stringify({ error: 'nope' }),
+        };
+      }
+      if (url === '/api/long-text') {
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          url: 'https://app.test/api/long-text',
+          headers: { get: () => 'text/plain' },
+          text: async () => 'x'.repeat(250),
+        };
+      }
+      return new Promise((_, reject) => {
+        init.signal?.addEventListener('abort', () => {
+          const err = new Error('aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      });
+    },
+  };
+  try {
+    const postRes = await __test.executeCommand('fetch_with_cookies', {
+      tabId: 997,
+      url: '/api/items',
+      method: 'post',
+      headers: { 'X-Trace': 't1' },
+      body: { title: 'Widget' },
+    }, 'fetch-s');
+    assert.equal(postRes.ok, true);
+    assert.equal(postRes.status, 201);
+    assert.deepEqual(postRes.json, { id: 7, name: 'Widget' });
+    assert.equal(postRes.truncated, false);
+    assert.equal(calls[0].url, '/api/items');
+    assert.equal(calls[0].init.method, 'POST');
+    assert.equal(calls[0].init.headers['X-Trace'], 't1');
+    assert.equal(calls[0].init.headers['Content-Type'], 'application/json');
+    assert.equal(calls[0].init.body, '{"title":"Widget"}');
+
+    const errRes = await __test.executeCommand('fetch_with_cookies', { tabId: 997, url: '/api/missing' }, 'fetch-s');
+    assert.equal(errRes.ok, false);
+    assert.equal(errRes.status, 404);
+    assert.deepEqual(errRes.json, { error: 'nope' });
+
+    const txtRes = await __test.executeCommand('fetch_with_cookies', { tabId: 997, url: '/api/long-text', max_chars: 120 }, 'fetch-s');
+    assert.equal(txtRes.ok, true);
+    assert.equal(txtRes.truncated, true);
+    assert.equal(txtRes.text.length, 120);
+
+    await assert.rejects(
+      __test.executeCommand('fetch_with_cookies', { tabId: 997, url: '/api/slow', timeout_ms: 200 }, 'fetch-s'),
+      /timed out after 200ms/,
+    );
+  } finally {
+    globalThis.window = savedWindow;
+    globalThis.fetch = savedFetch;
+    __test.sessions.delete('fetch-s');
+    liveTabs.delete(997);
+  }
+});

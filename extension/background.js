@@ -1,5 +1,5 @@
 import { redactBody, redactHeaders, redactUrl } from './redaction.js';
-import { PAGE_HELPERS_VERSION, pageSnapshot, pageFind, pageRead, pageResolveClick, pageResolveFill, pageFillFormLocal, pageLocateRect, pageHasElement, pageResolveIframeHint, pagePrepareTypeFocus, pageCheckWaitOnce, pageWaitCondition, pageScrollMetrics, pageScrollByDelta, pageScrollUntil, pageScrollToTarget, pageEval } from './lib/page-helpers.js';
+import { PAGE_HELPERS_VERSION, findDeep, pageSnapshot, pageFind, pageRead, pageResolveClick, pageResolveFill, pageFillFormLocal, pageLocateRect, pageHasElement, pageResolveIframeHint, pagePrepareTypeFocus, pageCheckWaitOnce, pageWaitCondition, pageScrollMetrics, pageScrollByDelta, pageScrollUntil, pageScrollToTarget, pageEval, pageFetchWithCookies } from './lib/page-helpers.js';
 import { CURSOR_MODULE_VERSION, pageRenderAiCursor } from './lib/cursor.js';
 import { MOTION_MODULE_VERSION, armMotionProbe, motionProbeResult } from './lib/motion.js';
 import { DEBUGGER_MODULE_VERSION, createDebuggerApi } from './lib/debugger.js';
@@ -55,7 +55,7 @@ const queueBypassActions = new Set([
 ]);
 const tabQueuedActions = new Set([
   'navigate', 'mark_tab', 'snapshot', 'find', 'read_page', 'wait',
-  'click', 'fill', 'fill_form', 'drag', 'evaluate', 'hover', 'scroll', 'motion_observe', 'motion_test',
+  'click', 'fill', 'fill_form', 'drag', 'evaluate', 'fetch_with_cookies', 'hover', 'scroll', 'motion_observe', 'motion_test',
   'mouse_click', 'send_keys', 'screenshot', 'save_as_pdf', 'network', 'upload', 'cdp',
 ]);
 const tabWriteActions = new Set([
@@ -920,6 +920,7 @@ function commandTimeoutMs(action, args) {
   if (action === 'click' && args?.wait_for) return Math.min(70000, Math.max(15000, (req > 0 ? req : 10000) + 8000));
   if (action === 'motion_observe' || action === 'motion_test') return 40000;
   if (action === 'evaluate') return req > 0 ? Math.min(60000, req + 2000) : 10000;
+  if (action === 'fetch_with_cookies') return Math.min(65000, Math.max(5000, (req > 0 ? Math.min(60000, req) : 15000) + 5000));
   if (action === 'scroll' && (args?.until_selector || args?.until_text)) return 35000;
   if (action === 'fill_form') return 35000;
   return req > 0 ? Math.min(70000, req + 5000) : 20000;
@@ -1897,6 +1898,35 @@ async function executeCommand(action, args, sessionName) {
         return { type: typeof res.value, value: res.value };
       });
     }
+    case 'fetch_with_cookies': {
+      const tabId = getTargetTabId(sessionName, args);
+      await ensureTabExists(tabId);
+      const rawUrl = typeof args.url === 'string' ? args.url.trim() : '';
+      if (!rawUrl) throw new Error('Specify url for fetch_with_cookies');
+      const method = String(args.method || 'GET').toUpperCase();
+      const headers = args.headers && typeof args.headers === 'object' && !Array.isArray(args.headers)
+        ? { ...args.headers }
+        : {};
+      let body = args.body;
+      if (body !== undefined && body !== null && typeof body === 'object') {
+        body = JSON.stringify(body);
+        if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) {
+          headers['Content-Type'] = 'application/json';
+        }
+      } else if (body !== undefined && body !== null) {
+        body = String(body);
+      }
+      const timeoutMs = Math.min(60000, Math.max(200, Number(args.timeout_ms) || 15000));
+      const maxChars = Math.min(60000, Math.max(100, Number(args.max_chars) || 20000));
+      const frameId = parseFrameArg(args.frame) ?? 0;
+      return await runInPage(
+        tabId,
+        pageFetchWithCookies,
+        [{ url: rawUrl, method, headers, body, timeoutMs, maxChars }],
+        'MAIN',
+        { timeoutMs: timeoutMs + 3000, frameId },
+      );
+    }
     case 'hover': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
@@ -2714,6 +2744,7 @@ export const __test = {
   armedDialogHandlers,
   statusUrlFor,
   probeDaemon,
+  findDeep,
   pageSnapshot,
   pageFind,
   pageRead,
@@ -2723,6 +2754,7 @@ export const __test = {
   pagePrepareTypeFocus,
   pageScrollUntil,
   pageScrollToTarget,
+  pageFetchWithCookies,
   parseRefSelector,
   rewriteRef,
   normalizeDialogOption,

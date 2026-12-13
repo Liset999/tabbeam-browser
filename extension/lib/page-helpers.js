@@ -1,3 +1,178 @@
+export function findDeep(rootNode, sel) {
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findInner = (node, query) => {
+    if (!node || !query) return null;
+    if (query.includes('>>>')) {
+      const parts = query.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = node;
+      for (const part of parts) {
+        cur = findInner(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    const trimmed = String(query).trim();
+    const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
+    if (roleMatch) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const targetRole = roleMatch[1].toLowerCase();
+      const nameOp = roleMatch[2] || null;
+      const rawName = roleMatch[3] ?? roleMatch[4] ?? roleMatch[5];
+      const targetName = rawName !== undefined ? norm(rawName) : null;
+      const matchRole = (el) => {
+        if (!el || el.nodeType !== 1 || el.closest?.('[data-tabbeam-ui]')) return false;
+        const exp = String(el.getAttribute?.('role') || '').trim().toLowerCase().split(/\s+/)[0];
+        if (exp) return exp === targetRole;
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
+        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
+        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
+        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
+        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
+        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
+        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
+        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
+        if (targetRole === 'option') return tag === 'option';
+        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
+        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
+        if (targetRole === 'slider') return tag === 'input' && type === 'range';
+        if (targetRole === 'img') return tag === 'img';
+        if (targetRole === 'listitem') return tag === 'li';
+        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
+        if (targetRole === 'table') return tag === 'table';
+        if (targetRole === 'row') return tag === 'tr';
+        if (targetRole === 'cell') return tag === 'td';
+        if (targetRole === 'columnheader') return tag === 'th';
+        if (targetRole === 'dialog') return tag === 'dialog';
+        if (targetRole === 'navigation') return tag === 'nav';
+        if (targetRole === 'main') return tag === 'main';
+        if (targetRole === 'banner') return tag === 'header';
+        if (targetRole === 'contentinfo') return tag === 'footer';
+        return false;
+      };
+      const accName = (el, scope) => {
+        const aria = el.getAttribute?.('aria-label');
+        if (aria && norm(aria)) return norm(aria);
+        const lby = el.getAttribute?.('aria-labelledby');
+        if (lby) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const txt = norm(String(lby).trim().split(/\s+/).map((id) => {
+            const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&');
+            const n = s?.getElementById?.(id) || s?.querySelector?.(`#${esc}`) || document.getElementById?.(id);
+            return n ? (n.innerText ?? n.textContent ?? '') : '';
+          }).filter(Boolean).join(' '));
+          if (txt) return txt;
+        }
+        if (el.labels?.length) {
+          const lbl = norm(Array.from(el.labels).map((l) => l.innerText ?? l.textContent ?? '').join(' '));
+          if (lbl) return lbl;
+        }
+        const wrapLbl = typeof el.closest === 'function' ? el.closest('label') : null;
+        if (wrapLbl) {
+          const lbl = norm(wrapLbl.innerText ?? wrapLbl.textContent ?? '');
+          if (lbl) return lbl;
+        }
+        if (el.id) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(el.id) : String(el.id).replace(/["\\]/g, '\\$&');
+          let lblEl = null;
+          try { lblEl = s?.querySelector?.(`label[for="${esc}"]`) || document.querySelector?.(`label[for="${esc}"]`); } catch {}
+          if (lblEl) {
+            const lbl = norm(lblEl.innerText ?? lblEl.textContent ?? '');
+            if (lbl) return lbl;
+          }
+        }
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset')) {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        if ((tag === 'img' || (tag === 'input' && type === 'image')) && el.getAttribute?.('alt')) return norm(el.getAttribute('alt'));
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+          const txt = norm(el.innerText ?? el.textContent);
+          if (txt) return txt;
+        }
+        const ph = el.getAttribute?.('placeholder') ?? el.placeholder;
+        if (ph && norm(ph)) return norm(ph);
+        const title = el.getAttribute?.('title') ?? el.title;
+        if (title && norm(title)) return norm(title);
+        if (tag === 'input' || tag === 'textarea') {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        return '';
+      };
+      const matchEl = (el, scope) => {
+        if (!matchRole(el)) return false;
+        if (targetName === null) return true;
+        const n = accName(el, scope);
+        return nameOp === '*=' ? n.includes(targetName) : n === targetName;
+      };
+      const scanScope = (scope, q) => {
+        if (scope?.nodeType === 1 && matchEl(scope, scope)) return scope;
+        const els = typeof scope?.querySelectorAll === 'function' ? scope.querySelectorAll('*') : [];
+        for (let i = 0; i < els.length; i++) {
+          if (matchEl(els[i], scope)) return els[i];
+          const sr = getShadowRoot(els[i]);
+          if (sr) q.push(sr);
+        }
+        return null;
+      };
+      const queue = [];
+      const rootSr = getShadowRoot(node);
+      if (rootSr) queue.push(rootSr);
+      const directHit = scanScope(node, queue);
+      if (directHit) return directHit;
+      for (let i = 0; i < queue.length; i++) {
+        const hit = scanScope(queue[i], queue);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    if (typeof node.querySelector === 'function') {
+      try {
+        const direct = node.querySelector(query);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(node);
+    if (rootSr) queue.push(rootSr);
+    if (typeof node.querySelectorAll === 'function') {
+      const all = node.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(query);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  return findInner(rootNode, sel);
+}
+
 export const PAGE_HELPERS_VERSION = 2;
 export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
   if (!window.__tabbeamRefs) window.__tabbeamRefs = new Map();
@@ -36,6 +211,126 @@ export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
         if (!cur) return null;
       }
       return cur;
+    }
+    const trimmed = String(sel).trim();
+    const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
+    if (roleMatch) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const targetRole = roleMatch[1].toLowerCase();
+      const nameOp = roleMatch[2] || null;
+      const rawName = roleMatch[3] ?? roleMatch[4] ?? roleMatch[5];
+      const targetName = rawName !== undefined ? norm(rawName) : null;
+      const matchRole = (el) => {
+        if (!el || el.nodeType !== 1 || el.closest?.('[data-tabbeam-ui]')) return false;
+        const exp = String(el.getAttribute?.('role') || '').trim().toLowerCase().split(/\s+/)[0];
+        if (exp) return exp === targetRole;
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
+        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
+        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
+        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
+        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
+        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
+        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
+        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
+        if (targetRole === 'option') return tag === 'option';
+        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
+        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
+        if (targetRole === 'slider') return tag === 'input' && type === 'range';
+        if (targetRole === 'img') return tag === 'img';
+        if (targetRole === 'listitem') return tag === 'li';
+        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
+        if (targetRole === 'table') return tag === 'table';
+        if (targetRole === 'row') return tag === 'tr';
+        if (targetRole === 'cell') return tag === 'td';
+        if (targetRole === 'columnheader') return tag === 'th';
+        if (targetRole === 'dialog') return tag === 'dialog';
+        if (targetRole === 'navigation') return tag === 'nav';
+        if (targetRole === 'main') return tag === 'main';
+        if (targetRole === 'banner') return tag === 'header';
+        if (targetRole === 'contentinfo') return tag === 'footer';
+        return false;
+      };
+      const accName = (el, scope) => {
+        const aria = el.getAttribute?.('aria-label');
+        if (aria && norm(aria)) return norm(aria);
+        const lby = el.getAttribute?.('aria-labelledby');
+        if (lby) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const txt = norm(String(lby).trim().split(/\s+/).map((id) => {
+            const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&');
+            const n = s?.getElementById?.(id) || s?.querySelector?.(`#${esc}`) || document.getElementById?.(id);
+            return n ? (n.innerText ?? n.textContent ?? '') : '';
+          }).filter(Boolean).join(' '));
+          if (txt) return txt;
+        }
+        if (el.labels?.length) {
+          const lbl = norm(Array.from(el.labels).map((l) => l.innerText ?? l.textContent ?? '').join(' '));
+          if (lbl) return lbl;
+        }
+        const wrapLbl = typeof el.closest === 'function' ? el.closest('label') : null;
+        if (wrapLbl) {
+          const lbl = norm(wrapLbl.innerText ?? wrapLbl.textContent ?? '');
+          if (lbl) return lbl;
+        }
+        if (el.id) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(el.id) : String(el.id).replace(/["\\]/g, '\\$&');
+          let lblEl = null;
+          try { lblEl = s?.querySelector?.(`label[for="${esc}"]`) || document.querySelector?.(`label[for="${esc}"]`); } catch {}
+          if (lblEl) {
+            const lbl = norm(lblEl.innerText ?? lblEl.textContent ?? '');
+            if (lbl) return lbl;
+          }
+        }
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset')) {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        if ((tag === 'img' || (tag === 'input' && type === 'image')) && el.getAttribute?.('alt')) return norm(el.getAttribute('alt'));
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+          const txt = norm(el.innerText ?? el.textContent);
+          if (txt) return txt;
+        }
+        const ph = el.getAttribute?.('placeholder') ?? el.placeholder;
+        if (ph && norm(ph)) return norm(ph);
+        const title = el.getAttribute?.('title') ?? el.title;
+        if (title && norm(title)) return norm(title);
+        if (tag === 'input' || tag === 'textarea') {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        return '';
+      };
+      const matchEl = (el, scope) => {
+        if (!matchRole(el)) return false;
+        if (targetName === null) return true;
+        const n = accName(el, scope);
+        return nameOp === '*=' ? n.includes(targetName) : n === targetName;
+      };
+      const scanScope = (scope, q) => {
+        if (scope?.nodeType === 1 && matchEl(scope, scope)) return scope;
+        const els = typeof scope?.querySelectorAll === 'function' ? scope.querySelectorAll('*') : [];
+        for (let i = 0; i < els.length; i++) {
+          if (matchEl(els[i], scope)) return els[i];
+          const sr = getShadowRoot(els[i]);
+          if (sr) q.push(sr);
+        }
+        return null;
+      };
+      const queue = [];
+      const rootSr = getShadowRoot(rootNode);
+      if (rootSr) queue.push(rootSr);
+      const directHit = scanScope(rootNode, queue);
+      if (directHit) return directHit;
+      for (let i = 0; i < queue.length; i++) {
+        const hit = scanScope(queue[i], queue);
+        if (hit) return hit;
+      }
+      return null;
     }
     if (typeof rootNode.querySelector === 'function') {
       try {
@@ -483,6 +778,126 @@ export function pageResolveClick(selector, options = {}) {
       }
       return cur;
     }
+    const trimmed = String(sel).trim();
+    const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
+    if (roleMatch) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const targetRole = roleMatch[1].toLowerCase();
+      const nameOp = roleMatch[2] || null;
+      const rawName = roleMatch[3] ?? roleMatch[4] ?? roleMatch[5];
+      const targetName = rawName !== undefined ? norm(rawName) : null;
+      const matchRole = (el) => {
+        if (!el || el.nodeType !== 1 || el.closest?.('[data-tabbeam-ui]')) return false;
+        const exp = String(el.getAttribute?.('role') || '').trim().toLowerCase().split(/\s+/)[0];
+        if (exp) return exp === targetRole;
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
+        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
+        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
+        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
+        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
+        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
+        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
+        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
+        if (targetRole === 'option') return tag === 'option';
+        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
+        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
+        if (targetRole === 'slider') return tag === 'input' && type === 'range';
+        if (targetRole === 'img') return tag === 'img';
+        if (targetRole === 'listitem') return tag === 'li';
+        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
+        if (targetRole === 'table') return tag === 'table';
+        if (targetRole === 'row') return tag === 'tr';
+        if (targetRole === 'cell') return tag === 'td';
+        if (targetRole === 'columnheader') return tag === 'th';
+        if (targetRole === 'dialog') return tag === 'dialog';
+        if (targetRole === 'navigation') return tag === 'nav';
+        if (targetRole === 'main') return tag === 'main';
+        if (targetRole === 'banner') return tag === 'header';
+        if (targetRole === 'contentinfo') return tag === 'footer';
+        return false;
+      };
+      const accName = (el, scope) => {
+        const aria = el.getAttribute?.('aria-label');
+        if (aria && norm(aria)) return norm(aria);
+        const lby = el.getAttribute?.('aria-labelledby');
+        if (lby) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const txt = norm(String(lby).trim().split(/\s+/).map((id) => {
+            const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&');
+            const n = s?.getElementById?.(id) || s?.querySelector?.(`#${esc}`) || document.getElementById?.(id);
+            return n ? (n.innerText ?? n.textContent ?? '') : '';
+          }).filter(Boolean).join(' '));
+          if (txt) return txt;
+        }
+        if (el.labels?.length) {
+          const lbl = norm(Array.from(el.labels).map((l) => l.innerText ?? l.textContent ?? '').join(' '));
+          if (lbl) return lbl;
+        }
+        const wrapLbl = typeof el.closest === 'function' ? el.closest('label') : null;
+        if (wrapLbl) {
+          const lbl = norm(wrapLbl.innerText ?? wrapLbl.textContent ?? '');
+          if (lbl) return lbl;
+        }
+        if (el.id) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(el.id) : String(el.id).replace(/["\\]/g, '\\$&');
+          let lblEl = null;
+          try { lblEl = s?.querySelector?.(`label[for="${esc}"]`) || document.querySelector?.(`label[for="${esc}"]`); } catch {}
+          if (lblEl) {
+            const lbl = norm(lblEl.innerText ?? lblEl.textContent ?? '');
+            if (lbl) return lbl;
+          }
+        }
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset')) {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        if ((tag === 'img' || (tag === 'input' && type === 'image')) && el.getAttribute?.('alt')) return norm(el.getAttribute('alt'));
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+          const txt = norm(el.innerText ?? el.textContent);
+          if (txt) return txt;
+        }
+        const ph = el.getAttribute?.('placeholder') ?? el.placeholder;
+        if (ph && norm(ph)) return norm(ph);
+        const title = el.getAttribute?.('title') ?? el.title;
+        if (title && norm(title)) return norm(title);
+        if (tag === 'input' || tag === 'textarea') {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        return '';
+      };
+      const matchEl = (el, scope) => {
+        if (!matchRole(el)) return false;
+        if (targetName === null) return true;
+        const n = accName(el, scope);
+        return nameOp === '*=' ? n.includes(targetName) : n === targetName;
+      };
+      const scanScope = (scope, q) => {
+        if (scope?.nodeType === 1 && matchEl(scope, scope)) return scope;
+        const els = typeof scope?.querySelectorAll === 'function' ? scope.querySelectorAll('*') : [];
+        for (let i = 0; i < els.length; i++) {
+          if (matchEl(els[i], scope)) return els[i];
+          const sr = getShadowRoot(els[i]);
+          if (sr) q.push(sr);
+        }
+        return null;
+      };
+      const queue = [];
+      const rootSr = getShadowRoot(rootNode);
+      if (rootSr) queue.push(rootSr);
+      const directHit = scanScope(rootNode, queue);
+      if (directHit) return directHit;
+      for (let i = 0; i < queue.length; i++) {
+        const hit = scanScope(queue[i], queue);
+        if (hit) return hit;
+      }
+      return null;
+    }
     if (typeof rootNode.querySelector === 'function') {
       try {
         const direct = rootNode.querySelector(sel);
@@ -631,6 +1046,126 @@ export function pageResolveFill(selector, value) {
       }
       return cur;
     }
+    const trimmed = String(sel).trim();
+    const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
+    if (roleMatch) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const targetRole = roleMatch[1].toLowerCase();
+      const nameOp = roleMatch[2] || null;
+      const rawName = roleMatch[3] ?? roleMatch[4] ?? roleMatch[5];
+      const targetName = rawName !== undefined ? norm(rawName) : null;
+      const matchRole = (el) => {
+        if (!el || el.nodeType !== 1 || el.closest?.('[data-tabbeam-ui]')) return false;
+        const exp = String(el.getAttribute?.('role') || '').trim().toLowerCase().split(/\s+/)[0];
+        if (exp) return exp === targetRole;
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
+        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
+        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
+        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
+        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
+        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
+        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
+        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
+        if (targetRole === 'option') return tag === 'option';
+        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
+        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
+        if (targetRole === 'slider') return tag === 'input' && type === 'range';
+        if (targetRole === 'img') return tag === 'img';
+        if (targetRole === 'listitem') return tag === 'li';
+        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
+        if (targetRole === 'table') return tag === 'table';
+        if (targetRole === 'row') return tag === 'tr';
+        if (targetRole === 'cell') return tag === 'td';
+        if (targetRole === 'columnheader') return tag === 'th';
+        if (targetRole === 'dialog') return tag === 'dialog';
+        if (targetRole === 'navigation') return tag === 'nav';
+        if (targetRole === 'main') return tag === 'main';
+        if (targetRole === 'banner') return tag === 'header';
+        if (targetRole === 'contentinfo') return tag === 'footer';
+        return false;
+      };
+      const accName = (el, scope) => {
+        const aria = el.getAttribute?.('aria-label');
+        if (aria && norm(aria)) return norm(aria);
+        const lby = el.getAttribute?.('aria-labelledby');
+        if (lby) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const txt = norm(String(lby).trim().split(/\s+/).map((id) => {
+            const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&');
+            const n = s?.getElementById?.(id) || s?.querySelector?.(`#${esc}`) || document.getElementById?.(id);
+            return n ? (n.innerText ?? n.textContent ?? '') : '';
+          }).filter(Boolean).join(' '));
+          if (txt) return txt;
+        }
+        if (el.labels?.length) {
+          const lbl = norm(Array.from(el.labels).map((l) => l.innerText ?? l.textContent ?? '').join(' '));
+          if (lbl) return lbl;
+        }
+        const wrapLbl = typeof el.closest === 'function' ? el.closest('label') : null;
+        if (wrapLbl) {
+          const lbl = norm(wrapLbl.innerText ?? wrapLbl.textContent ?? '');
+          if (lbl) return lbl;
+        }
+        if (el.id) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(el.id) : String(el.id).replace(/["\\]/g, '\\$&');
+          let lblEl = null;
+          try { lblEl = s?.querySelector?.(`label[for="${esc}"]`) || document.querySelector?.(`label[for="${esc}"]`); } catch {}
+          if (lblEl) {
+            const lbl = norm(lblEl.innerText ?? lblEl.textContent ?? '');
+            if (lbl) return lbl;
+          }
+        }
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset')) {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        if ((tag === 'img' || (tag === 'input' && type === 'image')) && el.getAttribute?.('alt')) return norm(el.getAttribute('alt'));
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+          const txt = norm(el.innerText ?? el.textContent);
+          if (txt) return txt;
+        }
+        const ph = el.getAttribute?.('placeholder') ?? el.placeholder;
+        if (ph && norm(ph)) return norm(ph);
+        const title = el.getAttribute?.('title') ?? el.title;
+        if (title && norm(title)) return norm(title);
+        if (tag === 'input' || tag === 'textarea') {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        return '';
+      };
+      const matchEl = (el, scope) => {
+        if (!matchRole(el)) return false;
+        if (targetName === null) return true;
+        const n = accName(el, scope);
+        return nameOp === '*=' ? n.includes(targetName) : n === targetName;
+      };
+      const scanScope = (scope, q) => {
+        if (scope?.nodeType === 1 && matchEl(scope, scope)) return scope;
+        const els = typeof scope?.querySelectorAll === 'function' ? scope.querySelectorAll('*') : [];
+        for (let i = 0; i < els.length; i++) {
+          if (matchEl(els[i], scope)) return els[i];
+          const sr = getShadowRoot(els[i]);
+          if (sr) q.push(sr);
+        }
+        return null;
+      };
+      const queue = [];
+      const rootSr = getShadowRoot(rootNode);
+      if (rootSr) queue.push(rootSr);
+      const directHit = scanScope(rootNode, queue);
+      if (directHit) return directHit;
+      for (let i = 0; i < queue.length; i++) {
+        const hit = scanScope(queue[i], queue);
+        if (hit) return hit;
+      }
+      return null;
+    }
     if (typeof rootNode.querySelector === 'function') {
       try {
         const direct = rootNode.querySelector(sel);
@@ -724,6 +1259,126 @@ export function pageFillFormLocal(fields, stopOnError = true) {
         if (!cur) return null;
       }
       return cur;
+    }
+    const trimmed = String(sel).trim();
+    const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
+    if (roleMatch) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const targetRole = roleMatch[1].toLowerCase();
+      const nameOp = roleMatch[2] || null;
+      const rawName = roleMatch[3] ?? roleMatch[4] ?? roleMatch[5];
+      const targetName = rawName !== undefined ? norm(rawName) : null;
+      const matchRole = (el) => {
+        if (!el || el.nodeType !== 1 || el.closest?.('[data-tabbeam-ui]')) return false;
+        const exp = String(el.getAttribute?.('role') || '').trim().toLowerCase().split(/\s+/)[0];
+        if (exp) return exp === targetRole;
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
+        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
+        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
+        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
+        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
+        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
+        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
+        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
+        if (targetRole === 'option') return tag === 'option';
+        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
+        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
+        if (targetRole === 'slider') return tag === 'input' && type === 'range';
+        if (targetRole === 'img') return tag === 'img';
+        if (targetRole === 'listitem') return tag === 'li';
+        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
+        if (targetRole === 'table') return tag === 'table';
+        if (targetRole === 'row') return tag === 'tr';
+        if (targetRole === 'cell') return tag === 'td';
+        if (targetRole === 'columnheader') return tag === 'th';
+        if (targetRole === 'dialog') return tag === 'dialog';
+        if (targetRole === 'navigation') return tag === 'nav';
+        if (targetRole === 'main') return tag === 'main';
+        if (targetRole === 'banner') return tag === 'header';
+        if (targetRole === 'contentinfo') return tag === 'footer';
+        return false;
+      };
+      const accName = (el, scope) => {
+        const aria = el.getAttribute?.('aria-label');
+        if (aria && norm(aria)) return norm(aria);
+        const lby = el.getAttribute?.('aria-labelledby');
+        if (lby) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const txt = norm(String(lby).trim().split(/\s+/).map((id) => {
+            const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&');
+            const n = s?.getElementById?.(id) || s?.querySelector?.(`#${esc}`) || document.getElementById?.(id);
+            return n ? (n.innerText ?? n.textContent ?? '') : '';
+          }).filter(Boolean).join(' '));
+          if (txt) return txt;
+        }
+        if (el.labels?.length) {
+          const lbl = norm(Array.from(el.labels).map((l) => l.innerText ?? l.textContent ?? '').join(' '));
+          if (lbl) return lbl;
+        }
+        const wrapLbl = typeof el.closest === 'function' ? el.closest('label') : null;
+        if (wrapLbl) {
+          const lbl = norm(wrapLbl.innerText ?? wrapLbl.textContent ?? '');
+          if (lbl) return lbl;
+        }
+        if (el.id) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(el.id) : String(el.id).replace(/["\\]/g, '\\$&');
+          let lblEl = null;
+          try { lblEl = s?.querySelector?.(`label[for="${esc}"]`) || document.querySelector?.(`label[for="${esc}"]`); } catch {}
+          if (lblEl) {
+            const lbl = norm(lblEl.innerText ?? lblEl.textContent ?? '');
+            if (lbl) return lbl;
+          }
+        }
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset')) {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        if ((tag === 'img' || (tag === 'input' && type === 'image')) && el.getAttribute?.('alt')) return norm(el.getAttribute('alt'));
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+          const txt = norm(el.innerText ?? el.textContent);
+          if (txt) return txt;
+        }
+        const ph = el.getAttribute?.('placeholder') ?? el.placeholder;
+        if (ph && norm(ph)) return norm(ph);
+        const title = el.getAttribute?.('title') ?? el.title;
+        if (title && norm(title)) return norm(title);
+        if (tag === 'input' || tag === 'textarea') {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        return '';
+      };
+      const matchEl = (el, scope) => {
+        if (!matchRole(el)) return false;
+        if (targetName === null) return true;
+        const n = accName(el, scope);
+        return nameOp === '*=' ? n.includes(targetName) : n === targetName;
+      };
+      const scanScope = (scope, q) => {
+        if (scope?.nodeType === 1 && matchEl(scope, scope)) return scope;
+        const els = typeof scope?.querySelectorAll === 'function' ? scope.querySelectorAll('*') : [];
+        for (let i = 0; i < els.length; i++) {
+          if (matchEl(els[i], scope)) return els[i];
+          const sr = getShadowRoot(els[i]);
+          if (sr) q.push(sr);
+        }
+        return null;
+      };
+      const queue = [];
+      const rootSr = getShadowRoot(rootNode);
+      if (rootSr) queue.push(rootSr);
+      const directHit = scanScope(rootNode, queue);
+      if (directHit) return directHit;
+      for (let i = 0; i < queue.length; i++) {
+        const hit = scanScope(queue[i], queue);
+        if (hit) return hit;
+      }
+      return null;
     }
     if (typeof rootNode.querySelector === 'function') {
       try {
@@ -852,6 +1507,126 @@ export function pageLocateRect(selector) {
       }
       return cur;
     }
+    const trimmed = String(sel).trim();
+    const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
+    if (roleMatch) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const targetRole = roleMatch[1].toLowerCase();
+      const nameOp = roleMatch[2] || null;
+      const rawName = roleMatch[3] ?? roleMatch[4] ?? roleMatch[5];
+      const targetName = rawName !== undefined ? norm(rawName) : null;
+      const matchRole = (el) => {
+        if (!el || el.nodeType !== 1 || el.closest?.('[data-tabbeam-ui]')) return false;
+        const exp = String(el.getAttribute?.('role') || '').trim().toLowerCase().split(/\s+/)[0];
+        if (exp) return exp === targetRole;
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
+        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
+        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
+        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
+        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
+        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
+        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
+        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
+        if (targetRole === 'option') return tag === 'option';
+        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
+        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
+        if (targetRole === 'slider') return tag === 'input' && type === 'range';
+        if (targetRole === 'img') return tag === 'img';
+        if (targetRole === 'listitem') return tag === 'li';
+        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
+        if (targetRole === 'table') return tag === 'table';
+        if (targetRole === 'row') return tag === 'tr';
+        if (targetRole === 'cell') return tag === 'td';
+        if (targetRole === 'columnheader') return tag === 'th';
+        if (targetRole === 'dialog') return tag === 'dialog';
+        if (targetRole === 'navigation') return tag === 'nav';
+        if (targetRole === 'main') return tag === 'main';
+        if (targetRole === 'banner') return tag === 'header';
+        if (targetRole === 'contentinfo') return tag === 'footer';
+        return false;
+      };
+      const accName = (el, scope) => {
+        const aria = el.getAttribute?.('aria-label');
+        if (aria && norm(aria)) return norm(aria);
+        const lby = el.getAttribute?.('aria-labelledby');
+        if (lby) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const txt = norm(String(lby).trim().split(/\s+/).map((id) => {
+            const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&');
+            const n = s?.getElementById?.(id) || s?.querySelector?.(`#${esc}`) || document.getElementById?.(id);
+            return n ? (n.innerText ?? n.textContent ?? '') : '';
+          }).filter(Boolean).join(' '));
+          if (txt) return txt;
+        }
+        if (el.labels?.length) {
+          const lbl = norm(Array.from(el.labels).map((l) => l.innerText ?? l.textContent ?? '').join(' '));
+          if (lbl) return lbl;
+        }
+        const wrapLbl = typeof el.closest === 'function' ? el.closest('label') : null;
+        if (wrapLbl) {
+          const lbl = norm(wrapLbl.innerText ?? wrapLbl.textContent ?? '');
+          if (lbl) return lbl;
+        }
+        if (el.id) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(el.id) : String(el.id).replace(/["\\]/g, '\\$&');
+          let lblEl = null;
+          try { lblEl = s?.querySelector?.(`label[for="${esc}"]`) || document.querySelector?.(`label[for="${esc}"]`); } catch {}
+          if (lblEl) {
+            const lbl = norm(lblEl.innerText ?? lblEl.textContent ?? '');
+            if (lbl) return lbl;
+          }
+        }
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset')) {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        if ((tag === 'img' || (tag === 'input' && type === 'image')) && el.getAttribute?.('alt')) return norm(el.getAttribute('alt'));
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+          const txt = norm(el.innerText ?? el.textContent);
+          if (txt) return txt;
+        }
+        const ph = el.getAttribute?.('placeholder') ?? el.placeholder;
+        if (ph && norm(ph)) return norm(ph);
+        const title = el.getAttribute?.('title') ?? el.title;
+        if (title && norm(title)) return norm(title);
+        if (tag === 'input' || tag === 'textarea') {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        return '';
+      };
+      const matchEl = (el, scope) => {
+        if (!matchRole(el)) return false;
+        if (targetName === null) return true;
+        const n = accName(el, scope);
+        return nameOp === '*=' ? n.includes(targetName) : n === targetName;
+      };
+      const scanScope = (scope, q) => {
+        if (scope?.nodeType === 1 && matchEl(scope, scope)) return scope;
+        const els = typeof scope?.querySelectorAll === 'function' ? scope.querySelectorAll('*') : [];
+        for (let i = 0; i < els.length; i++) {
+          if (matchEl(els[i], scope)) return els[i];
+          const sr = getShadowRoot(els[i]);
+          if (sr) q.push(sr);
+        }
+        return null;
+      };
+      const queue = [];
+      const rootSr = getShadowRoot(rootNode);
+      if (rootSr) queue.push(rootSr);
+      const directHit = scanScope(rootNode, queue);
+      if (directHit) return directHit;
+      for (let i = 0; i < queue.length; i++) {
+        const hit = scanScope(queue[i], queue);
+        if (hit) return hit;
+      }
+      return null;
+    }
     if (typeof rootNode.querySelector === 'function') {
       try {
         const direct = rootNode.querySelector(sel);
@@ -959,6 +1734,126 @@ export function pageHasElement(selector) {
       }
       return cur;
     }
+    const trimmed = String(sel).trim();
+    const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
+    if (roleMatch) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const targetRole = roleMatch[1].toLowerCase();
+      const nameOp = roleMatch[2] || null;
+      const rawName = roleMatch[3] ?? roleMatch[4] ?? roleMatch[5];
+      const targetName = rawName !== undefined ? norm(rawName) : null;
+      const matchRole = (el) => {
+        if (!el || el.nodeType !== 1 || el.closest?.('[data-tabbeam-ui]')) return false;
+        const exp = String(el.getAttribute?.('role') || '').trim().toLowerCase().split(/\s+/)[0];
+        if (exp) return exp === targetRole;
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
+        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
+        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
+        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
+        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
+        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
+        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
+        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
+        if (targetRole === 'option') return tag === 'option';
+        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
+        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
+        if (targetRole === 'slider') return tag === 'input' && type === 'range';
+        if (targetRole === 'img') return tag === 'img';
+        if (targetRole === 'listitem') return tag === 'li';
+        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
+        if (targetRole === 'table') return tag === 'table';
+        if (targetRole === 'row') return tag === 'tr';
+        if (targetRole === 'cell') return tag === 'td';
+        if (targetRole === 'columnheader') return tag === 'th';
+        if (targetRole === 'dialog') return tag === 'dialog';
+        if (targetRole === 'navigation') return tag === 'nav';
+        if (targetRole === 'main') return tag === 'main';
+        if (targetRole === 'banner') return tag === 'header';
+        if (targetRole === 'contentinfo') return tag === 'footer';
+        return false;
+      };
+      const accName = (el, scope) => {
+        const aria = el.getAttribute?.('aria-label');
+        if (aria && norm(aria)) return norm(aria);
+        const lby = el.getAttribute?.('aria-labelledby');
+        if (lby) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const txt = norm(String(lby).trim().split(/\s+/).map((id) => {
+            const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&');
+            const n = s?.getElementById?.(id) || s?.querySelector?.(`#${esc}`) || document.getElementById?.(id);
+            return n ? (n.innerText ?? n.textContent ?? '') : '';
+          }).filter(Boolean).join(' '));
+          if (txt) return txt;
+        }
+        if (el.labels?.length) {
+          const lbl = norm(Array.from(el.labels).map((l) => l.innerText ?? l.textContent ?? '').join(' '));
+          if (lbl) return lbl;
+        }
+        const wrapLbl = typeof el.closest === 'function' ? el.closest('label') : null;
+        if (wrapLbl) {
+          const lbl = norm(wrapLbl.innerText ?? wrapLbl.textContent ?? '');
+          if (lbl) return lbl;
+        }
+        if (el.id) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(el.id) : String(el.id).replace(/["\\]/g, '\\$&');
+          let lblEl = null;
+          try { lblEl = s?.querySelector?.(`label[for="${esc}"]`) || document.querySelector?.(`label[for="${esc}"]`); } catch {}
+          if (lblEl) {
+            const lbl = norm(lblEl.innerText ?? lblEl.textContent ?? '');
+            if (lbl) return lbl;
+          }
+        }
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset')) {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        if ((tag === 'img' || (tag === 'input' && type === 'image')) && el.getAttribute?.('alt')) return norm(el.getAttribute('alt'));
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+          const txt = norm(el.innerText ?? el.textContent);
+          if (txt) return txt;
+        }
+        const ph = el.getAttribute?.('placeholder') ?? el.placeholder;
+        if (ph && norm(ph)) return norm(ph);
+        const title = el.getAttribute?.('title') ?? el.title;
+        if (title && norm(title)) return norm(title);
+        if (tag === 'input' || tag === 'textarea') {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        return '';
+      };
+      const matchEl = (el, scope) => {
+        if (!matchRole(el)) return false;
+        if (targetName === null) return true;
+        const n = accName(el, scope);
+        return nameOp === '*=' ? n.includes(targetName) : n === targetName;
+      };
+      const scanScope = (scope, q) => {
+        if (scope?.nodeType === 1 && matchEl(scope, scope)) return scope;
+        const els = typeof scope?.querySelectorAll === 'function' ? scope.querySelectorAll('*') : [];
+        for (let i = 0; i < els.length; i++) {
+          if (matchEl(els[i], scope)) return els[i];
+          const sr = getShadowRoot(els[i]);
+          if (sr) q.push(sr);
+        }
+        return null;
+      };
+      const queue = [];
+      const rootSr = getShadowRoot(rootNode);
+      if (rootSr) queue.push(rootSr);
+      const directHit = scanScope(rootNode, queue);
+      if (directHit) return directHit;
+      for (let i = 0; i < queue.length; i++) {
+        const hit = scanScope(queue[i], queue);
+        if (hit) return hit;
+      }
+      return null;
+    }
     if (typeof rootNode.querySelector === 'function') {
       try {
         const direct = rootNode.querySelector(sel);
@@ -1027,6 +1922,135 @@ export function pagePrepareTypeFocus(selector, clearFirst = true) {
   };
   const findDeep = (rootNode, sel) => {
     if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    const trimmed = String(sel).trim();
+    const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
+    if (roleMatch) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const targetRole = roleMatch[1].toLowerCase();
+      const nameOp = roleMatch[2] || null;
+      const rawName = roleMatch[3] ?? roleMatch[4] ?? roleMatch[5];
+      const targetName = rawName !== undefined ? norm(rawName) : null;
+      const matchRole = (el) => {
+        if (!el || el.nodeType !== 1 || el.closest?.('[data-tabbeam-ui]')) return false;
+        const exp = String(el.getAttribute?.('role') || '').trim().toLowerCase().split(/\s+/)[0];
+        if (exp) return exp === targetRole;
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
+        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
+        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
+        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
+        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
+        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
+        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
+        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
+        if (targetRole === 'option') return tag === 'option';
+        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
+        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
+        if (targetRole === 'slider') return tag === 'input' && type === 'range';
+        if (targetRole === 'img') return tag === 'img';
+        if (targetRole === 'listitem') return tag === 'li';
+        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
+        if (targetRole === 'table') return tag === 'table';
+        if (targetRole === 'row') return tag === 'tr';
+        if (targetRole === 'cell') return tag === 'td';
+        if (targetRole === 'columnheader') return tag === 'th';
+        if (targetRole === 'dialog') return tag === 'dialog';
+        if (targetRole === 'navigation') return tag === 'nav';
+        if (targetRole === 'main') return tag === 'main';
+        if (targetRole === 'banner') return tag === 'header';
+        if (targetRole === 'contentinfo') return tag === 'footer';
+        return false;
+      };
+      const accName = (el, scope) => {
+        const aria = el.getAttribute?.('aria-label');
+        if (aria && norm(aria)) return norm(aria);
+        const lby = el.getAttribute?.('aria-labelledby');
+        if (lby) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const txt = norm(String(lby).trim().split(/\s+/).map((id) => {
+            const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&');
+            const n = s?.getElementById?.(id) || s?.querySelector?.(`#${esc}`) || document.getElementById?.(id);
+            return n ? (n.innerText ?? n.textContent ?? '') : '';
+          }).filter(Boolean).join(' '));
+          if (txt) return txt;
+        }
+        if (el.labels?.length) {
+          const lbl = norm(Array.from(el.labels).map((l) => l.innerText ?? l.textContent ?? '').join(' '));
+          if (lbl) return lbl;
+        }
+        const wrapLbl = typeof el.closest === 'function' ? el.closest('label') : null;
+        if (wrapLbl) {
+          const lbl = norm(wrapLbl.innerText ?? wrapLbl.textContent ?? '');
+          if (lbl) return lbl;
+        }
+        if (el.id) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(el.id) : String(el.id).replace(/["\\]/g, '\\$&');
+          let lblEl = null;
+          try { lblEl = s?.querySelector?.(`label[for="${esc}"]`) || document.querySelector?.(`label[for="${esc}"]`); } catch {}
+          if (lblEl) {
+            const lbl = norm(lblEl.innerText ?? lblEl.textContent ?? '');
+            if (lbl) return lbl;
+          }
+        }
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset')) {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        if ((tag === 'img' || (tag === 'input' && type === 'image')) && el.getAttribute?.('alt')) return norm(el.getAttribute('alt'));
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+          const txt = norm(el.innerText ?? el.textContent);
+          if (txt) return txt;
+        }
+        const ph = el.getAttribute?.('placeholder') ?? el.placeholder;
+        if (ph && norm(ph)) return norm(ph);
+        const title = el.getAttribute?.('title') ?? el.title;
+        if (title && norm(title)) return norm(title);
+        if (tag === 'input' || tag === 'textarea') {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        return '';
+      };
+      const matchEl = (el, scope) => {
+        if (!matchRole(el)) return false;
+        if (targetName === null) return true;
+        const n = accName(el, scope);
+        return nameOp === '*=' ? n.includes(targetName) : n === targetName;
+      };
+      const scanScope = (scope, q) => {
+        if (scope?.nodeType === 1 && matchEl(scope, scope)) return scope;
+        const els = typeof scope?.querySelectorAll === 'function' ? scope.querySelectorAll('*') : [];
+        for (let i = 0; i < els.length; i++) {
+          if (matchEl(els[i], scope)) return els[i];
+          const sr = getShadowRoot(els[i]);
+          if (sr) q.push(sr);
+        }
+        return null;
+      };
+      const queue = [];
+      const rootSr = getShadowRoot(rootNode);
+      if (rootSr) queue.push(rootSr);
+      const directHit = scanScope(rootNode, queue);
+      if (directHit) return directHit;
+      for (let i = 0; i < queue.length; i++) {
+        const hit = scanScope(queue[i], queue);
+        if (hit) return hit;
+      }
+      return null;
+    }
     if (typeof rootNode.querySelector === 'function') {
       try {
         const direct = rootNode.querySelector(sel);
@@ -1114,6 +2138,126 @@ export async function pageWaitCondition(args) {
         if (!cur) return null;
       }
       return cur;
+    }
+    const trimmed = String(sel).trim();
+    const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
+    if (roleMatch) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const targetRole = roleMatch[1].toLowerCase();
+      const nameOp = roleMatch[2] || null;
+      const rawName = roleMatch[3] ?? roleMatch[4] ?? roleMatch[5];
+      const targetName = rawName !== undefined ? norm(rawName) : null;
+      const matchRole = (el) => {
+        if (!el || el.nodeType !== 1 || el.closest?.('[data-tabbeam-ui]')) return false;
+        const exp = String(el.getAttribute?.('role') || '').trim().toLowerCase().split(/\s+/)[0];
+        if (exp) return exp === targetRole;
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
+        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
+        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
+        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
+        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
+        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
+        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
+        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
+        if (targetRole === 'option') return tag === 'option';
+        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
+        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
+        if (targetRole === 'slider') return tag === 'input' && type === 'range';
+        if (targetRole === 'img') return tag === 'img';
+        if (targetRole === 'listitem') return tag === 'li';
+        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
+        if (targetRole === 'table') return tag === 'table';
+        if (targetRole === 'row') return tag === 'tr';
+        if (targetRole === 'cell') return tag === 'td';
+        if (targetRole === 'columnheader') return tag === 'th';
+        if (targetRole === 'dialog') return tag === 'dialog';
+        if (targetRole === 'navigation') return tag === 'nav';
+        if (targetRole === 'main') return tag === 'main';
+        if (targetRole === 'banner') return tag === 'header';
+        if (targetRole === 'contentinfo') return tag === 'footer';
+        return false;
+      };
+      const accName = (el, scope) => {
+        const aria = el.getAttribute?.('aria-label');
+        if (aria && norm(aria)) return norm(aria);
+        const lby = el.getAttribute?.('aria-labelledby');
+        if (lby) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const txt = norm(String(lby).trim().split(/\s+/).map((id) => {
+            const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&');
+            const n = s?.getElementById?.(id) || s?.querySelector?.(`#${esc}`) || document.getElementById?.(id);
+            return n ? (n.innerText ?? n.textContent ?? '') : '';
+          }).filter(Boolean).join(' '));
+          if (txt) return txt;
+        }
+        if (el.labels?.length) {
+          const lbl = norm(Array.from(el.labels).map((l) => l.innerText ?? l.textContent ?? '').join(' '));
+          if (lbl) return lbl;
+        }
+        const wrapLbl = typeof el.closest === 'function' ? el.closest('label') : null;
+        if (wrapLbl) {
+          const lbl = norm(wrapLbl.innerText ?? wrapLbl.textContent ?? '');
+          if (lbl) return lbl;
+        }
+        if (el.id) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(el.id) : String(el.id).replace(/["\\]/g, '\\$&');
+          let lblEl = null;
+          try { lblEl = s?.querySelector?.(`label[for="${esc}"]`) || document.querySelector?.(`label[for="${esc}"]`); } catch {}
+          if (lblEl) {
+            const lbl = norm(lblEl.innerText ?? lblEl.textContent ?? '');
+            if (lbl) return lbl;
+          }
+        }
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset')) {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        if ((tag === 'img' || (tag === 'input' && type === 'image')) && el.getAttribute?.('alt')) return norm(el.getAttribute('alt'));
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+          const txt = norm(el.innerText ?? el.textContent);
+          if (txt) return txt;
+        }
+        const ph = el.getAttribute?.('placeholder') ?? el.placeholder;
+        if (ph && norm(ph)) return norm(ph);
+        const title = el.getAttribute?.('title') ?? el.title;
+        if (title && norm(title)) return norm(title);
+        if (tag === 'input' || tag === 'textarea') {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        return '';
+      };
+      const matchEl = (el, scope) => {
+        if (!matchRole(el)) return false;
+        if (targetName === null) return true;
+        const n = accName(el, scope);
+        return nameOp === '*=' ? n.includes(targetName) : n === targetName;
+      };
+      const scanScope = (scope, q) => {
+        if (scope?.nodeType === 1 && matchEl(scope, scope)) return scope;
+        const els = typeof scope?.querySelectorAll === 'function' ? scope.querySelectorAll('*') : [];
+        for (let i = 0; i < els.length; i++) {
+          if (matchEl(els[i], scope)) return els[i];
+          const sr = getShadowRoot(els[i]);
+          if (sr) q.push(sr);
+        }
+        return null;
+      };
+      const queue = [];
+      const rootSr = getShadowRoot(rootNode);
+      if (rootSr) queue.push(rootSr);
+      const directHit = scanScope(rootNode, queue);
+      if (directHit) return directHit;
+      for (let i = 0; i < queue.length; i++) {
+        const hit = scanScope(queue[i], queue);
+        if (hit) return hit;
+      }
+      return null;
     }
     if (typeof rootNode.querySelector === 'function') {
       try {
@@ -1343,6 +2487,126 @@ export function pageScrollUntil(opts = {}) {
       }
       return cur;
     }
+    const trimmed = String(sel).trim();
+    const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
+    if (roleMatch) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const targetRole = roleMatch[1].toLowerCase();
+      const nameOp = roleMatch[2] || null;
+      const rawName = roleMatch[3] ?? roleMatch[4] ?? roleMatch[5];
+      const targetName = rawName !== undefined ? norm(rawName) : null;
+      const matchRole = (el) => {
+        if (!el || el.nodeType !== 1 || el.closest?.('[data-tabbeam-ui]')) return false;
+        const exp = String(el.getAttribute?.('role') || '').trim().toLowerCase().split(/\s+/)[0];
+        if (exp) return exp === targetRole;
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
+        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
+        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
+        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
+        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
+        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
+        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
+        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
+        if (targetRole === 'option') return tag === 'option';
+        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
+        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
+        if (targetRole === 'slider') return tag === 'input' && type === 'range';
+        if (targetRole === 'img') return tag === 'img';
+        if (targetRole === 'listitem') return tag === 'li';
+        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
+        if (targetRole === 'table') return tag === 'table';
+        if (targetRole === 'row') return tag === 'tr';
+        if (targetRole === 'cell') return tag === 'td';
+        if (targetRole === 'columnheader') return tag === 'th';
+        if (targetRole === 'dialog') return tag === 'dialog';
+        if (targetRole === 'navigation') return tag === 'nav';
+        if (targetRole === 'main') return tag === 'main';
+        if (targetRole === 'banner') return tag === 'header';
+        if (targetRole === 'contentinfo') return tag === 'footer';
+        return false;
+      };
+      const accName = (el, scope) => {
+        const aria = el.getAttribute?.('aria-label');
+        if (aria && norm(aria)) return norm(aria);
+        const lby = el.getAttribute?.('aria-labelledby');
+        if (lby) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const txt = norm(String(lby).trim().split(/\s+/).map((id) => {
+            const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&');
+            const n = s?.getElementById?.(id) || s?.querySelector?.(`#${esc}`) || document.getElementById?.(id);
+            return n ? (n.innerText ?? n.textContent ?? '') : '';
+          }).filter(Boolean).join(' '));
+          if (txt) return txt;
+        }
+        if (el.labels?.length) {
+          const lbl = norm(Array.from(el.labels).map((l) => l.innerText ?? l.textContent ?? '').join(' '));
+          if (lbl) return lbl;
+        }
+        const wrapLbl = typeof el.closest === 'function' ? el.closest('label') : null;
+        if (wrapLbl) {
+          const lbl = norm(wrapLbl.innerText ?? wrapLbl.textContent ?? '');
+          if (lbl) return lbl;
+        }
+        if (el.id) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(el.id) : String(el.id).replace(/["\\]/g, '\\$&');
+          let lblEl = null;
+          try { lblEl = s?.querySelector?.(`label[for="${esc}"]`) || document.querySelector?.(`label[for="${esc}"]`); } catch {}
+          if (lblEl) {
+            const lbl = norm(lblEl.innerText ?? lblEl.textContent ?? '');
+            if (lbl) return lbl;
+          }
+        }
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset')) {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        if ((tag === 'img' || (tag === 'input' && type === 'image')) && el.getAttribute?.('alt')) return norm(el.getAttribute('alt'));
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+          const txt = norm(el.innerText ?? el.textContent);
+          if (txt) return txt;
+        }
+        const ph = el.getAttribute?.('placeholder') ?? el.placeholder;
+        if (ph && norm(ph)) return norm(ph);
+        const title = el.getAttribute?.('title') ?? el.title;
+        if (title && norm(title)) return norm(title);
+        if (tag === 'input' || tag === 'textarea') {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        return '';
+      };
+      const matchEl = (el, scope) => {
+        if (!matchRole(el)) return false;
+        if (targetName === null) return true;
+        const n = accName(el, scope);
+        return nameOp === '*=' ? n.includes(targetName) : n === targetName;
+      };
+      const scanScope = (scope, q) => {
+        if (scope?.nodeType === 1 && matchEl(scope, scope)) return scope;
+        const els = typeof scope?.querySelectorAll === 'function' ? scope.querySelectorAll('*') : [];
+        for (let i = 0; i < els.length; i++) {
+          if (matchEl(els[i], scope)) return els[i];
+          const sr = getShadowRoot(els[i]);
+          if (sr) q.push(sr);
+        }
+        return null;
+      };
+      const queue = [];
+      const rootSr = getShadowRoot(rootNode);
+      if (rootSr) queue.push(rootSr);
+      const directHit = scanScope(rootNode, queue);
+      if (directHit) return directHit;
+      for (let i = 0; i < queue.length; i++) {
+        const hit = scanScope(queue[i], queue);
+        if (hit) return hit;
+      }
+      return null;
+    }
     if (typeof rootNode.querySelector === 'function') {
       try {
         const direct = rootNode.querySelector(sel);
@@ -1476,6 +2740,135 @@ export function pageScrollToTarget(to) {
   };
   const findDeep = (rootNode, sel) => {
     if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeep(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    const trimmed = String(sel).trim();
+    const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
+    if (roleMatch) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const targetRole = roleMatch[1].toLowerCase();
+      const nameOp = roleMatch[2] || null;
+      const rawName = roleMatch[3] ?? roleMatch[4] ?? roleMatch[5];
+      const targetName = rawName !== undefined ? norm(rawName) : null;
+      const matchRole = (el) => {
+        if (!el || el.nodeType !== 1 || el.closest?.('[data-tabbeam-ui]')) return false;
+        const exp = String(el.getAttribute?.('role') || '').trim().toLowerCase().split(/\s+/)[0];
+        if (exp) return exp === targetRole;
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
+        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
+        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
+        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
+        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
+        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
+        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
+        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
+        if (targetRole === 'option') return tag === 'option';
+        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
+        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
+        if (targetRole === 'slider') return tag === 'input' && type === 'range';
+        if (targetRole === 'img') return tag === 'img';
+        if (targetRole === 'listitem') return tag === 'li';
+        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
+        if (targetRole === 'table') return tag === 'table';
+        if (targetRole === 'row') return tag === 'tr';
+        if (targetRole === 'cell') return tag === 'td';
+        if (targetRole === 'columnheader') return tag === 'th';
+        if (targetRole === 'dialog') return tag === 'dialog';
+        if (targetRole === 'navigation') return tag === 'nav';
+        if (targetRole === 'main') return tag === 'main';
+        if (targetRole === 'banner') return tag === 'header';
+        if (targetRole === 'contentinfo') return tag === 'footer';
+        return false;
+      };
+      const accName = (el, scope) => {
+        const aria = el.getAttribute?.('aria-label');
+        if (aria && norm(aria)) return norm(aria);
+        const lby = el.getAttribute?.('aria-labelledby');
+        if (lby) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const txt = norm(String(lby).trim().split(/\s+/).map((id) => {
+            const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&');
+            const n = s?.getElementById?.(id) || s?.querySelector?.(`#${esc}`) || document.getElementById?.(id);
+            return n ? (n.innerText ?? n.textContent ?? '') : '';
+          }).filter(Boolean).join(' '));
+          if (txt) return txt;
+        }
+        if (el.labels?.length) {
+          const lbl = norm(Array.from(el.labels).map((l) => l.innerText ?? l.textContent ?? '').join(' '));
+          if (lbl) return lbl;
+        }
+        const wrapLbl = typeof el.closest === 'function' ? el.closest('label') : null;
+        if (wrapLbl) {
+          const lbl = norm(wrapLbl.innerText ?? wrapLbl.textContent ?? '');
+          if (lbl) return lbl;
+        }
+        if (el.id) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(el.id) : String(el.id).replace(/["\\]/g, '\\$&');
+          let lblEl = null;
+          try { lblEl = s?.querySelector?.(`label[for="${esc}"]`) || document.querySelector?.(`label[for="${esc}"]`); } catch {}
+          if (lblEl) {
+            const lbl = norm(lblEl.innerText ?? lblEl.textContent ?? '');
+            if (lbl) return lbl;
+          }
+        }
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset')) {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        if ((tag === 'img' || (tag === 'input' && type === 'image')) && el.getAttribute?.('alt')) return norm(el.getAttribute('alt'));
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+          const txt = norm(el.innerText ?? el.textContent);
+          if (txt) return txt;
+        }
+        const ph = el.getAttribute?.('placeholder') ?? el.placeholder;
+        if (ph && norm(ph)) return norm(ph);
+        const title = el.getAttribute?.('title') ?? el.title;
+        if (title && norm(title)) return norm(title);
+        if (tag === 'input' || tag === 'textarea') {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        return '';
+      };
+      const matchEl = (el, scope) => {
+        if (!matchRole(el)) return false;
+        if (targetName === null) return true;
+        const n = accName(el, scope);
+        return nameOp === '*=' ? n.includes(targetName) : n === targetName;
+      };
+      const scanScope = (scope, q) => {
+        if (scope?.nodeType === 1 && matchEl(scope, scope)) return scope;
+        const els = typeof scope?.querySelectorAll === 'function' ? scope.querySelectorAll('*') : [];
+        for (let i = 0; i < els.length; i++) {
+          if (matchEl(els[i], scope)) return els[i];
+          const sr = getShadowRoot(els[i]);
+          if (sr) q.push(sr);
+        }
+        return null;
+      };
+      const queue = [];
+      const rootSr = getShadowRoot(rootNode);
+      if (rootSr) queue.push(rootSr);
+      const directHit = scanScope(rootNode, queue);
+      if (directHit) return directHit;
+      for (let i = 0; i < queue.length; i++) {
+        const hit = scanScope(queue[i], queue);
+        if (hit) return hit;
+      }
+      return null;
+    }
     if (typeof rootNode.querySelector === 'function') {
       try {
         const direct = rootNode.querySelector(sel);
@@ -1655,6 +3048,126 @@ export function pageCheckWaitOnce(args) {
       }
       return cur;
     }
+    const trimmed = String(sel).trim();
+    const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
+    if (roleMatch) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const targetRole = roleMatch[1].toLowerCase();
+      const nameOp = roleMatch[2] || null;
+      const rawName = roleMatch[3] ?? roleMatch[4] ?? roleMatch[5];
+      const targetName = rawName !== undefined ? norm(rawName) : null;
+      const matchRole = (el) => {
+        if (!el || el.nodeType !== 1 || el.closest?.('[data-tabbeam-ui]')) return false;
+        const exp = String(el.getAttribute?.('role') || '').trim().toLowerCase().split(/\s+/)[0];
+        if (exp) return exp === targetRole;
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
+        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
+        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
+        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
+        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
+        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
+        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
+        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
+        if (targetRole === 'option') return tag === 'option';
+        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
+        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
+        if (targetRole === 'slider') return tag === 'input' && type === 'range';
+        if (targetRole === 'img') return tag === 'img';
+        if (targetRole === 'listitem') return tag === 'li';
+        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
+        if (targetRole === 'table') return tag === 'table';
+        if (targetRole === 'row') return tag === 'tr';
+        if (targetRole === 'cell') return tag === 'td';
+        if (targetRole === 'columnheader') return tag === 'th';
+        if (targetRole === 'dialog') return tag === 'dialog';
+        if (targetRole === 'navigation') return tag === 'nav';
+        if (targetRole === 'main') return tag === 'main';
+        if (targetRole === 'banner') return tag === 'header';
+        if (targetRole === 'contentinfo') return tag === 'footer';
+        return false;
+      };
+      const accName = (el, scope) => {
+        const aria = el.getAttribute?.('aria-label');
+        if (aria && norm(aria)) return norm(aria);
+        const lby = el.getAttribute?.('aria-labelledby');
+        if (lby) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const txt = norm(String(lby).trim().split(/\s+/).map((id) => {
+            const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&');
+            const n = s?.getElementById?.(id) || s?.querySelector?.(`#${esc}`) || document.getElementById?.(id);
+            return n ? (n.innerText ?? n.textContent ?? '') : '';
+          }).filter(Boolean).join(' '));
+          if (txt) return txt;
+        }
+        if (el.labels?.length) {
+          const lbl = norm(Array.from(el.labels).map((l) => l.innerText ?? l.textContent ?? '').join(' '));
+          if (lbl) return lbl;
+        }
+        const wrapLbl = typeof el.closest === 'function' ? el.closest('label') : null;
+        if (wrapLbl) {
+          const lbl = norm(wrapLbl.innerText ?? wrapLbl.textContent ?? '');
+          if (lbl) return lbl;
+        }
+        if (el.id) {
+          const s = (typeof el.getRootNode === 'function' ? el.getRootNode() : null) || scope || document;
+          const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(el.id) : String(el.id).replace(/["\\]/g, '\\$&');
+          let lblEl = null;
+          try { lblEl = s?.querySelector?.(`label[for="${esc}"]`) || document.querySelector?.(`label[for="${esc}"]`); } catch {}
+          if (lblEl) {
+            const lbl = norm(lblEl.innerText ?? lblEl.textContent ?? '');
+            if (lbl) return lbl;
+          }
+        }
+        const tag = String(el.tagName || '').toLowerCase();
+        const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+        if (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset')) {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        if ((tag === 'img' || (tag === 'input' && type === 'image')) && el.getAttribute?.('alt')) return norm(el.getAttribute('alt'));
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+          const txt = norm(el.innerText ?? el.textContent);
+          if (txt) return txt;
+        }
+        const ph = el.getAttribute?.('placeholder') ?? el.placeholder;
+        if (ph && norm(ph)) return norm(ph);
+        const title = el.getAttribute?.('title') ?? el.title;
+        if (title && norm(title)) return norm(title);
+        if (tag === 'input' || tag === 'textarea') {
+          const v = norm(el.value ?? el.getAttribute?.('value'));
+          if (v) return v;
+        }
+        return '';
+      };
+      const matchEl = (el, scope) => {
+        if (!matchRole(el)) return false;
+        if (targetName === null) return true;
+        const n = accName(el, scope);
+        return nameOp === '*=' ? n.includes(targetName) : n === targetName;
+      };
+      const scanScope = (scope, q) => {
+        if (scope?.nodeType === 1 && matchEl(scope, scope)) return scope;
+        const els = typeof scope?.querySelectorAll === 'function' ? scope.querySelectorAll('*') : [];
+        for (let i = 0; i < els.length; i++) {
+          if (matchEl(els[i], scope)) return els[i];
+          const sr = getShadowRoot(els[i]);
+          if (sr) q.push(sr);
+        }
+        return null;
+      };
+      const queue = [];
+      const rootSr = getShadowRoot(rootNode);
+      if (rootSr) queue.push(rootSr);
+      const directHit = scanScope(rootNode, queue);
+      if (directHit) return directHit;
+      for (let i = 0; i < queue.length; i++) {
+        const hit = scanScope(queue[i], queue);
+        if (hit) return hit;
+      }
+      return null;
+    }
     if (typeof rootNode.querySelector === 'function') {
       try {
         const direct = rootNode.querySelector(sel);
@@ -1756,5 +3269,83 @@ export function pageEval(codeStr) {
     return { ok: true, value: val };
   } catch (err) {
     return fail(err);
+  }
+}
+
+export async function pageFetchWithCookies(opts = {}) {
+  const url = String(opts.url || '');
+  const method = String(opts.method || 'GET').toUpperCase();
+  const headers = opts.headers && typeof opts.headers === 'object' ? opts.headers : {};
+  const timeoutMs = Math.min(60000, Math.max(200, Number(opts.timeoutMs) || 15000));
+  const maxChars = Math.min(60000, Math.max(100, Number(opts.maxChars) || 20000));
+  const fetchFn = (typeof window !== 'undefined' && typeof window.fetch === 'function')
+    ? window.fetch.bind(window)
+    : globalThis.fetch;
+  if (typeof fetchFn !== 'function') throw new Error('window.fetch unavailable');
+
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  let timer = null;
+  let timedOut = false;
+  const init = {
+    method,
+    headers,
+    credentials: opts.credentials || 'same-origin',
+  };
+  if (opts.body !== undefined && opts.body !== null && method !== 'GET' && method !== 'HEAD') {
+    init.body = opts.body;
+  }
+  if (controller) init.signal = controller.signal;
+
+  const raceTimeout = (promise) => {
+    if (!controller) return promise;
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        if (!timer) {
+          timer = setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+            reject(new Error(`fetch_with_cookies timed out after ${timeoutMs}ms`));
+          }, timeoutMs);
+        }
+      }),
+    ]);
+  };
+
+  try {
+    const resp = await raceTimeout(fetchFn(url, init));
+    const contentType = resp.headers?.get?.('content-type') || '';
+    const rawText = await raceTimeout(resp.text());
+    const base = {
+      ok: Boolean(resp.ok),
+      status: resp.status,
+      statusText: resp.statusText || '',
+      url: resp.url || url,
+      contentType,
+    };
+    const trimmed = rawText.trim();
+    if (trimmed.length > 0 && (/json/i.test(contentType) || /^[\[{]/.test(trimmed))) {
+      try {
+        const parsedJson = JSON.parse(rawText);
+        const jsonStr = JSON.stringify(parsedJson);
+        if (jsonStr.length <= maxChars) {
+          return { ...base, json: parsedJson, truncated: false };
+        }
+        return { ...base, text: rawText.slice(0, maxChars), truncated: true };
+      } catch {}
+    }
+    const truncated = rawText.length > maxChars;
+    return {
+      ...base,
+      text: truncated ? rawText.slice(0, maxChars) : rawText,
+      truncated,
+    };
+  } catch (err) {
+    if (timedOut || err?.name === 'AbortError') {
+      throw new Error(`fetch_with_cookies timed out after ${timeoutMs}ms`);
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }

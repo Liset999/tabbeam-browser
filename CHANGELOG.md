@@ -2,6 +2,7 @@
 
 - Added slim progressive MCP tool exposure and lazy Scenario Module protocol v1 with origin, capability, timeout, and degraded-state enforcement.
 - Added module CLI management and frontend-qa/form-ops examples.
+- Added `scroll` `until_selector` / `until_text` loop support, automatic `opened_tabs` reporting on `click`, `hover` focus emulation + immediate debugger detach, native `role=` / `loc=role:` Shadow DOM accessible locators, and `fetch_with_cookies` in page MAIN world.
 
 # Changelog
 

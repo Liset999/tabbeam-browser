@@ -83,7 +83,7 @@ const moduleManager = new ModuleManager({ globalTimeoutMs: resolveTimeouts().mod
 const SLIM_TOOL_NAMES = new Set([
   'browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'finish_browser_work',
   'snapshot', 'find', 'read_page', 'wait', 'click', 'fill', 'fill_form', 'drag',
-  'scroll', 'evaluate', 'upload', 'handle_dialog', 'wait_for_download', 'batch', 'hover', 'send_keys',
+  'scroll', 'evaluate', 'fetch_with_cookies', 'upload', 'handle_dialog', 'wait_for_download', 'batch', 'hover', 'send_keys',
 ]);
 const DIALOG_SCHEMA = {
   oneOf: [
@@ -543,6 +543,26 @@ const TOOLS = [
       required: ['code'],
     },
     action: 'evaluate',
+  },
+  {
+    name: 'fetch_with_cookies',
+    description: 'Fetch URL in current page MAIN world with its cookies and session (supports relative URLs).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string' },
+        method: { type: 'string', default: 'GET' },
+        headers: { type: 'object' },
+        body: { type: ['string', 'object'] },
+        timeout_ms: { type: 'integer', minimum: 200, maximum: 60000, default: 15000 },
+        max_chars: { type: 'integer', minimum: 100, maximum: 60000, default: 20000 },
+        frame: { type: ['number', 'string'] },
+        tabId: { type: 'number' },
+        session: { type: 'string' },
+      },
+      required: ['url'],
+    },
+    action: 'fetch_with_cookies',
   },
   {
     name: 'screenshot',
