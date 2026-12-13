@@ -1551,15 +1551,19 @@ test('scroll with until_selector returns early on 2nd scroll with matched: true,
     assert.equal(res.scrolls, 2);
     assert.equal(scrollCount, 2);
 
+    globalThis.window.scrollY = 0;
+    docEl.scrollTop = 0;
     const miss = await __test.pageScrollUntil({
-      to: 'bottom',
+      delta_y: 400,
       until_text: 'NEVER_APPEARS',
       max_scrolls: 2,
       interval_ms: 50,
     });
-    assert.equal(miss.success, true);
+    assert.equal(miss.ok, false);
     assert.equal(miss.matched, false);
+    assert.equal(miss.stalled, false);
     assert.equal(miss.scrolls, 2);
+    assert.equal(miss.error, 'scroll_until_not_found');
   } finally {
     Object.assign(globalThis, saved);
   }
@@ -1607,7 +1611,7 @@ test('click attaches opened_tabs when new tabs open and omits it otherwise', asy
     const withNewTab = await __test.executeCommand('click', { tabId: 994, selector: '#open-detail' }, 'click-tabs-s');
     assert.equal(withNewTab.success, true);
     assert.deepEqual(withNewTab.opened_tabs, [
-      { tabId: 995, url: 'http://127.0.0.1:4000/level/L7_new_tab_detail?run=r1', title: 'L7: Verification Tab' },
+      { tabId: 995, windowId: 1, url: 'http://127.0.0.1:4000/level/L7_new_tab_detail?run=r1', title: 'L7: Verification Tab' },
     ]);
 
     popupOpen = false;
@@ -1829,5 +1833,210 @@ test('fetch_with_cookies forwards args, parses JSON, handles non-2xx, truncates 
     globalThis.fetch = savedFetch;
     __test.sessions.delete('fetch-s');
     liveTabs.delete(997);
+  }
+});
+
+test('contenteditable fill verifies readback (CDP + DOM), rejects mismatch with fill_verify_failed, and blocks readOnly inputs', async () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  class FakeInputProto {}
+  Object.defineProperty(FakeInputProto.prototype, 'value', { set(v) { this._v = v; }, get() { return this._v; } });
+  class FakeEvent { constructor(t) { this.type = t; } }
+  const winMock = {
+    HTMLInputElement: FakeInputProto,
+    HTMLTextAreaElement: class {},
+    HTMLSelectElement: class {},
+    Event: FakeEvent,
+    InputEvent: FakeEvent,
+    getSelection: () => ({ removeAllRanges() {}, addRange() {} }),
+  };
+
+  let focusedReadOnly = false;
+  const readOnlyInput = {
+    nodeType: 1, tagName: 'INPUT', type: 'text', isConnected: true, readOnly: true, value: 'keep-me',
+    getAttribute: () => null, hasAttribute: (k) => k === 'readonly',
+    focus() { focusedReadOnly = true; },
+    dispatchEvent() {},
+  };
+  let goodText = '';
+  const goodEditor = {
+    nodeType: 1, tagName: 'DIV', isConnected: true, isContentEditable: true,
+    get innerText() { return goodText; },
+    set innerText(v) { goodText = String(v); },
+    getAttribute: () => null, hasAttribute: () => false,
+    ownerDocument: { defaultView: winMock, createRange: () => ({ selectNodeContents() {}, collapse() {} }) },
+    focus() {},
+    dispatchEvent() {},
+  };
+  const rejectingEditor = {
+    nodeType: 1, tagName: 'DIV', isConnected: true, isContentEditable: true,
+    get innerText() { return 'stale'; },
+    set innerText(_v) { /* simulate framework rejecting DOM write */ },
+    getAttribute: () => null, hasAttribute: () => false,
+    ownerDocument: { defaultView: winMock },
+    focus() {},
+    dispatchEvent() {},
+  };
+
+  globalThis.window = winMock;
+  globalThis.document = {
+    querySelector: (sel) => (
+      sel === '#ro-input' ? readOnlyInput
+        : sel === '#good-editor' ? goodEditor
+          : sel === '#bad-editor' ? rejectingEditor
+            : null
+    ),
+    querySelectorAll: () => [],
+  };
+  try {
+    const roRes = __test.pageResolveFill('#ro-input', 'overwrite');
+    assert.equal(roRes.success, false);
+    assert.equal(roRes.blocked, 'readonly');
+    assert.equal(readOnlyInput.value, 'keep-me');
+    assert.equal(focusedReadOnly, false);
+
+    const okDom = __test.pageResolveFill('#good-editor', '  Hello   World  ');
+    assert.equal(okDom.success, true);
+    assert.equal(okDom.mode, 'contenteditable');
+
+    const failDom = __test.pageResolveFill('#bad-editor', 'Expected Text');
+    assert.equal(failDom.success, false);
+    assert.equal(failDom.ok, false);
+    assert.equal(failDom.error, 'fill_verify_failed');
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+
+  registerTab(998);
+  const st = { currentTabId: 998, groupId: null, workId: 'w-ce', tabs: new Map([[998, { borrowed: false, mark: null, workId: 'w-ce' }]]) };
+  __test.sessions.set('ce-s', st);
+  debuggerAttachLog = [];
+  debuggerDetachLog = [];
+  cdpLog = [];
+  let editorValue = '';
+  executeScriptOverride = async ({ func, args }) => {
+    if (func === __test.pageResolveFill) {
+      return [{ frameId: 0, result: { success: true, tag: 'div', mode: 'contenteditable', needsCdpInsert: true } }];
+    }
+    if (func === __test.pagePrepareTypeFocus) {
+      editorValue = '';
+      return [{ frameId: 0, result: { success: true, tag: 'div' } }];
+    }
+    if (func === __test.pageVerifyContentEditable) {
+      const ok = editorValue === args[1];
+      return [{ frameId: 0, result: ok ? { ok: true, success: true, tag: 'div', mode: 'contenteditable' } : { ok: false, success: false, error: 'fill_verify_failed' } }];
+    }
+    return [{ frameId: 0, result: { success: true } }];
+  };
+  const prevSend = globalThis.chrome.debugger.sendCommand;
+  globalThis.chrome.debugger.sendCommand = async (target, method, params) => {
+    if (method === 'Input.insertText') editorValue = params.text;
+    return prevSend(target, method, params);
+  };
+  try {
+    const cdpOk = await __test.executeCommand('fill', { tabId: 998, selector: '#rich-editor', value: 'Ship v1.5' }, 'ce-s');
+    assert.equal(cdpOk.success, true);
+    assert.equal(cdpOk.via, 'cdp');
+    assert.ok(cdpLog.some((c) => c.method === 'Input.insertText' && c.params.text === 'Ship v1.5'));
+    assert.deepEqual(debuggerDetachLog, [998]);
+  } finally {
+    globalThis.chrome.debugger.sendCommand = prevSend;
+    executeScriptOverride = null;
+    __test.sessions.delete('ce-s');
+    liveTabs.delete(998);
+  }
+});
+
+test('scroll(until) supports container selector and stops early with stalled: true after 2 unchanged scrolls', async () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  let windowScrollCalls = 0;
+  let containerScrollCalls = 0;
+  const container = {
+    id: 'feed-pane',
+    isConnected: true,
+    scrollTop: 0,
+    scrollHeight: 1500,
+    clientHeight: 500,
+    offsetHeight: 500,
+    scrollTo(opts) {
+      containerScrollCalls += 1;
+      this.scrollTop = Math.min(this.scrollHeight - this.clientHeight, opts.top);
+    },
+    dispatchEvent() {},
+  };
+  const docEl = { scrollHeight: 800, clientHeight: 800, scrollTop: 0, offsetHeight: 800 };
+  globalThis.window = {
+    innerHeight: 800,
+    scrollY: 0,
+    scrollTo() { windowScrollCalls += 1; },
+    dispatchEvent() {},
+    getComputedStyle: () => ({ overflowY: 'auto' }),
+  };
+  globalThis.document = {
+    scrollingElement: docEl,
+    documentElement: docEl,
+    body: { innerText: 'Empty feed' },
+    querySelector: (sel) => (sel === '#feed-pane' ? container : null),
+    querySelectorAll: () => [],
+  };
+  try {
+    // Scroll #1 moves 0 -> 1000; #2 stays 1000 (unchanged #1); #3 stays 1000 (unchanged #2 -> stalled early stop!)
+    const res = await __test.pageScrollUntil({
+      selector: '#feed-pane',
+      to: 'bottom',
+      until_selector: '#never-loaded',
+      max_scrolls: 12,
+      interval_ms: 50,
+    });
+    assert.equal(windowScrollCalls, 0);
+    assert.equal(containerScrollCalls, 3);
+    assert.equal(res.ok, false);
+    assert.equal(res.matched, false);
+    assert.equal(res.stalled, true);
+    assert.equal(res.scrolls, 3);
+    assert.equal(res.error, 'scroll_until_not_found');
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test('click captures cross-window openerTabId popup via chrome.tabs.onCreated and cleans up listener', async () => {
+  const savedQuery = globalThis.chrome.tabs.query;
+  const savedGet = globalThis.chrome.tabs.get;
+  const savedOnCreated = globalThis.chrome.tabs.onCreated;
+  registerTab(999);
+  const st = { currentTabId: 999, groupId: null, workId: 'w-oauth', tabs: new Map([[999, { borrowed: false, mark: null, workId: 'w-oauth' }]]) };
+  __test.sessions.set('oauth-s', st);
+
+  const onCreatedListeners = new Set();
+  globalThis.chrome.tabs.onCreated = {
+    addListener: (fn) => onCreatedListeners.add(fn),
+    removeListener: (fn) => onCreatedListeners.delete(fn),
+  };
+  // tabs.query returns only windowId=1 tabs to prove cross-window (windowId=2) popup is captured via onCreated
+  globalThis.chrome.tabs.query = async () => [liveTabs.get(999)].filter(Boolean);
+  globalThis.chrome.tabs.get = async (id) => {
+    if (id === 1000) return { id: 1000, windowId: 2, openerTabId: 999, url: 'https://accounts.example/oauth', title: 'OAuth Login' };
+    return savedGet(id);
+  };
+  executeScriptOverride = async () => {
+    for (const fn of onCreatedListeners) {
+      fn({ id: 1000, windowId: 2, openerTabId: 999, pendingUrl: 'https://accounts.example/oauth', title: '' });
+    }
+    return [{ frameId: 0, result: { success: true, tag: 'button', text: 'Sign in with OAuth' } }];
+  };
+  try {
+    const res = await __test.executeCommand('click', { tabId: 999, selector: '#oauth-btn' }, 'oauth-s');
+    assert.equal(res.success, true);
+    assert.deepEqual(res.opened_tabs, [
+      { tabId: 1000, windowId: 2, url: 'https://accounts.example/oauth', title: 'OAuth Login' },
+    ]);
+    assert.equal(onCreatedListeners.size, 0, 'temporary onCreated listener must be removed in finally');
+  } finally {
+    executeScriptOverride = null;
+    globalThis.chrome.tabs.query = savedQuery;
+    globalThis.chrome.tabs.get = savedGet;
+    globalThis.chrome.tabs.onCreated = savedOnCreated;
+    __test.sessions.delete('oauth-s');
+    liveTabs.delete(999);
   }
 });

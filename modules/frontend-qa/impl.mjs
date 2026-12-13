@@ -37,9 +37,42 @@ export async function audit_frontend(args = {}, context = {}) {
   const evaluateReply = await command('evaluate', withTabId({ code: `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return {found:false}; const s=getComputedStyle(el), r=el.getBoundingClientRect(); return {found:true,display:s.display,visibility:s.visibility,opacity:s.opacity,transform:s.transform,transition:s.transition,animation:s.animation,rect:{x:r.x,y:r.y,width:r.width,height:r.height}}; })()` }, tabId), { capability: 'dom' });
   const duration = Number(args.duration_ms || args.duration || 1200);
   const motionReply = await command('motion_test', withTabId({ trigger: String(args.motion_selector || selector), target: selector, action: String(args.action || 'click'), duration_ms: duration, screenshots }, tabId), { capability: 'motion' });
-  let webmcp = { available: false, documentModelContext: false, navigatorModelContext: false, keys: [] };
+  let webmcp = { available: false, documentModelContext: false, navigatorModelContext: false, count: 0, tools: [], hasWaitForToolsUntil: false };
   if (args.probe_webmcp !== false) {
-    const probeReply = await command('evaluate', withTabId({ code: `(() => { const docCtx = document.modelContext; const navCtx = typeof navigator !== 'undefined' ? navigator.modelContext : null; const keys = [...new Set([...Object.keys(docCtx || {}), ...Object.keys(navCtx || {})])].slice(0, 30); return { available: Boolean(docCtx || navCtx), documentModelContext: Boolean(docCtx), navigatorModelContext: Boolean(navCtx), keys }; })()` }, tabId), { capability: 'dom' });
+    const probeReply = await command('evaluate', withTabId({
+      code: `(async () => {
+        const docCtx = typeof document !== 'undefined' ? document.modelContext : null;
+        const navCtx = typeof navigator !== 'undefined' ? navigator.modelContext : null;
+        const ctx = docCtx || navCtx || null;
+        const available = Boolean(ctx);
+        let rawTools = [];
+        if (ctx && typeof ctx.getTools === 'function') {
+          try {
+            const list = await ctx.getTools();
+            if (Array.isArray(list)) rawTools = list;
+            else if (list && typeof list[Symbol.iterator] === 'function') rawTools = Array.from(list);
+          } catch {}
+        }
+        const tools = rawTools.slice(0, 50).map((tool) => ({
+          name: tool?.name ?? null,
+          description: tool?.description ?? '',
+          inputSchema: tool?.inputSchema ?? null,
+          source: tool?.source ?? tool?.window ?? null,
+        }));
+        const hasWaitForToolsUntil = Boolean(
+          (docCtx && typeof docCtx.waitForToolsUntil === 'function') ||
+          (navCtx && typeof navCtx.waitForToolsUntil === 'function')
+        );
+        return {
+          available,
+          documentModelContext: Boolean(docCtx),
+          navigatorModelContext: Boolean(navCtx),
+          count: rawTools.length,
+          tools,
+          hasWaitForToolsUntil,
+        };
+      })()`,
+    }, tabId), { capability: 'dom' });
     webmcp = commandValue(probeReply) || webmcp;
   }
   return { selector, snapshot: compactSnapshot(snapshotReply), style: compactStyle(evaluateReply), motion: compactMotion(motionReply, screenshots, duration), probe_webmcp: webmcp };

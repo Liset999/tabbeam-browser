@@ -1,5 +1,5 @@
 import { redactBody, redactHeaders, redactUrl } from './redaction.js';
-import { PAGE_HELPERS_VERSION, findDeep, pageSnapshot, pageFind, pageRead, pageResolveClick, pageResolveFill, pageFillFormLocal, pageLocateRect, pageHasElement, pageResolveIframeHint, pagePrepareTypeFocus, pageCheckWaitOnce, pageWaitCondition, pageScrollMetrics, pageScrollByDelta, pageScrollUntil, pageScrollToTarget, pageEval, pageFetchWithCookies } from './lib/page-helpers.js';
+import { PAGE_HELPERS_VERSION, findDeep, pageSnapshot, pageFind, pageRead, pageResolveClick, pageResolveFill, pageVerifyContentEditable, pageFillFormLocal, pageLocateRect, pageHasElement, pageResolveIframeHint, pagePrepareTypeFocus, pageCheckWaitOnce, pageWaitCondition, pageScrollMetrics, pageScrollByDelta, pageScrollUntil, pageScrollToTarget, pageEval, pageFetchWithCookies } from './lib/page-helpers.js';
 import { CURSOR_MODULE_VERSION, pageRenderAiCursor } from './lib/cursor.js';
 import { MOTION_MODULE_VERSION, armMotionProbe, motionProbeResult } from './lib/motion.js';
 import { DEBUGGER_MODULE_VERSION, createDebuggerApi } from './lib/debugger.js';
@@ -1492,35 +1492,69 @@ async function executeCommand(action, args, sessionName) {
     case 'click': {
       const tabId = getTargetTabId(sessionName, args);
       const tab = await ensureTabExists(tabId);
-      const tabQueryOpts = tab.windowId != null ? { windowId: tab.windowId } : {};
-      const beforeTabs = await chrome.tabs.query(tabQueryOpts).catch(() => []);
+      const beforeTabs = await chrome.tabs.query({}).catch(() => []);
       const beforeTabIds = new Set(beforeTabs.map((t) => t?.id).filter((id) => id != null));
-      const dialogSpec = normalizeDialogOption(args);
-      const clickOpts = { force: Boolean(args.force) };
-      const clickOutcome = await withOptionalDialogHandler(tabId, dialogSpec, async () => {
-        await maybeRenderAiCursor(tabId, args, sessionName, 'Clicking...', { ripple: true });
-        const target = await runOnTargetElement(tabId, args.selector, pageResolveClick, [clickOpts], {
-          frame: args.frame,
-          timeoutMs: 12000,
-        });
-        if (!target.res?.success) throw new Error(target.res?.error || 'Click failed');
-        return {
-          ...target.res,
-          ...(target.frameId ? { frameId: target.frameId } : {}),
-        };
-      });
-      const maybeOpensTab = Boolean(clickOutcome.maybeOpensTab);
-      delete clickOutcome.maybeOpensTab;
-      const findOpenedTabs = async () => {
-        const afterTabs = await chrome.tabs.query(tabQueryOpts).catch(() => []);
-        return afterTabs
-          .filter((t) => t && t.id != null && !beforeTabIds.has(t.id))
-          .map((t) => ({ tabId: t.id, url: t.url || t.pendingUrl || '', title: t.title || '' }));
+      const createdTabs = new Map();
+      const onTabCreated = (newTab) => {
+        if (!newTab || newTab.id == null || beforeTabIds.has(newTab.id)) return;
+        if (newTab.openerTabId === tabId || newTab.openerTabId == null || newTab.windowId === tab.windowId) {
+          createdTabs.set(newTab.id, newTab);
+        }
       };
-      let openedTabs = await findOpenedTabs();
-      if (openedTabs.length === 0 && maybeOpensTab) {
-        await new Promise((r) => setTimeout(r, 80));
-        openedTabs = await findOpenedTabs();
+      chrome.tabs.onCreated?.addListener?.(onTabCreated);
+      let clickOutcome;
+      let openedTabs = [];
+      try {
+        const dialogSpec = normalizeDialogOption(args);
+        const clickOpts = { force: Boolean(args.force) };
+        clickOutcome = await withOptionalDialogHandler(tabId, dialogSpec, async () => {
+          await maybeRenderAiCursor(tabId, args, sessionName, 'Clicking...', { ripple: true });
+          const target = await runOnTargetElement(tabId, args.selector, pageResolveClick, [clickOpts], {
+            frame: args.frame,
+            timeoutMs: 12000,
+          });
+          if (!target.res?.success) throw new Error(target.res?.error || 'Click failed');
+          return {
+            ...target.res,
+            ...(target.frameId ? { frameId: target.frameId } : {}),
+          };
+        });
+        const maybeOpensTab = Boolean(clickOutcome.maybeOpensTab);
+        delete clickOutcome.maybeOpensTab;
+        const collectOpenedTabs = async () => {
+          const seen = new Map();
+          const afterTabs = await chrome.tabs.query({}).catch(() => []);
+          for (const t of afterTabs) {
+            if (!t || t.id == null || beforeTabIds.has(t.id)) continue;
+            if (t.openerTabId === tabId || createdTabs.has(t.id) || t.windowId === tab.windowId) {
+              seen.set(t.id, {
+                tabId: t.id,
+                windowId: t.windowId ?? null,
+                url: t.url || t.pendingUrl || '',
+                title: t.title || '',
+              });
+            }
+          }
+          for (const [cid, ctab] of createdTabs.entries()) {
+            if (seen.has(cid)) continue;
+            let live = ctab;
+            try { live = await chrome.tabs.get(cid); } catch {}
+            seen.set(cid, {
+              tabId: cid,
+              windowId: live?.windowId ?? ctab?.windowId ?? null,
+              url: live?.url || live?.pendingUrl || ctab?.url || ctab?.pendingUrl || '',
+              title: live?.title || ctab?.title || '',
+            });
+          }
+          return Array.from(seen.values());
+        };
+        openedTabs = await collectOpenedTabs();
+        if (openedTabs.length === 0 && (maybeOpensTab || createdTabs.size > 0)) {
+          await new Promise((r) => setTimeout(r, 80));
+          openedTabs = await collectOpenedTabs();
+        }
+      } finally {
+        chrome.tabs.onCreated?.removeListener?.(onTabCreated);
       }
       if (openedTabs.length > 0) {
         clickOutcome.opened_tabs = openedTabs;
@@ -1594,26 +1628,62 @@ async function executeCommand(action, args, sessionName) {
           ...(prep.frameId ? { frameId: prep.frameId } : {}),
         };
       } else {
-        const target = await runOnTargetElement(tabId, args.selector, pageResolveFill, [valStr], {
+        const canCdp = typeof chrome?.debugger?.attach === 'function' && typeof chrome?.debugger?.sendCommand === 'function';
+        const target = await runOnTargetElement(tabId, args.selector, pageResolveFill, [valStr, { preferCdp: canCdp }], {
           frame: args.frame,
           timeoutMs: 12000,
         });
         if (!target.res?.success) throw new Error(target.res?.error || 'Fill failed');
-        if (args.press_enter) {
-          await withForegroundForInput(tabId, async () => {
-            const wasAttached = attachedDebuggers.has(tabId);
-            try {
+        if (target.res.needsCdpInsert && canCdp) {
+          const targetFrameId = target.frameId ?? 0;
+          const wasAttached = attachedDebuggers.has(tabId);
+          try {
+            await ensureDebugger(tabId, 5000);
+            await cdpSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
+            const prep = await runInPage(tabId, pagePrepareTypeFocus, [target.selector, true], 'ISOLATED', {
+              frameId: targetFrameId,
+              timeoutMs: 8000,
+            });
+            if (!prep?.success) throw new Error(prep?.error || 'Fill target not found');
+            if (valStr.length > 0) {
+              await cdpSend(tabId, 'Input.insertText', { text: valStr });
+            }
+            if (args.press_enter) {
               await cdpSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
               await cdpSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-            } finally {
-              if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
             }
+          } finally {
+            if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
+          }
+          const verified = await runInPage(tabId, pageVerifyContentEditable, [target.selector, valStr], 'ISOLATED', {
+            frameId: targetFrameId,
+            timeoutMs: 8000,
           });
+          if (!verified?.ok) throw new Error(verified?.error || 'fill_verify_failed');
+          fillOutcome = {
+            success: true,
+            tag: target.res.tag,
+            mode: 'contenteditable',
+            via: 'cdp',
+            ...(target.frameId ? { frameId: target.frameId } : {}),
+          };
+        } else {
+          if (args.press_enter) {
+            await withForegroundForInput(tabId, async () => {
+              const wasAttached = attachedDebuggers.has(tabId);
+              try {
+                await cdpSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+                await cdpSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+              } finally {
+                if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
+              }
+            });
+          }
+          fillOutcome = {
+            ...target.res,
+            ...(target.frameId ? { frameId: target.frameId } : {}),
+          };
         }
-        fillOutcome = {
-          ...target.res,
-          ...(target.frameId ? { frameId: target.frameId } : {}),
-        };
       }
       if (args.snapshot) {
         try {
@@ -1963,6 +2033,7 @@ async function executeCommand(action, args, sessionName) {
           [{
             until_selector: args.until_selector,
             until_text: args.until_text,
+            selector: args.selector,
             max_scrolls: args.max_scrolls,
             interval_ms: args.interval_ms,
             to: args.to,
@@ -2750,6 +2821,7 @@ export const __test = {
   pageRead,
   pageResolveClick,
   pageResolveFill,
+  pageVerifyContentEditable,
   pageFillFormLocal,
   pagePrepareTypeFocus,
   pageScrollUntil,

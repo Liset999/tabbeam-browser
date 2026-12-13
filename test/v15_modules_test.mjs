@@ -227,3 +227,57 @@ test('HTTP /command module: rejects spoofed args.origin using live tab URL and f
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('frontend-qa WebMCP probe extracts Chrome 160 Tool getters even when JSON.stringify(tool) is empty', async () => {
+  class Chrome160Tool {
+    get name() { return 'search_catalog'; }
+    get description() { return 'Search products'; }
+    get inputSchema() { return { type: 'object', properties: { q: { type: 'string' } } }; }
+    get source() { return 'declarative'; }
+  }
+  const toolInstance = new Chrome160Tool();
+  assert.equal(JSON.stringify(toolInstance), '{}');
+
+  let capturedCode = '';
+  const context = {
+    command: async (action, args) => {
+      if (action === 'snapshot') return { ok: true, data: { tree_text: 'ok' } };
+      if (action === 'motion_test') return { ok: true, data: { value: { duration_ms: 200 } } };
+      if (action === 'evaluate' && args.code.includes('getTools')) {
+        capturedCode = args.code;
+        const savedDoc = globalThis.document;
+        try {
+          globalThis.document = {
+            modelContext: {
+              getTools: () => [toolInstance],
+              waitForToolsUntil: () => {},
+            },
+          };
+          const value = await (0, eval)(capturedCode);
+          return { ok: true, data: { value } };
+        } finally {
+          globalThis.document = savedDoc;
+        }
+      }
+      return { ok: true, data: { value: { found: true } } };
+    },
+  };
+
+  const out = await audit_frontend({ selector: '#app' }, context);
+  assert.match(capturedCode, /getTools/);
+  assert.deepEqual(out.probe_webmcp, {
+    available: true,
+    documentModelContext: true,
+    navigatorModelContext: false,
+    count: 1,
+    tools: [
+      {
+        name: 'search_catalog',
+        description: 'Search products',
+        inputSchema: { type: 'object', properties: { q: { type: 'string' } } },
+        source: 'declarative',
+      },
+    ],
+    hasWaitForToolsUntil: true,
+  });
+});

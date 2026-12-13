@@ -1024,7 +1024,7 @@ export function pageResolveClick(selector, options = {}) {
 }
 
 
-export function pageResolveFill(selector, value) {
+export function pageResolveFill(selector, value, options = {}) {
   const getShadowRoot = (el) => {
     if (!el || el.nodeType !== 1) return null;
     if (el.shadowRoot) return el.shadowRoot;
@@ -1202,12 +1202,44 @@ export function pageResolveFill(selector, value) {
     : findDeep(document, selector);
   if (!el) return { success: false, notFound: true, error: `Element not found: ${selector}` };
   if (!el.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
+  if (el.disabled === true || el.getAttribute?.('aria-disabled') === 'true') {
+    return { success: false, blocked: 'disabled', error: `Element is disabled: ${selector}` };
+  }
+  if (el.readOnly === true || el.hasAttribute?.('readonly') || el.getAttribute?.('aria-readonly') === 'true') {
+    return { success: false, blocked: 'readonly', error: `Element is readOnly: ${selector}` };
+  }
   el.focus();
   const win = el.ownerDocument?.defaultView || window;
+  const normFill = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
   if (el.isContentEditable) {
+    if (options?.preferCdp) {
+      try {
+        const doc = el.ownerDocument || document;
+        const sel = win.getSelection?.();
+        if (sel && typeof doc.createRange === 'function') {
+          const range = doc.createRange();
+          range.selectNodeContents(el);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+      } catch {}
+      el.innerText = '';
+      el.dispatchEvent(new win.Event('input', { bubbles: true }));
+      return { success: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable', needsCdpInsert: true };
+    }
     el.innerText = value;
     el.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: value, inputType: 'insertText' }));
     el.dispatchEvent(new win.Event('change', { bubbles: true }));
+    const expected = normFill(value);
+    const actual = normFill(el.innerText ?? el.textContent ?? '');
+    if (expected.length > 0 && actual !== expected) {
+      return {
+        success: false,
+        ok: false,
+        error: 'fill_verify_failed',
+        detail: `ContentEditable readback mismatch for ${selector}`,
+      };
+    }
     return { success: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable' };
   }
   if (el.tagName === 'SELECT') {
@@ -1429,6 +1461,18 @@ export function pageFillFormLocal(fields, stopOnError = true) {
       if (stopOnError) return { ok: false, results, failed: err };
       continue;
     }
+    if (el.disabled === true || el.getAttribute?.('aria-disabled') === 'true') {
+      const err = { index: i, selector: sel, ok: false, blocked: 'disabled', error: `Element is disabled: ${sel}` };
+      results.push(err);
+      if (stopOnError) return { ok: false, results, failed: err };
+      continue;
+    }
+    if (el.readOnly === true || el.hasAttribute?.('readonly') || el.getAttribute?.('aria-readonly') === 'true') {
+      const err = { index: i, selector: sel, ok: false, blocked: 'readonly', error: `Element is readOnly: ${sel}` };
+      results.push(err);
+      if (stopOnError) return { ok: false, results, failed: err };
+      continue;
+    }
     const win = el.ownerDocument?.defaultView || window;
     el.focus();
     if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
@@ -1441,6 +1485,15 @@ export function pageFillFormLocal(fields, stopOnError = true) {
       el.innerText = val;
       el.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: val, inputType: 'insertText' }));
       el.dispatchEvent(new win.Event('change', { bubbles: true }));
+      const normFill = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+      const expected = normFill(val);
+      const actual = normFill(el.innerText ?? el.textContent ?? '');
+      if (expected.length > 0 && actual !== expected) {
+        const err = { index: i, selector: sel, ok: false, error: 'fill_verify_failed' };
+        results.push(err);
+        if (stopOnError) return { ok: false, results, failed: err };
+        continue;
+      }
       results.push({ index: i, selector: sel, ok: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable' });
       continue;
     }
@@ -2086,6 +2139,12 @@ export function pagePrepareTypeFocus(selector, clearFirst = true) {
     : findDeep(document, selector);
   if (!el) return { success: false, notFound: true, error: `Element not found: ${selector}` };
   if (!el.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
+  if (el.disabled === true || el.getAttribute?.('aria-disabled') === 'true') {
+    return { success: false, blocked: 'disabled', error: `Element is disabled: ${selector}` };
+  }
+  if (el.readOnly === true || el.hasAttribute?.('readonly') || el.getAttribute?.('aria-readonly') === 'true') {
+    return { success: false, blocked: 'readonly', error: `Element is readOnly: ${selector}` };
+  }
   const win = el.ownerDocument?.defaultView || window;
   const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
   if (!rect || rect.top < 0 || rect.bottom > (win.innerHeight || 0) || rect.left < 0 || rect.right > (win.innerWidth || 0)) {
@@ -2094,7 +2153,28 @@ export function pagePrepareTypeFocus(selector, clearFirst = true) {
   el.focus();
   if (clearFirst) {
     if (el.isContentEditable) {
+      try {
+        const doc = el.ownerDocument || document;
+        const sel = win.getSelection?.();
+        if (sel && typeof doc.createRange === 'function') {
+          const range = doc.createRange();
+          range.selectNodeContents(el);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+      } catch {}
       el.innerText = '';
+      try {
+        const doc = el.ownerDocument || document;
+        const sel = win.getSelection?.();
+        if (sel && typeof doc.createRange === 'function') {
+          const range = doc.createRange();
+          range.selectNodeContents(el);
+          range.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+      } catch {}
       el.dispatchEvent(new win.Event('input', { bubbles: true }));
     } else if (el.tagName === 'SELECT') {
       // Selects are value controls. They cannot receive text input events, and
@@ -2455,9 +2535,75 @@ export function pageScrollByDelta(deltaY, steps = 1, intervalMs = 35) {
   })();
 }
 
+export function pageVerifyContentEditable(selector, expectedValue) {
+  const getShadowRoot = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        return chrome.dom.openOrClosedShadowRoot(el) || null;
+      }
+    } catch {}
+    return null;
+  };
+  const findDeepLocal = (rootNode, sel) => {
+    if (!rootNode || !sel) return null;
+    if (sel.includes('>>>')) {
+      const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
+      let cur = rootNode;
+      for (const part of parts) {
+        cur = findDeepLocal(getShadowRoot(cur) || cur, part);
+        if (!cur) return null;
+      }
+      return cur;
+    }
+    if (typeof rootNode.querySelector === 'function') {
+      try {
+        const direct = rootNode.querySelector(sel);
+        if (direct) return direct;
+      } catch {}
+    }
+    const queue = [];
+    const rootSr = getShadowRoot(rootNode);
+    if (rootSr) queue.push(rootSr);
+    if (typeof rootNode.querySelectorAll === 'function') {
+      const all = rootNode.querySelectorAll('*');
+      for (let i = 0; i < all.length; i++) {
+        const sr = getShadowRoot(all[i]);
+        if (sr) queue.push(sr);
+      }
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const sr = queue[i];
+      try {
+        const hit = sr.querySelector(sel);
+        if (hit) return hit;
+      } catch {}
+      const nested = sr.querySelectorAll('*');
+      for (let j = 0; j < nested.length; j++) {
+        const sr2 = getShadowRoot(nested[j]);
+        if (sr2) queue.push(sr2);
+      }
+    }
+    return null;
+  };
+  const el = selector.startsWith('@e')
+    ? window.__tabbeamRefs?.get(selector)
+    : (typeof findDeep === 'function' ? findDeep(document, selector) : findDeepLocal(document, selector));
+  if (!el || !el.isConnected) return { ok: false, success: false, error: `Element detached after fill: ${selector}` };
+  const normFill = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+  const expected = normFill(expectedValue);
+  const actual = normFill(el.innerText ?? el.textContent ?? '');
+  if (expected.length > 0 && actual !== expected) {
+    return { ok: false, success: false, error: 'fill_verify_failed', actual, expected };
+  }
+  return { ok: true, success: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable', actual };
+}
+
 export function pageScrollUntil(opts = {}) {
   const untilSelector = typeof opts?.until_selector === 'string' ? opts.until_selector.trim() : '';
   const untilText = typeof opts?.until_text === 'string' ? opts.until_text : '';
+  const containerSelector = typeof opts?.selector === 'string' ? opts.selector.trim() : '';
   const rawMax = Number(opts?.max_scrolls);
   const maxScrolls = Math.min(30, Math.max(1, Number.isFinite(rawMax) ? Math.round(rawMax) : 10));
   const rawInterval = Number(opts?.interval_ms);
@@ -2637,7 +2783,11 @@ export function pageScrollUntil(opts = {}) {
     }
     return null;
   };
+  const explicitContainer = containerSelector
+    ? (containerSelector.startsWith('@e') ? window.__tabbeamRefs?.get(containerSelector) : findDeep(document, containerSelector))
+    : null;
   const findScrollable = () => {
+    if (explicitContainer) return explicitContainer;
     const docEl = document.scrollingElement || document.documentElement;
     if (docEl && docEl.scrollHeight > (window.innerHeight || 0) + 1) return null;
     let best = null;
@@ -2665,6 +2815,13 @@ export function pageScrollUntil(opts = {}) {
       if (!bodyText.includes(untilText)) return false;
     }
     return Boolean(untilSelector || untilText);
+  };
+  const readPosAndHeight = () => {
+    const container = findScrollable();
+    const docEl = document.scrollingElement || document.documentElement || {};
+    const top = container ? Number(container.scrollTop || 0) : Number(window.scrollY || docEl.scrollTop || 0);
+    const height = container ? Number(container.scrollHeight || 0) : Number(docEl.scrollHeight || 0);
+    return { top, height };
   };
   const readMetrics = () => {
     const container = findScrollable();
@@ -2704,26 +2861,56 @@ export function pageScrollUntil(opts = {}) {
 
   return (async () => {
     if (!untilSelector && !untilText) {
-      return { success: false, matched: false, scrolls: 0, error: 'Specify until_selector or until_text' };
+      return { ok: false, success: false, matched: false, stalled: false, scrolls: 0, error: 'Specify until_selector or until_text' };
+    }
+    if (containerSelector && (!explicitContainer || explicitContainer.isConnected === false)) {
+      return { ok: false, success: false, matched: false, stalled: false, scrolls: 0, error: `Scroll container not found: ${containerSelector}` };
     }
     if (matches()) {
-      return { success: true, matched: true, scrolls: 0, ...readMetrics() };
+      return { ok: true, success: true, matched: true, stalled: false, scrolls: 0, ...readMetrics() };
     }
+    let unchangedStreak = 0;
     for (let i = 1; i <= maxScrolls; i++) {
+      const before = readPosAndHeight();
       stepScroll();
       if (matches()) {
-        return { success: true, matched: true, scrolls: i, ...readMetrics() };
+        return { ok: true, success: true, matched: true, stalled: false, scrolls: i, ...readMetrics() };
       }
       const deadline = Date.now() + intervalMs;
       while (Date.now() < deadline) {
         const waitMs = Math.min(40, Math.max(1, deadline - Date.now()));
         await new Promise((r) => setTimeout(r, waitMs));
         if (matches()) {
-          return { success: true, matched: true, scrolls: i, ...readMetrics() };
+          return { ok: true, success: true, matched: true, stalled: false, scrolls: i, ...readMetrics() };
         }
       }
+      const after = readPosAndHeight();
+      if (Math.abs(after.top - before.top) < 1 && Math.abs(after.height - before.height) < 1) {
+        unchangedStreak += 1;
+      } else {
+        unchangedStreak = 0;
+      }
+      if (unchangedStreak >= 2) {
+        return {
+          ok: false,
+          success: false,
+          matched: false,
+          stalled: true,
+          scrolls: i,
+          error: 'scroll_until_not_found',
+          ...readMetrics(),
+        };
+      }
     }
-    return { success: true, matched: false, scrolls: maxScrolls, ...readMetrics() };
+    return {
+      ok: false,
+      success: false,
+      matched: false,
+      stalled: false,
+      scrolls: maxScrolls,
+      error: 'scroll_until_not_found',
+      ...readMetrics(),
+    };
   })();
 }
 
