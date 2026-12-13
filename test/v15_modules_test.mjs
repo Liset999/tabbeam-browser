@@ -414,6 +414,45 @@ test('scroll-collector deduplicates recycled virtual list DOM across scrolls and
   assert.equal(winRes.count, 3);
   assert.equal(winRes.stalled, true);
   assert.equal(winRes.scrolls, 3);
+
+  // Verify background tabs (document.hidden === true) yield via MessageChannel without calling throttled setTimeout
+  stage = 0;
+  let setTimeoutCalls = 0;
+  const hiddenContext = {
+    command: async (action, args) => {
+      assert.equal(action, 'evaluate');
+      assert.ok(args.timeout_ms >= 15000);
+      const savedDoc = globalThis.document;
+      const savedSetTimeout = globalThis.setTimeout;
+      try {
+        globalThis.setTimeout = () => {
+          setTimeoutCalls += 1;
+          throw new Error('setTimeout must not be called in background tabs (document.hidden === true)');
+        };
+        globalThis.document = {
+          hidden: true,
+          querySelector: (sel) => (sel === '#virtual-list' ? container : null),
+          querySelectorAll: () => [],
+        };
+        const value = await (0, eval)(args.code);
+        return { ok: true, data: { value } };
+      } finally {
+        globalThis.document = savedDoc;
+        globalThis.setTimeout = savedSetTimeout;
+      }
+    },
+  };
+  const hiddenRes = await collect_list({
+    selector: '#virtual-list',
+    key_attr: 'data-id',
+    max_items: 50,
+    max_scrolls: 20,
+    interval_ms: 30,
+  }, hiddenContext);
+  assert.equal(setTimeoutCalls, 0);
+  assert.equal(hiddenRes.count, 6);
+  assert.deepEqual(hiddenRes.items.map((x) => x.key), ['id-1', 'id-2', 'id-3', 'id-4', 'id-5', 'id-6']);
+  assert.equal(hiddenRes.stalled, true);
 });
 
 test('webmcp-bridge discovers Chrome 160 getter tools with waitForToolsUntil and handles call_tool execution + errors', async () => {

@@ -190,6 +190,36 @@ function buildCollectCode({
       }
     };
 
+    const flushMacrotask = () => new Promise((resolve) => {
+      if (typeof MessageChannel === 'function') {
+        try {
+          const mc = new MessageChannel();
+          mc.port1.onmessage = () => {
+            mc.port1.onmessage = null;
+            mc.port1.close?.();
+            mc.port2.close?.();
+            resolve();
+          };
+          mc.port2.postMessage(null);
+          return;
+        } catch {}
+      }
+      Promise.resolve().then(resolve);
+    });
+
+    const waitAfterScroll = async () => {
+      if (waitMs <= 0) {
+        await flushMacrotask();
+        return;
+      }
+      if (typeof document !== 'undefined' && document.hidden === true) {
+        await flushMacrotask();
+        await flushMacrotask();
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    };
+
     extractVisible();
     let { scrollTop: prevTop, scrollHeight: prevHeight } = readMetrics();
     let scrolls = 0;
@@ -199,9 +229,7 @@ function buildCollectCode({
     for (let i = 0; i < maxScrolls && !hitMaxItems; i += 1) {
       scrollOnce();
       scrolls += 1;
-      if (waitMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, waitMs));
-      }
+      await waitAfterScroll();
       extractVisible();
       if (hitMaxItems) break;
 
@@ -254,7 +282,7 @@ export async function collect_list(args = {}, context = {}) {
   const deltaY = Number.isFinite(Number(args.delta_y)) && Number(args.delta_y) !== 0
     ? Math.round(Number(args.delta_y))
     : null;
-  const evalTimeoutMs = Math.min(28000, Math.max(10000, maxScrolls * (intervalMs + 50) + 5000));
+  const evalTimeoutMs = Math.min(28000, Math.max(15000, maxScrolls * (intervalMs + 50) + 5000));
 
   const reply = await command(
     'evaluate',
