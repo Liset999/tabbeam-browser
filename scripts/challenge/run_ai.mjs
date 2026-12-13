@@ -36,16 +36,10 @@ const BASE_AI_TOOLS = [
       parameters: {
         type: 'object',
         properties: {
-          tabId: { type: 'number' },
           interactive: { type: 'boolean' },
-          viewport_only: { type: 'boolean' },
-          collapse_repeats: { type: 'boolean' },
           selector: { type: 'string' },
-          depth: { type: 'number' },
           delta: { type: 'boolean' },
-          format: { type: 'string', enum: ['compact', 'tree'] },
-          max_chars: { type: 'number' },
-          cursor: { type: 'string' },
+          tabId: { type: 'number' },
         },
       },
     },
@@ -54,15 +48,13 @@ const BASE_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'read_page',
-      description: 'Visible page text or mode="structured" JSON summary.',
+      description: 'Page text or mode="structured" JSON.',
       parameters: {
         type: 'object',
         properties: {
-          tabId: { type: 'number' },
           mode: { type: 'string', enum: ['text', 'structured'] },
           max_chars: { type: 'number' },
-          start: { type: 'number' },
-          frame: { type: 'string' },
+          tabId: { type: 'number' },
         },
       },
     },
@@ -71,7 +63,7 @@ const BASE_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'find',
-      description: 'Find elements by text/role/selector; returns @e refs.',
+      description: 'Find by text/role/selector; returns @e ref.',
       parameters: {
         type: 'object',
         properties: {
@@ -86,15 +78,13 @@ const BASE_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'fill',
-      description: 'Fill input/select/contenteditable. type=true for real keydown.',
+      description: 'Fill input/select/contenteditable (type=true for keydown).',
       parameters: {
         type: 'object',
         properties: {
           selector: { type: 'string' },
           value: { type: 'string' },
           type: { type: 'boolean' },
-          clear: { type: 'boolean' },
-          press_enter: { type: 'boolean' },
           tabId: { type: 'number' },
         },
         required: ['selector', 'value'],
@@ -105,15 +95,13 @@ const BASE_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'click',
-      description: 'Click selector/@e. Fails if covered unless force=true. dialog="accept"|"dismiss" for JS confirm.',
+      description: 'Click selector/@e (returns opened_tabs if popup; dialog="accept"|"dismiss" for JS confirm; force=true bypasses occlusion).',
       parameters: {
         type: 'object',
         properties: {
           selector: { type: 'string' },
           force: { type: 'boolean' },
           dialog: { type: 'string', enum: ['accept', 'dismiss'] },
-          prompt_text: { type: 'string' },
-          snapshot: { type: 'boolean' },
           tabId: { type: 'number' },
         },
         required: ['selector'],
@@ -124,7 +112,7 @@ const BASE_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'hover',
-      description: 'Hover element by selector or @e ref.',
+      description: 'Hover selector/@e.',
       parameters: {
         type: 'object',
         properties: {
@@ -138,27 +126,8 @@ const BASE_AI_TOOLS = [
   {
     type: 'function',
     function: {
-      name: 'motion_test',
-      description: 'Trigger click/hover/scroll and capture CSS/WAAPI duration, easing, overshoot, stagger.',
-      parameters: {
-        type: 'object',
-        properties: {
-          action: { type: 'string', enum: ['click', 'hover', 'scroll'] },
-          trigger: { type: 'string' },
-          target: { type: 'string' },
-          duration_ms: { type: 'number' },
-          screenshots: { type: 'boolean' },
-          tabId: { type: 'number' },
-        },
-        required: ['target'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
       name: 'drag',
-      description: 'Mouse drag from source to target or delta_x/delta_y.',
+      description: 'Drag source to target or delta_x/delta_y.',
       parameters: {
         type: 'object',
         properties: {
@@ -166,7 +135,6 @@ const BASE_AI_TOOLS = [
           target: { type: 'string' },
           delta_x: { type: 'number' },
           delta_y: { type: 'number' },
-          steps: { type: 'number' },
           tabId: { type: 'number' },
         },
         required: ['source'],
@@ -177,12 +145,10 @@ const BASE_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'wait_for_download',
-      description: 'Wait for Chrome download; read_text=true returns preview.',
+      description: 'Wait for download; read_text=true returns text.',
       parameters: {
         type: 'object',
         properties: {
-          filename_includes: { type: 'string' },
-          since_ms: { type: 'number' },
           read_text: { type: 'boolean' },
           timeout_ms: { type: 'number' },
         },
@@ -193,12 +159,11 @@ const BASE_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'handle_dialog',
-      description: 'Accept/dismiss active JS alert/confirm/prompt.',
+      description: 'Accept/dismiss JS dialog.',
       parameters: {
         type: 'object',
         properties: {
           action: { type: 'string', enum: ['accept', 'dismiss'] },
-          prompt_text: { type: 'string' },
           tabId: { type: 'number' },
         },
       },
@@ -224,17 +189,15 @@ const BASE_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'scroll',
-      description: 'Scroll to top/bottom/selector or delta_y. Supports until_selector/until_text to scroll until target appears.',
+      description: 'Scroll to top/bottom/selector or delta_y; pass until_selector/until_text to scroll until matched.',
       parameters: {
         type: 'object',
         properties: {
           to: { type: 'string' },
           delta_y: { type: 'number' },
-          steps: { type: 'number' },
           until_selector: { type: 'string' },
           until_text: { type: 'string' },
           max_scrolls: { type: 'integer' },
-          interval_ms: { type: 'integer' },
           tabId: { type: 'number' },
         },
       },
@@ -259,7 +222,7 @@ const BASE_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'upload',
-      description: 'Set file paths on <input type="file">.',
+      description: 'Upload files to <input type="file">.',
       parameters: {
         type: 'object',
         properties: {
@@ -275,13 +238,11 @@ const BASE_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'list_browser_tabs',
-      description: 'List open tabs (filter by query/limit).',
+      description: 'List open tabs.',
       parameters: {
         type: 'object',
         properties: {
           query: { type: 'string' },
-          url_contains: { type: 'string' },
-          current_window_only: { type: 'boolean' },
           limit: { type: 'number' },
         },
       },
@@ -303,13 +264,12 @@ const BASE_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'send_keys',
-      description: 'Send keys or insert text.',
+      description: 'Send keys or text.',
       parameters: {
         type: 'object',
         properties: {
           keys: { type: 'string' },
           text: { type: 'string' },
-          selector: { type: 'string' },
           tabId: { type: 'number' },
         },
       },
@@ -319,13 +279,12 @@ const BASE_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'run_script',
-      description: 'Run a short async JS workflow in one round-trip via page.* (snapshot/readPage/find/click/fill/fillForm/hover/drag/scroll/wait/evaluate/fetchWithCookies) and browser.* (listTabs/attachTab/sleep). Return final concise JSON.',
+      description: 'Optional async JS workflow via page.*/browser.* in one call.',
       parameters: {
         type: 'object',
         properties: {
           code: { type: 'string' },
           tabId: { type: 'number' },
-          timeout_ms: { type: 'number' },
         },
         required: ['code'],
       },
@@ -338,7 +297,7 @@ const BATCH_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'fill_form',
-      description: 'Fill multiple fields in one call and optionally click submit.',
+      description: 'Fill multiple fields and optionally click submit.',
       parameters: {
         type: 'object',
         properties: {
@@ -355,7 +314,6 @@ const BATCH_AI_TOOLS = [
             },
           },
           submit: { type: 'string' },
-          snapshot: { type: 'boolean' },
           tabId: { type: 'number' },
         },
         required: ['fields'],
@@ -366,7 +324,7 @@ const BATCH_AI_TOOLS = [
     type: 'function',
     function: {
       name: 'batch',
-      description: 'Run up to 30 ordered same-tab steps. Use compact=true, capture intermediate reads and include_snapshot=true for a final compact delta.',
+      description: 'Run <=30 same-tab steps (compact=true, capture=true on reads, include_snapshot=true for delta).',
       parameters: {
         type: 'object',
         properties: {
@@ -383,10 +341,7 @@ const BATCH_AI_TOOLS = [
             },
           },
           compact: { type: 'boolean' },
-          include_snapshot: {
-            oneOf: [{ type: 'boolean' }, { type: 'object' }],
-            description: 'Return a final compact delta (true), or supply snapshot options.',
-          },
+          include_snapshot: { type: 'boolean' },
           tabId: { type: 'number' },
         },
         required: ['steps'],
@@ -417,9 +372,9 @@ function median(arr) {
 
 function levelPrompt(levelId, tabId, extra = {}) {
   const grouping = ENABLE_BATCH
-    ? 'When a task involves multiple sequential steps (such as reading a code/token then filling and submitting, scrolling to load then extracting, opening a new tab then filling and submitting, or inspecting styles/animations then filling), prefer combining them in one run_script call (using await page.readPage(), page.fill(), page.click(), page.wait(), etc.) to minimize turns and tokens; otherwise use fill_form or batch.'
-    : 'Prefer combining multi-step read-fill-click-wait flows in one run_script call when possible, or use the individual tools available.';
-  const base = `You are operating tabId=${tabId} via Tabbeam browser tools. Complete the challenge described on the page until you see a "PASS:" status message (or confirm it is impossible with the available tools). Do NOT fabricate success; actually interact with the page and submit through its UI. Tabbeam v1.5 opens your fixture with navigate(wait_until="domcontentloaded", wait_for="body"). ${grouping} Prefer compact snapshot or scoped read_page for ordinary DOM, avoid screenshots. Use wait(selector/text) for readiness instead of fixed sleeps.`;
+    ? 'Combine consecutive same-page actions via fill_form or batch. Use include_snapshot=true on batch when you need the resulting DOM, and capture=true on intermediate read steps. (run_script is also available for custom conditional flows.)'
+    : 'Use the individual tools available (run_script is optional).';
+  const base = `You are operating tabId=${tabId} via Tabbeam browser tools. Complete the challenge described on the page until you see a "PASS:" status message (or confirm it is impossible with the available tools). Do NOT fabricate success; actually interact with the page and submit through its UI. Tabbeam v1.5 opens your fixture with navigate(wait_until="domcontentloaded", wait_for="body"). ${grouping} Prefer compact snapshot or scoped read_page for ordinary DOM, avoid screenshots. Use wait(selector/text) for readiness, scroll(until_selector) for lazy lists, and click's opened_tabs receipt for new tabs.`;
   const extras = {
     L1_long_form: 'Read the full profile brief on the page. Fill every field (including conditional enterprise and invoice fields that appear after selecting enterprise / checking need_invoice). Submit once with the initial coupon code DRAFT-ERR first so the server records the validation error, then read the error message, update coupon_code accordingly, and submit again.',
     L2_controlled_input: 'Fill all 4 controlled fields (#ctrl-title, #ctrl-code, #ctrl-priority, #ctrl-notes) so that real input/change events update internal state, then click #l2-submit.',
