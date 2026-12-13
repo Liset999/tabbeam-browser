@@ -685,7 +685,7 @@ function withFakeTree(root, fn) {
   };
   globalThis.window = {
     innerWidth: 1280, innerHeight: 800,
-    getComputedStyle: (node) => ({ display: 'block', visibility: 'visible', opacity: node.opacity ?? '1' }),
+    getComputedStyle: (node) => ({ display: node.display ?? 'block', visibility: node.visibility ?? 'visible', opacity: node.opacity ?? '1' }),
     HTMLInputElement: class { set value(text) { this._value = text; } get value() { return this._value ?? ''; } },
     Event,
   };
@@ -761,6 +761,40 @@ test('pageResolveClick falls back from a degenerate DummyInput to its select con
     assert.equal(result.success, true);
     assert.equal(result.fallback_from_degenerate, true);
     assert.equal(control.clicked, true);
+    assert.equal(dummy.clicked, undefined);
+  });
+});
+
+test('serialized pageResolveClick redirects transparent DummyInputs to a visible rs-control', () => {
+  const click = Function(`return (${pageResolveClick.toString()})`)();
+  for (const [className, width, height] of [['rs-control', 0.01, 0.19], ['rs-control focused', 0.01, 0.19], ['rs-control', 12, 14]]) {
+    const root = createFakeElement('body');
+    const control = root.append(createFakeElement('div', { class: className }));
+    const dummy = control.append(createFakeElement('input', { id: 'dummy' }, { width, height }));
+    dummy.opacity = '0';
+    withFakeTree(root, (document) => {
+      document.elementFromPoint = () => control;
+      const result = click('#dummy');
+      assert.equal(result.success, true);
+      assert.equal(result.fallback_from_degenerate, true);
+      assert.equal(control.clicked, true);
+      assert.equal(dummy.clicked, undefined);
+    });
+  }
+});
+
+test('pageResolveClick does not redirect display:none or visibility:hidden targets', () => {
+  const root = createFakeElement('body');
+  const control = root.append(createFakeElement('div', { class: 'rs-control' }));
+  const dummy = control.append(createFakeElement('input', { id: 'dummy' }, { width: 0, height: 0 }));
+  dummy.opacity = '0';
+  withFakeTree(root, () => {
+    dummy.display = 'none';
+    assert.equal(pageResolveClick('#dummy').blocked, 'hidden');
+    dummy.display = 'block';
+    dummy.visibility = 'hidden';
+    assert.equal(pageResolveClick('#dummy').blocked, 'hidden');
+    assert.equal(control.clicked, undefined);
     assert.equal(dummy.clicked, undefined);
   });
 });
@@ -967,6 +1001,47 @@ test('snapshot cache key separates aria variants', () => {
   const key = __test.snapshotCacheKey('s', 7, 'https://example.test', { format: 'compact', aria: false });
   const ariaKey = __test.snapshotCacheKey('s', 7, 'https://example.test', { format: 'compact', aria: true });
   assert.notEqual(key, ariaKey);
+});
+
+test('snapshot forwards max_nodes and merges frame canvases without spending nodes on hints', async () => {
+  const tabId = 9510;
+  registerTab(tabId);
+  const session = 'frame-canvas';
+  __test.sessions.set(session, { currentTabId: tabId, tabs: new Map([[tabId, { borrowed: false }]]) });
+  const calls = [];
+  executeScriptOverride = async ({ func, args, target }) => {
+    assert.equal(func, pageSnapshot);
+    calls.push(args[3].max_nodes);
+    const frames = target.allFrames ? [0, 7] : target.frameIds;
+    return frames.map((frameId) => {
+      const root = createFakeElement('body');
+      root.append(createFakeElement('button', { text: `Button ${frameId}` }));
+      root.append(createFakeElement('canvas', {}, frameId ? { width: 600, height: 400 } : { width: 800, height: 100 }));
+      return { frameId, result: withFakeTree(root, () => func(...args)) };
+    });
+  };
+  const snapshot = (max_nodes, extra) => __test.executeCommand('snapshot', { tabId, max_nodes, ...extra }, session);
+  try {
+    const canvas = { count: 2, largest: { width: 600, height: 400 } };
+    const small = await snapshot(1);
+    assert.equal(small.node_limit, 1);
+    assert.doesNotMatch(small.tree_text, /Button 7/);
+    assert.deepEqual(small.canvas_detected, canvas);
+    const larger = await snapshot(2);
+    assert.match(larger.tree_text, /@ef7-1 \[button\] Button 7/);
+    assert.equal(larger.nodes_truncated, undefined);
+    assert.deepEqual(larger.canvas_detected, canvas);
+    const tree = await snapshot(1, { format: 'tree' });
+    assert.equal(tree.tree.length, 1);
+    assert.equal(tree.node_limit, 1);
+    assert.deepEqual(tree.canvas_detected, canvas);
+    await snapshot(3, { ref: '@ef7-1' });
+    assert.deepEqual(calls, [1, 2, 1, 3]);
+  } finally {
+    executeScriptOverride = null;
+    __test.sessions.delete(session);
+    liveTabs.delete(tabId);
+  }
 });
 
 test('pageFind reports exact limits without false truncation and stops before extra refs', () => {

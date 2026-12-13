@@ -952,6 +952,10 @@ function computeSnapshotDelta(sessionName, tabId, optKey, snap, ariaMode) {
         removed_count: removedCount,
       };
 }
+function snapshotNodeLimit(value) {
+  const limit = Number(value);
+  return Number.isInteger(limit) && limit > 0 ? Math.min(limit, 400) : 400;
+}
 function snapshotCacheKey(sessionName, tabId, targetUrl, args = {}) {
   if (args.cursor || args.delta || args.ref) return null;
   return `${sessionName}:${tabId}:${targetUrl || ''}:${JSON.stringify({
@@ -962,6 +966,7 @@ function snapshotCacheKey(sessionName, tabId, targetUrl, args = {}) {
     selector: args.selector || null,
     format: args.format || 'compact',
     aria: Boolean(args.aria),
+    max_nodes: snapshotNodeLimit(args.max_nodes),
     max_chars: args.max_chars || null,
   })}`;
 }
@@ -1323,7 +1328,9 @@ async function executeCommand(action, args, sessionName) {
         };
       }
       const ariaMode = args.format !== 'tree';
+      const NODE_LIMIT = snapshotNodeLimit(args.max_nodes);
       const snapOpts = {
+        max_nodes: NODE_LIMIT,
         interactive: Boolean(args.interactive),
         viewportOnly: Boolean(args.viewport_only),
         collapseRepeats: Boolean(args.collapse_repeats),
@@ -1350,12 +1357,11 @@ async function executeCommand(action, args, sessionName) {
         frameResults.sort((a, b) => a.frameId - b.frameId);
         const main = frameResults.find((f) => f.frameId === 0)?.result || frameResults[0]?.result || { url: '', title: '', tree: [], frames: [] };
         const subFrames = frameResults.filter((f) => f.frameId !== 0 && f.result);
-        const NODE_LIMIT = 400;
         if (!subFrames.length) {
           snap = main;
         } else if (ariaMode) {
           const textParts = main.tree_text ? [main.tree_text] : [];
-          let totalNodes = main.tree_text ? main.tree_text.split('\n').filter(Boolean).length : 0;
+          let totalNodes = main.tree_text?.match(/^@e\d+ /gm)?.length ?? 0;
           let totalCandidates = Number(main.candidates_total || totalNodes);
           let truncatedNodes = Boolean(main.nodes_truncated);
           for (const sub of subFrames) {
@@ -1363,15 +1369,15 @@ async function executeCommand(action, args, sessionName) {
             if (!rawText) continue;
             const rewritten = rawText.replace(/(^|\n)@e(\d+)(?= )/g, `$1@ef${sub.frameId}-$2`);
             const lines = rewritten.split('\n');
-            totalCandidates += Number(sub.result.candidates_total || lines.length);
-            const remaining = Math.max(0, NODE_LIMIT - totalNodes);
-            if (remaining <= 0) {
-              truncatedNodes = true;
-              continue;
-            }
-            const kept = lines.slice(0, remaining);
-            if (lines.length > remaining || sub.result.nodes_truncated) truncatedNodes = true;
-            totalNodes += kept.length;
+            totalCandidates += Number(sub.result.candidates_total ?? lines.length);
+            const kept = lines.filter((line) => {
+              if (!line.startsWith('@e')) return true;
+              if (totalNodes >= NODE_LIMIT) return false;
+              totalNodes++;
+              return true;
+            });
+            if (kept.length < lines.length || sub.result.nodes_truncated) truncatedNodes = true;
+            if (!kept.length) continue;
             textParts.push(`--- iframe frameId=${sub.frameId} (${sub.result.url || ''}) ---\n${kept.join('\n')}`);
           }
           snap = {
@@ -1412,11 +1418,23 @@ async function executeCommand(action, args, sessionName) {
             ...(truncatedNodes ? { nodes_truncated: true, node_limit: NODE_LIMIT, candidates_total: totalCandidates } : {}),
           };
         }
+        if (subFrames.length) {
+          let count = 0;
+          let largest;
+          for (const { result } of frameResults) {
+            const canvas = result?.canvas_detected;
+            if (!canvas) continue;
+            count += canvas.count;
+            const size = canvas.largest;
+            if (!largest || size.width * size.height > largest.width * largest.height) largest = size;
+          }
+          if (largest) snap.canvas_detected = { count, largest };
+        }
       }
       if (args.delta && snap) {
-        const optKey = `${ariaMode ? 'compact' : 'tree'}:${Boolean(snapOpts.interactive)}:${Boolean(snapOpts.viewportOnly)}:${snapOpts.depth ?? ''}:${scopeSelector || ''}:${args.ref || ''}`;
+        const optKey = `${ariaMode ? 'compact' : 'tree'}:${Boolean(snapOpts.interactive)}:${Boolean(snapOpts.viewportOnly)}:${snapOpts.depth ?? ''}:${NODE_LIMIT}:${scopeSelector || ''}:${args.ref || ''}`;
         const deltaResult = computeSnapshotDelta(sessionName, tabId, optKey, snap, ariaMode);
-        if (deltaResult.delta) return deltaResult;
+        if (deltaResult.delta) return snap.canvas_detected ? { ...deltaResult, canvas_detected: snap.canvas_detected } : deltaResult;
         snap = deltaResult;
       }
       if (ariaMode && snap?.tree_text) {
@@ -1438,6 +1456,7 @@ async function executeCommand(action, args, sessionName) {
             truncated: true,
             next_cursor: cursorId,
             frames: snap.frames,
+            ...(snap.canvas_detected ? { canvas_detected: snap.canvas_detected } : {}),
             ...(snap.nodes_truncated
               ? { nodes_truncated: true, node_limit: snap.node_limit, candidates_total: snap.candidates_total }
               : {}),

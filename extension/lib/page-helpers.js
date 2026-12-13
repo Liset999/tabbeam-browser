@@ -961,18 +961,17 @@ export function pageResolveClick(selector, options = {}) {
   if (!target.isConnected) return { success: false, error: `Stale ref (element detached from DOM): ${selector}; re-run snapshot` };
   const force = Boolean(options?.force);
   const win = target.ownerDocument?.defaultView || window;
-  const visible = (node) => {
-    const style = win.getComputedStyle?.(node);
-    return node.getClientRects?.().length !== 0 && (!style || (
-      style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) !== 0
-    ));
-  };
+  const hidden = (style) => style?.display === 'none' || style?.visibility === 'hidden';
+  const visible = (node, style = win.getComputedStyle?.(node)) =>
+    node.getClientRects?.().length !== 0 && !hidden(style) && Number(style?.opacity) !== 0;
+  const targetStyle = win.getComputedStyle?.(target);
   const targetRect = target.getBoundingClientRect?.();
+  const tiny = targetRect && (targetRect.width < 2 || targetRect.height < 2);
   let fallback;
-  if (targetRect && (targetRect.width < 2 || targetRect.height < 2)) {
+  if (!hidden(targetStyle) && (tiny || Number(targetStyle?.opacity) === 0)) {
     for (let parent = target.parentElement; parent; parent = parent.parentElement) {
-      const preferred = parent.matches('[class$="-control"],[role="combobox"],label,button');
-      if (!preferred && !parent.matches('a[href],summary,[role="button"],[onclick]')) continue;
+      const preferred = parent.matches('[role="combobox"],label,button') || /-control(?:\s|$)/.test(parent.className);
+      if (!preferred && !(tiny && parent.matches('a[href],summary,[role="button"],[onclick]'))) continue;
       const box = parent.getBoundingClientRect();
       if (box.width < 4 || box.height < 4 || !visible(parent)) continue;
       if (preferred || !fallback) fallback = parent;
@@ -984,7 +983,7 @@ export function pageResolveClick(selector, options = {}) {
     if ([target, el].some((node) => node.disabled === true || node.getAttribute?.('aria-disabled') === 'true')) {
       return { success: false, blocked: 'disabled', error: `Element is disabled: ${selector}` };
     }
-    if (!visible(el)) {
+    if (!fallback && !visible(target, targetStyle)) {
       return { success: false, blocked: 'hidden', error: `Element is not visible: ${selector}` };
     }
   }
