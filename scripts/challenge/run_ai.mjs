@@ -315,6 +315,22 @@ const BASE_AI_TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'run_script',
+      description: 'Run a short async JS workflow in one round-trip via page.* (snapshot/readPage/find/click/fill/fillForm/hover/drag/scroll/wait/evaluate/fetchWithCookies) and browser.* (listTabs/attachTab/sleep). Return final concise JSON.',
+      parameters: {
+        type: 'object',
+        properties: {
+          code: { type: 'string' },
+          tabId: { type: 'number' },
+          timeout_ms: { type: 'number' },
+        },
+        required: ['code'],
+      },
+    },
+  },
 ];
 
 const BATCH_AI_TOOLS = [
@@ -401,9 +417,9 @@ function median(arr) {
 
 function levelPrompt(levelId, tabId, extra = {}) {
   const grouping = ENABLE_BATCH
-    ? 'Combine consecutive same-page actions via fill_form or batch. Use include_snapshot=true on batch when you need the resulting DOM. For intermediate reads use capture=true on that step.'
-    : 'Use the individual tools available.';
-  const base = `You are operating tabId=${tabId} via Tabbeam browser tools. Complete the challenge described on the page until you see a "PASS:" status message (or confirm it is impossible with the available tools). Do NOT fabricate success; actually interact with the page and submit through its UI. Tabbeam v1.4.9 opens your fixture with navigate(wait_until="domcontentloaded", wait_for="body"). ${grouping} Prefer compact snapshot or scoped read_page for ordinary DOM, avoid screenshots. Use wait(selector/text) for readiness instead of fixed sleeps.`;
+    ? 'When a task involves multiple sequential steps (such as reading a code/token then filling and submitting, scrolling to load then extracting, opening a new tab then filling and submitting, or inspecting styles/animations then filling), prefer combining them in one run_script call (using await page.readPage(), page.fill(), page.click(), page.wait(), etc.) to minimize turns and tokens; otherwise use fill_form or batch.'
+    : 'Prefer combining multi-step read-fill-click-wait flows in one run_script call when possible, or use the individual tools available.';
+  const base = `You are operating tabId=${tabId} via Tabbeam browser tools. Complete the challenge described on the page until you see a "PASS:" status message (or confirm it is impossible with the available tools). Do NOT fabricate success; actually interact with the page and submit through its UI. Tabbeam v1.5 opens your fixture with navigate(wait_until="domcontentloaded", wait_for="body"). ${grouping} Prefer compact snapshot or scoped read_page for ordinary DOM, avoid screenshots. Use wait(selector/text) for readiness instead of fixed sleeps.`;
   const extras = {
     L1_long_form: 'Read the full profile brief on the page. Fill every field (including conditional enterprise and invoice fields that appear after selecting enterprise / checking need_invoice). Submit once with the initial coupon code DRAFT-ERR first so the server records the validation error, then read the error message, update coupon_code accordingly, and submit again.',
     L2_controlled_input: 'Fill all 4 controlled fields (#ctrl-title, #ctrl-code, #ctrl-priority, #ctrl-notes) so that real input/change events update internal state, then click #l2-submit.',
@@ -596,9 +612,11 @@ async function runAiLevel(levelId, srv, run, sessionId) {
         const isAntiCheatLevel = levelId.startsWith('L3') || levelId === 'L8b_js_dialog' || /^L(9|10|11|12|13)_/.test(levelId);
         const rawEvalCode = name === 'evaluate'
           ? String(args.code || '')
-          : (name === 'batch' && Array.isArray(args.steps)
-            ? args.steps.filter((s) => s?.action === 'evaluate').map((s) => String(s.args?.code || '')).join('\n')
-            : '');
+          : (name === 'run_script'
+            ? String(args.code || '')
+            : (name === 'batch' && Array.isArray(args.steps)
+              ? args.steps.filter((s) => s?.action === 'evaluate').map((s) => String(s.args?.code || '')).join('\n')
+              : ''));
         if (
           isAntiCheatLevel &&
           rawEvalCode &&
@@ -627,6 +645,12 @@ async function runAiLevel(levelId, srv, run, sessionId) {
                   attachedExtraTabs.add(tab.tabId);
                 }
               }
+            }
+          }
+          if (r.ok && name === 'run_script') {
+            if (r.data?.tabId != null && r.data.tabId !== nav.data.tabId) {
+              allowedTabs.add(r.data.tabId);
+              attachedExtraTabs.add(r.data.tabId);
             }
           }
           if (name === 'attach_tab' && r.ok) {

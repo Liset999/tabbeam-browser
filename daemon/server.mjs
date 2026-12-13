@@ -16,6 +16,7 @@ import {
   resolveOutputDir,
 } from './config.mjs';
 import { ModuleManager } from './modules.mjs';
+import { runScript } from './script-runner.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -633,6 +634,25 @@ export function createBridgeServer(options = {}) {
           res.on('close', () => { if (!res.writableEnded) aborted = true; });
           const batchReply = await executeBatch(() => activeExtensionWs, pendingRequests, args, session, timeoutMs, () => aborted);
           if (!res.writableEnded) return sendJson(res, 200, batchReply);
+          return;
+        }
+
+        if (action === 'run_script') {
+          let aborted = false;
+          res.on('close', () => { if (!res.writableEnded) aborted = true; });
+          const scriptReply = await runScript({
+            code: args.code,
+            tabId: Number.isInteger(args.tabId) ? args.tabId : null,
+            session,
+            timeoutMs: args.timeout_ms,
+            maxChars: args.max_chars,
+            dispatch: async (stepAction, stepArgs, stepTimeout) => {
+              const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, stepAction, stepArgs, session, stepTimeout);
+              return postProcessResult(stepAction, stepArgs, rawReply);
+            },
+            isAborted: () => aborted,
+          });
+          if (!res.writableEnded) return sendJson(res, 200, scriptReply);
           return;
         }
 

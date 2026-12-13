@@ -103,9 +103,12 @@ test('MCP toolsets and capability groups have measurable payload reductions', as
   const full = (await mcpExchange({ TABBEAM_MCP_TOOLSET: 'full' }, [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }]))[0];
   const motion = (await mcpExchange({ TABBEAM_MCP_TOOLSET: 'slim', TABBEAM_MCP_CAPS: 'motion' }, [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }]))[0];
   assertToolNamePattern([slim, core, full, motion]);
-  assert.ok(slim.result.tools.length < full.result.tools.length); assert.ok(core.result.tools.length < full.result.tools.length); assert.equal(full.result.tools.length, 35);
+  assert.ok(slim.result.tools.length < full.result.tools.length); assert.ok(core.result.tools.length < full.result.tools.length); assert.equal(full.result.tools.length, 36);
   assert.ok(slim.result.tools.some(t => t.name === 'fetch_with_cookies'));
+  assert.ok(slim.result.tools.some(t => t.name === 'run_script'));
+  assert.ok(core.result.tools.some(t => t.name === 'run_script'));
   assert.ok(full.result.tools.some(t => t.name === 'fetch_with_cookies'));
+  assert.ok(full.result.tools.some(t => t.name === 'run_script'));
   assert.ok(JSON.stringify(slim).length < JSON.stringify(full).length); assert.ok(JSON.stringify(core).length < JSON.stringify(full).length);
   assert.ok(motion.result.tools.some(t => t.name === 'motion_test'));
 });
