@@ -16,10 +16,10 @@ export const ALLOWED_PAGE_METHODS = Object.freeze([
 ]);
 
 export const ALLOWED_BROWSER_METHODS = Object.freeze([
-  'listTabs', 'attachTab', 'navigate', 'sleep',
+  'listTabs', 'tabs', 'open', 'close', 'batch', 'attachTab', 'navigate', 'sleep',
 ]);
 
-const SCRIPT_API_HINT = 'NOT Playwright. Use allowed page.* methods or atomic tools (snapshot, click, fill, batch).';
+const SCRIPT_API_HINT = 'NOT Playwright. Use allowed page.* / browser.* methods or atomic tools (snapshot, click, fill, batch).';
 
 function makeScriptError(code, message) {
   const err = new Error(message);
@@ -79,6 +79,7 @@ export async function runScript({
   const deadline = Date.now() + budgetMs;
 
   let currentTabId = Number.isInteger(tabId) ? tabId : null;
+  const tabStack = [];
   let steps = 0;
   let timedOut = false;
   let totalLogChars = 0;
@@ -133,7 +134,15 @@ export async function runScript({
       throw makeScriptError(reply?.error?.code || 'step_failed', errMsg);
     }
     if ((action === 'navigate' || action === 'attach_tab') && Number.isInteger(reply.data?.tabId)) {
+      if (currentTabId !== null && currentTabId !== reply.data.tabId) {
+        tabStack.push(currentTabId);
+      }
       currentTabId = reply.data.tabId;
+    } else if (action === 'close_tab') {
+      const closedTabId = Number.isInteger(stepArgs.tabId) ? stepArgs.tabId : currentTabId;
+      if (closedTabId !== null && closedTabId === currentTabId) {
+        currentTabId = tabStack.length > 0 ? tabStack.pop() : null;
+      }
     }
     return reply.data;
   };
@@ -199,6 +208,25 @@ export async function runScript({
 
   const browser = wrapApiProxy(Object.freeze({
     listTabs: (opts = {}) => callStep('list_browser_tabs', opts, { injectTabId: false }),
+    tabs: (opts = {}) => callStep('list_browser_tabs', opts, { injectTabId: false }),
+    open: (urlOrOpts, opts = {}) => {
+      const navArgs = typeof urlOrOpts === 'object' && urlOrOpts !== null
+        ? { ...urlOrOpts, newTab: true, new_tab: true }
+        : { ...(opts && typeof opts === 'object' ? opts : {}), url: urlOrOpts, newTab: true, new_tab: true };
+      return callStep('navigate', navArgs, { injectTabId: false });
+    },
+    close: (tabIdOrOpts, opts = {}) => {
+      const closeArgs = typeof tabIdOrOpts === 'number'
+        ? { ...(opts && typeof opts === 'object' ? opts : {}), tabId: tabIdOrOpts }
+        : (tabIdOrOpts && typeof tabIdOrOpts === 'object' ? tabIdOrOpts : {});
+      return callStep('close_tab', closeArgs, { injectTabId: true });
+    },
+    batch: (stepsArg, opts = {}) => callStep(
+      'batch',
+      Array.isArray(stepsArg)
+        ? { ...(opts && typeof opts === 'object' ? opts : {}), steps: stepsArg }
+        : stepsArg,
+    ),
     attachTab: (targetTabId) => callStep('attach_tab', { tabId: targetTabId }, { injectTabId: false }),
     navigate: (urlOrOpts, opts = {}) => {
       const navArgs = typeof urlOrOpts === 'object' && urlOrOpts !== null
@@ -291,6 +319,7 @@ export async function runScript({
         message,
         ...(isIllegalApi ? {
           allowed_methods: [...ALLOWED_PAGE_METHODS],
+          allowed_browser_methods: [...ALLOWED_BROWSER_METHODS],
           hint: SCRIPT_API_HINT,
         } : {}),
       },

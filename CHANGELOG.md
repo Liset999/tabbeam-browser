@@ -5,6 +5,7 @@
 - Added `scroll` `until_selector` / `until_text` loop support, automatic `opened_tabs` reporting on `click`, `hover` focus emulation + immediate debugger detach, native `role=` / `loc=role:` Shadow DOM accessible locators, and `fetch_with_cookies` in page MAIN world.
 - Added daemon-side isolated `run_script` VM runner (`daemon/script-runner.mjs`) with `page.*` and `browser.*` helpers, step limit (40), timeout protection, and output truncation (scoped to `TABBEAM_MCP_CAPS=script` and `full` so default `core`/`slim` stay clean).
 - Hardened `run_script` (`script_illegal_api` diagnostics + 2-strike MCP session circuit breaker `script_circuit_open`), fixed HTTP `/command` `module:` origin verification via live `list_tabs`, hardened `contenteditable` CDP/DOM readback verification & `readOnly`/`disabled` guards, added `scroll(until)` container `selector` + 2-strike stall detection (`scroll_until_not_found`), added cross-window `chrome.tabs.onCreated` popup capture on `click`, and upgraded WebMCP probing for Chrome 160 `getTools()`.
+- Added official scenario modules `scroll-collector` (zero-site-hardcoded deduplicated virtual-scroll list collector with 2-strike stall stop) and `webmcp-bridge` (Chrome 160 WebMCP `discover_tools` / `call_tool`), and extended `run_script` `browser.*` helpers (`tabs`, `open`, `close`, `batch`) while keeping `script_illegal_api` protection.
 
 # Changelog
 

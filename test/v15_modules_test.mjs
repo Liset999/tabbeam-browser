@@ -9,6 +9,8 @@ import { WebSocket } from 'ws';
 import { ModuleManager, installModule, removeModule, MODULE_ERROR_CODES } from '../daemon/modules.mjs';
 import { createBridgeServer } from '../daemon/server.mjs';
 import { audit_frontend } from '../modules/frontend-qa/impl.mjs';
+import { collect_list } from '../modules/scroll-collector/impl.mjs';
+import { discover_tools, call_tool } from '../modules/webmcp-bridge/impl.mjs';
 
 function tempDir() { return fs.mkdtempSync(path.join(os.tmpdir(), 'tabbeam-v15-')); }
 function writeModule(dir, name = 'lazy-mod', extra = {}) {
@@ -280,4 +282,167 @@ test('frontend-qa WebMCP probe extracts Chrome 160 Tool getters even when JSON.s
     ],
     hasWaitForToolsUntil: true,
   });
+});
+
+test('scroll-collector deduplicates recycled virtual list DOM across scrolls and stalls after 2 unchanged scrolls', async () => {
+  const manifest = JSON.parse(fs.readFileSync(path.resolve('modules/scroll-collector/manifest.json'), 'utf8'));
+  assert.equal(manifest.version, '1.0.0');
+  assert.ok(!manifest.allowedOrigins.includes('*'));
+  assert.deepEqual(manifest.capabilities, ['dom', 'snapshot']);
+
+  const makeRow = (id, text, href = null) => ({
+    nodeType: 1,
+    innerText: text,
+    closest: () => null,
+    getAttribute: (name) => (name === 'data-id' ? id : null),
+    querySelector: (sel) => (sel === 'a[href]' && href ? { getAttribute: () => href } : null),
+  });
+
+  // Simulate a virtual scroller: each scroll mounts a sliding window and recycles previous rows.
+  let stage = 0;
+  const stages = [
+    { scrollTop: 0, scrollHeight: 600, rows: [makeRow('id-1', 'Alpha  1', '/item/1'), makeRow('id-2', 'Beta 2'), makeRow('id-3', 'Gamma 3')] },
+    { scrollTop: 300, scrollHeight: 900, rows: [makeRow('id-3', 'Gamma 3'), makeRow('id-4', 'Delta 4'), makeRow('id-5', 'Epsilon 5')] },
+    { scrollTop: 600, scrollHeight: 900, rows: [makeRow('id-5', 'Epsilon 5'), makeRow('id-6', 'Zeta 6', '/item/6')] },
+    { scrollTop: 600, scrollHeight: 900, rows: [makeRow('id-5', 'Epsilon 5'), makeRow('id-6', 'Zeta 6', '/item/6')] },
+    { scrollTop: 600, scrollHeight: 900, rows: [makeRow('id-5', 'Epsilon 5'), makeRow('id-6', 'Zeta 6', '/item/6')] },
+  ];
+
+  const container = {
+    nodeType: 1,
+    clientHeight: 300,
+    get scrollTop() { return stages[stage].scrollTop; },
+    get scrollHeight() { return stages[stage].scrollHeight; },
+    scrollBy() { if (stage < stages.length - 1) stage += 1; },
+    dispatchEvent() {},
+    querySelectorAll(sel) {
+      if (sel === '*') return [];
+      return stages[stage].rows;
+    },
+  };
+
+  const context = {
+    command: async (action, args, opts) => {
+      assert.equal(action, 'evaluate');
+      assert.equal(opts.capability, 'dom');
+      const savedDoc = globalThis.document;
+      try {
+        globalThis.document = {
+          querySelector: (sel) => (sel === '#virtual-list' ? container : null),
+          querySelectorAll: () => [],
+        };
+        const value = await (0, eval)(args.code);
+        return { ok: true, data: { value } };
+      } finally {
+        globalThis.document = savedDoc;
+      }
+    },
+  };
+
+  const res = await collect_list({
+    selector: '#virtual-list',
+    key_attr: 'data-id',
+    max_items: 50,
+    max_scrolls: 20,
+    interval_ms: 20,
+  }, context);
+
+  assert.equal(res.count, 6);
+  assert.deepEqual(res.items.map((x) => x.key), ['id-1', 'id-2', 'id-3', 'id-4', 'id-5', 'id-6']);
+  assert.equal(res.items[0].text, 'Alpha 1');
+  assert.equal(res.items[0].href, '/item/1');
+  assert.equal(res.stalled, true);
+  assert.equal(res.truncated, false);
+  assert.equal(res.scrolls, 4);
+
+  stage = 0;
+  const capped = await collect_list({
+    selector: '#virtual-list',
+    key_attr: 'data-id',
+    max_items: 4,
+    max_scrolls: 20,
+    interval_ms: 20,
+  }, context);
+  assert.equal(capped.count, 4);
+  assert.equal(capped.truncated, true);
+  assert.deepEqual(capped.items.map((x) => x.key), ['id-1', 'id-2', 'id-3', 'id-4']);
+});
+
+test('webmcp-bridge discovers Chrome 160 getter tools with waitForToolsUntil and handles call_tool execution + errors', async () => {
+  const manifest = JSON.parse(fs.readFileSync(path.resolve('modules/webmcp-bridge/manifest.json'), 'utf8'));
+  assert.equal(manifest.version, '1.0.0');
+  assert.ok(!manifest.allowedOrigins.includes('*'));
+  assert.deepEqual(manifest.capabilities, ['dom']);
+  assert.deepEqual(manifest.tools.map((t) => t.name), ['discover_tools', 'call_tool']);
+
+  const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
+  assert.ok(pkg.files.includes('modules/scroll-collector/'));
+  assert.ok(pkg.files.includes('modules/webmcp-bridge/'));
+
+  class Chrome160Tool {
+    get name() { return 'create_ticket'; }
+    get description() { return 'Create issue ticket'; }
+    get inputSchema() { return { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] }; }
+    get source() { return 'imperative'; }
+    async execute(input) {
+      return { ticketId: 'T-42', received: input };
+    }
+  }
+  const toolObj = new Chrome160Tool();
+  assert.equal(JSON.stringify(toolObj), '{}');
+
+  let registered = [];
+  let activeModelContext = {
+    getTools: () => registered,
+    waitForToolsUntil: async (pred) => {
+      registered = [toolObj];
+      if (typeof pred === 'function') pred(registered);
+    },
+  };
+
+  const context = {
+    command: async (action, args, opts) => {
+      assert.equal(action, 'evaluate');
+      assert.equal(opts.capability, 'dom');
+      const savedDoc = globalThis.document;
+      try {
+        globalThis.document = activeModelContext ? { modelContext: activeModelContext } : {};
+        const value = await (0, eval)(args.code);
+        return { ok: true, data: { value } };
+      } finally {
+        globalThis.document = savedDoc;
+      }
+    },
+  };
+
+  const disc = await discover_tools({ timeout_ms: 200 }, context);
+  assert.deepEqual(disc, {
+    available: true,
+    documentModelContext: true,
+    navigatorModelContext: false,
+    count: 1,
+    tools: [
+      {
+        name: 'create_ticket',
+        description: 'Create issue ticket',
+        inputSchema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] },
+        source: 'imperative',
+      },
+    ],
+    hasWaitForToolsUntil: true,
+  });
+
+  const execOk = await call_tool({ name: 'create_ticket', arguments: { title: 'Bug report' } }, context);
+  assert.equal(execOk.ok, true);
+  assert.equal(execOk.via, 'tool.execute');
+  assert.deepEqual(execOk.result, { ticketId: 'T-42', received: { title: 'Bug report' } });
+
+  const notFound = await call_tool({ name: 'nonexistent_tool' }, context);
+  assert.equal(notFound.ok, false);
+  assert.equal(notFound.error, 'tool_not_found');
+
+  activeModelContext = null;
+  const unavail = await call_tool({ name: 'create_ticket' }, context);
+  assert.equal(unavail.ok, false);
+  assert.equal(unavail.error, 'webmcp_unavailable');
 });

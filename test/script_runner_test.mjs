@@ -310,3 +310,55 @@ test('MCP run_script circuit breaker resets on success, trips after 2 consecutiv
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('run_script supports browser.open -> page.readPage -> browser.close, browser.tabs, browser.batch, and rejects browser.foo()', async () => {
+  const calls = [];
+  const multiTabRes = await runScript({
+    tabId: 100,
+    code: `
+      const listed = await browser.tabs();
+      const opened = await browser.open('https://example.test/detail');
+      const doc = await page.readPage();
+      const batched = await browser.batch([{ action: 'click', args: { selector: '#next' } }]);
+      await browser.close(opened.tabId);
+      const afterCloseTabId = page.tabId;
+      return { listed, opened, doc, batched, afterCloseTabId };
+    `,
+    dispatch: async (action, args) => {
+      calls.push({ action, args });
+      if (action === 'list_browser_tabs') return { ok: true, data: { tabs: [{ tabId: 100 }] } };
+      if (action === 'navigate') return { ok: true, data: { tabId: 202, url: args.url } };
+      if (action === 'read_page') return { ok: true, data: { text: 'Detail Body', tabId: args.tabId } };
+      if (action === 'batch') return { ok: true, data: { ok: true, steps: 1 } };
+      if (action === 'close_tab') return { ok: true, data: { success: true, closed: true } };
+      return { ok: true, data: {} };
+    },
+  });
+
+  assert.equal(multiTabRes.ok, true);
+  assert.deepEqual(
+    calls.map((c) => c.action),
+    ['list_browser_tabs', 'navigate', 'read_page', 'batch', 'close_tab'],
+  );
+  assert.equal(calls[1].args.url, 'https://example.test/detail');
+  assert.equal(calls[1].args.new_tab, true);
+  assert.equal(calls[1].args.newTab, true);
+  assert.equal(calls[1].args.tabId, undefined);
+  assert.equal(calls[2].args.tabId, 202);
+  assert.equal(calls[3].args.tabId, 202);
+  assert.equal(calls[4].args.tabId, 202);
+  assert.equal(multiTabRes.data.value.doc.text, 'Detail Body');
+  assert.equal(multiTabRes.data.value.afterCloseTabId, 100);
+  assert.equal(multiTabRes.data.steps, 5);
+
+  const illegalBrowser = await runScript({
+    code: 'return browser.foo();',
+    dispatch: async () => ({ ok: true, data: {} }),
+  });
+  assert.equal(illegalBrowser.ok, false);
+  assert.equal(illegalBrowser.error.code, 'script_illegal_api');
+  assert.ok(illegalBrowser.error.allowed_browser_methods.includes('open'));
+  assert.ok(illegalBrowser.error.allowed_browser_methods.includes('close'));
+  assert.ok(illegalBrowser.error.allowed_browser_methods.includes('tabs'));
+  assert.ok(illegalBrowser.error.allowed_browser_methods.includes('batch'));
+});

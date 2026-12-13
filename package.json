@@ -35,6 +35,8 @@
     "CHANGELOG.md",
     "LICENSE",
     "modules/",
+    "modules/scroll-collector/",
+    "modules/webmcp-bridge/",
     "docs/MODULES.md",
     "extension/lib/"
   ],

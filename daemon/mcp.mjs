@@ -688,7 +688,7 @@ const TOOLS = [
   },
   {
     name: 'run_script',
-    description: 'Run a short async JS workflow using page.* (snapshot, readPage, find, click, fill, fillForm, hover, drag, scroll, wait, evaluate, upload, handleDialog, waitForDownload, sendKeys, fetchWithCookies, navigate, tabId, setTab) and browser.* (listTabs, attachTab, navigate, sleep). NOT Playwright — do NOT call page.frames(), page.locator(), page.goto(). Return only the final concise JSON.',
+    description: 'Run a short async JS workflow using page.* (snapshot, readPage, find, click, fill, fillForm, hover, drag, scroll, wait, evaluate, upload, handleDialog, waitForDownload, sendKeys, fetchWithCookies, navigate, tabId, setTab) and browser.* (listTabs, tabs, open, close, batch, attachTab, navigate, sleep). NOT Playwright — do NOT call page.frames(), page.locator(), page.goto(). Return only the final concise JSON.',
     inputSchema: {
       type: 'object',
       properties: {

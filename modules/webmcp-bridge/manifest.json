@@ -1,0 +1,60 @@
+{
+  "name": "webmcp-bridge",
+  "version": "1.0.0",
+  "description": "Chrome 160 native WebMCP tool discovery and zero-CSS invocation bridge",
+  "allowedOrigins": [
+    "http://localhost:*",
+    "https://localhost:*",
+    "http://127.0.0.1:*",
+    "https://127.0.0.1:*"
+  ],
+  "capabilities": [
+    "dom"
+  ],
+  "timeoutMs": 20000,
+  "tools": [
+    {
+      "name": "discover_tools",
+      "description": "Discover Chrome 160 WebMCP tools from document.modelContext or navigator.modelContext",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "timeout_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15000,
+            "description": "Maximum wait time in ms for waitForToolsUntil when no tools are registered yet (default: 2000)"
+          },
+          "tabId": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "call_tool",
+      "description": "Invoke a discovered WebMCP tool by name via tool.execute(args) or modelContext.callTool(name, args)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Exact WebMCP tool name"
+          },
+          "arguments": {
+            "type": "object",
+            "description": "JSON arguments passed to the WebMCP tool"
+          },
+          "tabId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
