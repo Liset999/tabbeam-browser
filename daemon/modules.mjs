@@ -59,6 +59,14 @@ export class ModuleManager {
     this.records = found; return found;
   }
   list(query = '') { this.scan(); const q = String(query).toLowerCase(); return [...this.records.values()].filter(r => !q || r.manifest?.name.toLowerCase().includes(q) || r.manifest?.description?.toLowerCase().includes(q)).map(r => ({ name: r.manifest?.name || path.basename(r.root), version: r.manifest?.version || null, description: r.manifest?.description || '', active: r.active, degraded: r.degraded, error: r.error || null })); }
+  matchOrigin(urlOrOrigin) {
+    this.scan();
+    let origin;
+    try { const parsed = new URL(String(urlOrOrigin)); if (!['http:', 'https:'].includes(parsed.protocol)) return []; origin = parsed.origin; } catch { return []; }
+    return [...this.records.values()]
+      .filter(rec => rec.manifest && !rec.degraded && originAllowed(origin, rec.manifest.allowedOrigins))
+      .map(rec => ({ name: rec.manifest.name, description: rec.manifest.description || '', active: Boolean(rec.active), tools: rec.manifest.tools.map(tool => tool.name) }));
+  }
   get(name) { this.scan(); return this.records.get(name); }
   async activate(name, { approveCdp = this.approveCdp } = {}) {
     const rec = this.get(name); if (!rec?.manifest) return resultError(error(MODULE_ERROR_CODES.MODULE_NOT_FOUND, `Module '${name}' was not found`, name));

@@ -709,6 +709,17 @@ function writeRpc(obj) {
 
 function contextOrigin(args) { return typeof args?.origin === 'string' ? args.origin : ''; }
 
+function addAvailableModules(reply) {
+  if (!reply?.ok) return reply;
+  const url = reply.data?.url || reply.url;
+  if (!url) return reply;
+  const available = moduleManager.matchOrigin(url).filter(module => !module.active);
+  if (!available.length) return reply;
+  if (reply.data && typeof reply.data === 'object') { reply.data.available_modules = available; reply.data.module_hint = 'Call modules_activate(name) to load matching scenario module tools on demand.'; }
+  else { reply.available_modules = available; reply.module_hint = 'Call modules_activate(name) to load matching scenario module tools on demand.'; }
+  return reply;
+}
+
 async function verifiedModuleOrigin(moduleName, args, session) {
   const rec = moduleManager.get(moduleName);
   if (rec?.manifest?.allowedOrigins?.includes('*')) return null;
@@ -780,6 +791,7 @@ async function handleRequest(msg) {
       else if (tool.action === '__modules_deactivate__') { reply = moduleManager.deactivate(args.name); refreshTools(); process.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }) + '\n'); }
       else if (tool.module) { const moduleName = tool.module; const verifiedOrigin = await verifiedModuleOrigin(moduleName, args, session); reply = await moduleManager.call(toolName, args, { origin: verifiedOrigin, capability: args.capability, command: async (action, commandArgs, commandContext = {}) => httpJson('POST', '/command', { action, args: commandArgs, session, origin: commandContext.origin, capability: commandContext.capability }, commandSocketTimeoutMs(action, commandArgs)) }); }
       else reply = tool.action === '__status__' ? await httpJson('GET', '/status', null, 8000) : await httpJson('POST', '/command', { action: tool.action, args, session }, commandSocketTimeoutMs(tool.action, args));
+      if (tool.action === 'navigate' || tool.action === 'attach_tab') reply = addAvailableModules(reply);
 
       const isError = reply?.ok === false;
       return writeRpc({

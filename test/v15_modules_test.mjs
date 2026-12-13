@@ -111,3 +111,23 @@ assert.ok(lines.some(x => x.method === 'notifications/tools/list_changed'));
   const activated = lines.find(x => x.id === 2); assert.ok(activated); const payload = JSON.parse(activated.result.content[0].text); assert.equal(payload.ok, true); assert.deepEqual(payload.tools, ['notify-mod.probe']);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('matchOrigin advertises matching modules without importing implementations', () => {
+  const dir = tempDir();
+  for (const name of ['frontend-qa', 'form-ops']) {
+    const source = path.resolve('modules', name);
+    const target = path.join(dir, name);
+    fs.cpSync(source, target, { recursive: true });
+    fs.writeFileSync(path.join(target, 'impl.mjs'), `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(path.join(target, 'imported'))}, 'yes');`);
+  }
+  const manager = new ModuleManager({ dir });
+  const matches = manager.matchOrigin('http://localhost:5173/app');
+  assert.deepEqual(matches.map(module => module.name).sort(), ['form-ops', 'frontend-qa']);
+  assert.ok(matches.every(module => module.active === false && Array.isArray(module.tools) && module.tools.every(tool => typeof tool === 'string')));
+  assert.equal(fs.existsSync(path.join(dir, 'frontend-qa', 'imported')), false);
+  assert.equal(fs.existsSync(path.join(dir, 'form-ops', 'imported')), false);
+  assert.deepEqual(manager.matchOrigin('https://example.com/'), []);
+  assert.deepEqual(manager.matchOrigin('http://localhost.evil.com:5173/'), []);
+  assert.deepEqual(manager.matchOrigin('file:///tmp/page'), []);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

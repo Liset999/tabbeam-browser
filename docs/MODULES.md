@@ -62,3 +62,5 @@ Activation loads the implementation and makes `<module>.<tool>` appear in MCP `t
 | `chrome.debugger` approval | Accidental debugger/CDP attachment without explicit per-module approval | Page-level authorization, network policy, or a malicious approved module |
 
 The daemon still enforces command allowlists, timeouts, pairing, and extension-side checks. Keep module code small, review it before activation, and grant CDP approval only when the module genuinely needs it.
+
+When `navigate` or `attach_tab` opens an allowed origin, MCP adds a compact `available_modules` hint for matching inactive modules without importing or activating them.
