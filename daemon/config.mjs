@@ -1,6 +1,8 @@
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import fs from 'node:fs';
+import { parsePolicyConfig } from './policy.mjs';
 
 export const DEFAULT_HOST = '127.0.0.1';
 export const DEFAULT_PORT = 10088;
@@ -15,6 +17,16 @@ function readEnv(env, primaryName, legacyName, fallback) {
 
 export function readApiToken(env = process.env) {
   return readEnv(env, 'TABBEAM_BROWSER_API_TOKEN', 'LANBO_BRIDGE_API_TOKEN', '');
+}
+
+export function resolveActionPolicy(env = process.env) {
+  const configured = readEnv(env, 'TABBEAM_ACTION_POLICY', 'TABBEAM_ACTION_POLICY', '');
+  if (!configured) return parsePolicyConfig({ default: 'allow', origins: {} });
+  const raw = configured.trim();
+  let value;
+  if (raw.startsWith('{') || raw.startsWith('[')) value = raw;
+  else value = fs.readFileSync(path.resolve(raw), 'utf8');
+  return parsePolicyConfig(value);
 }
 
 export function resolveDataDir(env = process.env) {

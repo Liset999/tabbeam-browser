@@ -12,10 +12,12 @@ import {
   makeWsUrl,
   readApiToken,
   resolveConfig,
+  resolveActionPolicy,
   resolveDataDir,
   resolveOutputDir,
 } from './config.mjs';
 import { ModuleManager } from './modules.mjs';
+import { evaluateActionPolicy, parsePolicyConfig } from './policy.mjs';
 import { runScript } from './script-runner.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -367,7 +369,7 @@ export function loadPairingTokens({ wsUrl = makeWsUrl(DEFAULT_HOST, DEFAULT_PORT
   return tokens;
 }
 
-async function executeBatch(getActiveWs, pendingRequests, args, session, defaultTimeoutMs, isAborted = () => false) {
+async function executeBatch(getActiveWs, pendingRequests, args, session, defaultTimeoutMs, isAborted = () => false, authorizeStep = async () => null) {
   const steps = args?.steps;
   if (!Array.isArray(steps) || steps.length === 0) {
     return { ok: false, error: { code: 'bad_request', message: 'batch requires a non-empty steps array' } };
@@ -416,6 +418,12 @@ async function executeBatch(getActiveWs, pendingRequests, args, session, default
     const stepArgs = step.args && typeof step.args === 'object' ? { ...step.args } : {};
     if (currentTabId !== null && stepArgs.tabId === undefined && stepAction !== 'navigate' && stepAction !== 'list_browser_tabs') {
       stepArgs.tabId = currentTabId;
+    }
+
+    const denied = await authorizeStep(stepAction, stepArgs);
+    if (denied) {
+      recordFailure(i, stepAction, denied.error);
+      return { ok: false, status: 403, error: denied.error, data: { completed: stepSummaries.filter((item) => item.ok).length, total: steps.length, tabId: currentTabId, failedStep: stepSummaries.at(-1) } };
     }
 
     const wantedTimeout = Number(stepArgs.timeout_ms) > 0
@@ -485,7 +493,10 @@ export function createBridgeServer(options = {}) {
     apiToken = readApiToken(),
     port = DEFAULT_PORT,
     wsUrl = makeWsUrl(DEFAULT_HOST, port),
+    actionPolicy: configuredActionPolicy,
   } = options;
+  const actionPolicy = parsePolicyConfig(configuredActionPolicy ?? resolveActionPolicy());
+  const actionPolicyEnabled = actionPolicy.default !== 'allow' || Object.values(actionPolicy.origins).some((mode) => mode !== 'allow');
   const pairingTokens = configuredPairingTokens || (pairingToken ? [pairingToken] : loadPairingTokens({ wsUrl }));
   const moduleManager = options.moduleManager || new ModuleManager();
   /** @type {import('ws').WebSocket | null} */
@@ -511,6 +522,39 @@ export function createBridgeServer(options = {}) {
     } catch {
       return null;
     }
+  }
+
+  async function authorizeAction(action, args, session, { needsVerifiedOrigin = true } = {}) {
+    if (!actionPolicyEnabled) return null;
+    let origin = '';
+    if (needsVerifiedOrigin && !['module_list', 'module_search', '__modules_list__', '__modules_search__'].includes(action)) {
+      if (action === 'navigate' && args?.url) {
+        try {
+          const target = new URL(args.url);
+          if (['http:', 'https:'].includes(target.protocol)) origin = target.origin;
+        } catch {}
+      }
+      if (!origin) {
+        const listed = await dispatchToExtension(activeExtensionWs, pendingRequests, 'list_tabs', {}, session, 8000);
+        const tabs = listed?.data?.tabs || listed?.tabs || [];
+        const tab = args?.tabId != null
+          ? tabs.find((item) => Number(item.tabId) === Number(args.tabId))
+          : tabs.find((item) => item.active) || tabs[0];
+        try {
+          const url = new URL(tab?.url || '');
+          if (['http:', 'https:'].includes(url.protocol)) origin = url.origin;
+        } catch {}
+      }
+      if (!origin) {
+        return { status: 403, error: { code: 'policy_origin_unverified', message: 'Cannot verify the target tab origin through the Chrome extension.', recoverable: true } };
+      }
+    }
+    const decision = evaluateActionPolicy({ policy: actionPolicy, origin, action, args });
+    if (decision.allowed) return null;
+    return {
+      status: 403,
+      error: { code: decision.code, message: decision.reason, recoverable: true, reason: decision.reason },
+    };
   }
 
   async function doReloadExtension(timeoutMs = 10000) {
@@ -642,9 +686,14 @@ export function createBridgeServer(options = {}) {
         const session = typeof body.session === 'string' && body.session.trim() ? body.session.trim() : 'default';
         const timeoutMs = Number(args.timeout_ms) > 0 ? Math.min(Number(args.timeout_ms) + 10000, 90000) : 45000;
 
-        if (action === 'module_list' || action === 'module_search') return sendJson(res, 200, { ok: true, modules: moduleManager.list(args.query || '') });
-        if (action === 'module_activate') return sendJson(res, 200, await moduleManager.activate(args.name, { approveCdp: args.approve_cdp === true }));
-        if (action === 'module_deactivate') return sendJson(res, 200, moduleManager.deactivate(args.name));
+        if (action === 'module_list' || action === 'module_search' || action === 'module_activate' || action === 'module_deactivate') {
+          const policyAction = action === 'module_list' ? '__modules_list__' : action === 'module_search' ? '__modules_search__' : action;
+          const denied = await authorizeAction(policyAction, args, session);
+          if (denied) return sendJson(res, denied.status, { ok: false, error: denied.error });
+          if (action === 'module_list' || action === 'module_search') return sendJson(res, 200, { ok: true, modules: moduleManager.list(args.query || '') });
+          if (action === 'module_activate') return sendJson(res, 200, await moduleManager.activate(args.name, { approveCdp: args.approve_cdp === true }));
+          return sendJson(res, 200, moduleManager.deactivate(args.name));
+        }
         if (action.startsWith('module:')) {
           const qualified = action.slice('module:'.length);
           const sep = qualified.indexOf('__');
@@ -657,18 +706,25 @@ export function createBridgeServer(options = {}) {
             origin: verifiedOrigin,
             capability: safeArgs.capability,
             command: async (cmdAction, cmdArgs = {}) => {
-              const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, cmdAction, cmdArgs, session, timeoutMs);
-              return postProcessResult(cmdAction, cmdArgs, rawReply);
+              const controlledArgs = { ...cmdArgs, confirm_destructive: safeArgs.confirm_destructive === true };
+              const denied = await authorizeAction(cmdAction, controlledArgs, session);
+              if (denied) throw Object.assign(new Error(denied.error.message), denied.error);
+              const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, cmdAction, controlledArgs, session, timeoutMs);
+              return postProcessResult(cmdAction, controlledArgs, rawReply);
             },
           });
+          if (['policy_read_only_blocked', 'policy_confirmation_required', 'policy_origin_unverified'].includes(modReply?.error?.code)) {
+            return sendJson(res, 403, modReply);
+          }
           return sendJson(res, 200, modReply);
         }
 
         if (action === 'batch') {
           let aborted = false;
           res.on('close', () => { if (!res.writableEnded) aborted = true; });
-          const batchReply = await executeBatch(() => activeExtensionWs, pendingRequests, args, session, timeoutMs, () => aborted);
-          if (!res.writableEnded) return sendJson(res, 200, batchReply);
+          const batchReply = await executeBatch(() => activeExtensionWs, pendingRequests, args, session, timeoutMs, () => aborted,
+            (stepAction, stepArgs) => authorizeAction(stepAction, stepArgs, session));
+          if (!res.writableEnded) return sendJson(res, batchReply.status || 200, batchReply);
           return;
         }
 
@@ -682,15 +738,21 @@ export function createBridgeServer(options = {}) {
             timeoutMs: args.timeout_ms,
             maxChars: args.max_chars,
             dispatch: async (stepAction, stepArgs, stepTimeout) => {
-              const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, stepAction, stepArgs, session, stepTimeout);
-              return postProcessResult(stepAction, stepArgs, rawReply);
+              const controlledArgs = { ...stepArgs, confirm_destructive: args.confirm_destructive === true };
+              const denied = await authorizeAction(stepAction, controlledArgs, session);
+              if (denied) return { ok: false, error: denied.error, status: 403 };
+              const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, stepAction, controlledArgs, session, stepTimeout);
+              return postProcessResult(stepAction, controlledArgs, rawReply);
             },
             isAborted: () => aborted,
           });
-          if (!res.writableEnded) return sendJson(res, 200, scriptReply);
+          const policyDenied = ['policy_read_only_blocked', 'policy_confirmation_required', 'policy_origin_unverified'].includes(scriptReply?.error?.code);
+          if (!res.writableEnded) return sendJson(res, policyDenied ? 403 : 200, scriptReply);
           return;
         }
 
+        const denied = await authorizeAction(action, args, session);
+        if (denied) return sendJson(res, 403, { ok: false, error: denied.error });
         const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, action, args, session, timeoutMs);
         const finalReply = postProcessResult(action, args, rawReply);
         return sendJson(res, 200, finalReply);
