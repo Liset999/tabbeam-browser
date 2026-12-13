@@ -1,12 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { pathToFileURL } from 'node:url';
 import crypto from 'node:crypto';
+import vm from 'node:vm';
 
 export const MODULES_DIR = process.env.TABBEAM_MODULES_DIR ? path.resolve(process.env.TABBEAM_MODULES_DIR) : path.join(os.homedir(), '.tabbeam', 'modules');
 export const MODULE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
-export const MODULE_ERROR_CODES = Object.freeze({ MODULE_NOT_FOUND: 'module_not_found', MODULE_NOT_ACTIVE: 'module_not_active', MODULE_INVALID: 'module_invalid', CAPABILITY_DENIED: 'capability_denied', ORIGIN_DENIED: 'origin_denied', CDP_NOT_APPROVED: 'cdp_not_approved', TOOL_NOT_FOUND: 'module_tool_not_found', MODULE_TIMEOUT: 'module_timeout', MODULE_DEGRADED: 'module_degraded' });
+export const MODULE_ERROR_CODES = Object.freeze({ MODULE_NOT_FOUND: 'module_not_found', MODULE_NOT_ACTIVE: 'module_not_active', MODULE_INVALID: 'module_invalid', MODULE_SANDBOX_VIOLATION: 'module_sandbox_violation', ORIGIN_POLICY_REJECTED: 'origin_policy_rejected', CAPABILITY_DENIED: 'capability_denied', ORIGIN_DENIED: 'origin_denied', CDP_NOT_APPROVED: 'cdp_not_approved', TOOL_NOT_FOUND: 'module_tool_not_found', MODULE_TIMEOUT: 'module_timeout', MODULE_DEGRADED: 'module_degraded' });
+
+const SANDBOX_SYNC_TIMEOUT_MS = 1000;
+const SAFE_GLOBALS = ['AbortController', 'Array', 'Boolean', 'Date', 'Error', 'JSON', 'Map', 'Math', 'Number', 'Object', 'Promise', 'RegExp', 'Set', 'String', 'Symbol', 'TypeError', 'WeakMap', 'WeakSet', 'globalThis', 'isFinite', 'isNaN', 'parseFloat', 'parseInt'];
+const LOOPBACK_DYNAMIC_ORIGIN_RE = /^https?:\/\/(?:localhost|127\.0\.0\.1):\*$/;
 
 function error(code, message, module = null, version = null, recoverable = false, details = undefined) {
   return { code, message, module, version, recoverable, traceId: crypto.randomUUID(), ...(details ? { details } : {}) };
@@ -17,14 +21,12 @@ function validOrigin(origin) {
   try { const u = new URL(origin); return ['http:', 'https:'].includes(u.protocol) && u.origin === origin; } catch { return false; }
 }
 function originAllowed(origin, allowed) {
-  const hasWildcard = allowed.includes('*');
-  if (!origin) return hasWildcard;
+  if (!origin) return false;
   let actual;
   try { actual = new URL(origin); } catch { return false; }
   if (!['http:', 'https:'].includes(actual.protocol) || !actual.hostname) return false;
   return allowed.some((candidate) => {
-    if (candidate === '*') return true;
-    const dynamic = /^https?:\/\/(localhost|127\.0\.0\.1):\*$/.exec(candidate);
+    const dynamic = LOOPBACK_DYNAMIC_ORIGIN_RE.test(candidate);
     try {
       const expected = new URL(dynamic ? candidate.replace(':*', '') : candidate);
       if (actual.protocol !== expected.protocol || actual.hostname !== expected.hostname) return false;
@@ -37,7 +39,39 @@ function validManifest(m) {
   if (!m || typeof m !== 'object' || !validName(m.name)) throw new Error('manifest.name must match /^[a-z0-9][a-z0-9-]{0,63}$/');
   if (!m.version) throw new Error('manifest.version is required');
   if (!Array.isArray(m.allowedOrigins) || !Array.isArray(m.capabilities) || !Array.isArray(m.tools)) throw new Error('manifest.allowedOrigins, capabilities and tools must be arrays');
-  return { ...m, name: m.name, capabilities: m.capabilities.map(String), allowedOrigins: m.allowedOrigins.map(String), tools: m.tools.map(t => typeof t === 'string' ? { name: t } : t), timeoutMs: Number(m.timeoutMs) || 30000 };
+  const allowedOrigins = m.allowedOrigins.map(String);
+  if (allowedOrigins.some((origin) => origin.includes('*') && !LOOPBACK_DYNAMIC_ORIGIN_RE.test(origin))) {
+    throw Object.assign(new Error('Wildcard host origins are not allowed'), { code: MODULE_ERROR_CODES.ORIGIN_POLICY_REJECTED });
+  }
+  if (allowedOrigins.some((origin) => !LOOPBACK_DYNAMIC_ORIGIN_RE.test(origin) && !validOrigin(origin))) throw new Error('manifest.allowedOrigins entries must be exact HTTP or HTTPS origins or approved loopback dynamic ports');
+  return { ...m, name: m.name, capabilities: m.capabilities.map(String), allowedOrigins, tools: m.tools.map(t => typeof t === 'string' ? { name: t } : t), timeoutMs: Number(m.timeoutMs) || 30000 };
+}
+
+function compileModule(source, name) {
+  if (/\bimport\s*\(/.test(source) || /\bimport\b\s*(?!\()/.test(source) || /\brequire\s*\(/.test(source)) {
+    throw Object.assign(new Error(`Module '${name}' uses a forbidden import or require form`), { code: MODULE_ERROR_CODES.MODULE_SANDBOX_VIOLATION });
+  }
+  const exports = [];
+  let body = source.replace(/\bexport\s+(async\s+function|function)\s+([A-Za-z_$][\w$]*)/g, (_match, declaration, exportName) => {
+    exports.push(`${JSON.stringify(exportName)}: ${exportName}`);
+    return `${declaration} ${exportName}`;
+  });
+  body = body.replace(/\bexport\s+const\s+([A-Za-z_$][\w$]*)\s*=/g, (_match, exportName) => {
+    exports.push(`${JSON.stringify(exportName)}: ${exportName}`);
+    return `const ${exportName} =`;
+  });
+  body = body.replace(/\bexport\s+default\s+/g, () => {
+    exports.push('"default": __tabbeamDefaultExport');
+    return 'const __tabbeamDefaultExport = ';
+  });
+  const context = vm.createContext({}, { codeGeneration: { strings: false, wasm: false } });
+  const bootstrap = new vm.Script(`for (const key of Object.getOwnPropertyNames(globalThis)) if (!${JSON.stringify(SAFE_GLOBALS)}.includes(key)) { try { delete globalThis[key]; } catch {} }`);
+  bootstrap.runInContext(context, { timeout: SANDBOX_SYNC_TIMEOUT_MS });
+  const script = new vm.Script(`(() => { "use strict"; ${body}\n; return { ${exports.join(', ')} }; })()`, { filename: `${name}/impl.mjs` });
+  const impl = script.runInContext(context, { timeout: SANDBOX_SYNC_TIMEOUT_MS });
+  const invocation = new vm.Script(`(fn, argsJson, manifestJson, moduleName, commandBridge, logBridge) => { const unwrap = (json) => { const value = JSON.parse(json); if (value && value.__tabbeamBridgeError) throw Object.assign(new Error(value.__tabbeamBridgeError.message), { code: value.__tabbeamBridgeError.code }); return value; }; const command = (...args) => Promise.resolve(commandBridge(JSON.stringify(args))).then(unwrap); const log = (...args) => Promise.resolve(logBridge(JSON.stringify(args))).then(unwrap); return fn(JSON.parse(argsJson), { module: moduleName, manifest: JSON.parse(manifestJson), command, log }); }`).runInContext(context, { timeout: SANDBOX_SYNC_TIMEOUT_MS });
+  const runner = new vm.Script('__tabbeamInvocation(__tabbeamFn, __tabbeamArgsJson, __tabbeamManifestJson, __tabbeamModuleName, __tabbeamCommandBridge, __tabbeamLogBridge)');
+  return { impl, invocation, runner, context };
 }
 
 export class ModuleManager {
@@ -53,8 +87,8 @@ export class ModuleManager {
       try {
         const manifest = validManifest(JSON.parse(fs.readFileSync(file, 'utf8')));
         const old = this.records.get(manifest.name);
-        found.set(manifest.name, { root, manifest, active: Boolean(old?.active), impl: old?.impl || null, failures: old?.failures || 0, degraded: Boolean(old?.degraded), reason: old?.reason || null, cdpApproved: Boolean(old?.cdpApproved) });
-      } catch (e) { found.set(entry.name, { root, manifest: null, active: false, error: e.message, failures: 0, degraded: false, cdpApproved: false }); }
+        found.set(manifest.name, { root, manifest, active: Boolean(old?.active), impl: old?.impl || null, sandbox: old?.sandbox || null, failures: old?.failures || 0, degraded: Boolean(old?.degraded), reason: old?.reason || null, cdpApproved: Boolean(old?.cdpApproved) });
+      } catch (e) { found.set(entry.name, { root, manifest: null, active: false, error: e.message, errorCode: e.code || MODULE_ERROR_CODES.MODULE_INVALID, failures: 0, degraded: false, cdpApproved: false }); }
     }
     this.records = found; return found;
   }
@@ -69,10 +103,10 @@ export class ModuleManager {
   }
   get(name) { this.scan(); return this.records.get(name); }
   async activate(name, { approveCdp = this.approveCdp } = {}) {
-    const rec = this.get(name); if (!rec?.manifest) return resultError(error(MODULE_ERROR_CODES.MODULE_NOT_FOUND, `Module '${name}' was not found`, name));
+    const rec = this.get(name); if (!rec?.manifest) return resultError(error(rec?.errorCode || MODULE_ERROR_CODES.MODULE_NOT_FOUND, rec?.error || `Module '${name}' was not found`, name));
     if (rec.manifest.capabilities.includes('cdp') && !approveCdp) return resultError(error(MODULE_ERROR_CODES.CDP_NOT_APPROVED, `Module '${name}' requests chrome.debugger approval`, name, rec.manifest.version, true));
     if (rec.manifest.capabilities.includes('cdp')) rec.cdpApproved = true;
-    if (!rec.impl) { try { rec.impl = await import(`${pathToFileURL(path.join(rec.root, 'impl.mjs')).href}?v=${Date.now()}`); } catch (e) { return resultError(error(MODULE_ERROR_CODES.MODULE_INVALID, `Cannot load module '${name}': ${e.message}`, name, rec.manifest.version)); } }
+    if (!rec.impl) { try { const source = fs.readFileSync(path.join(rec.root, 'impl.mjs'), 'utf8'); rec.sandbox = compileModule(source, name); rec.impl = rec.sandbox.impl; } catch (e) { return resultError(error(e.code || MODULE_ERROR_CODES.MODULE_INVALID, `Cannot load module '${name}': ${e.message}`, name, rec.manifest.version)); } }
     rec.active = true; rec.degraded = false; rec.reason = null; rec.failures = 0; return { ok: true, module: { name, version: rec.manifest.version }, tools: rec.manifest.tools.map(t => `${name}__${t.name}`) };
   }
   deactivate(name) { const rec = this.get(name); if (!rec) return resultError(error(MODULE_ERROR_CODES.MODULE_NOT_FOUND, `Module '${name}' was not found`, name)); rec.active = false; return { ok: true, module: name }; }
@@ -90,7 +124,7 @@ export class ModuleManager {
     const rawQualified = String(qualified); const separator = rawQualified.indexOf('__'); const dot = rawQualified.indexOf('.'); const splitAt = separator >= 0 ? separator : dot; const name = splitAt >= 0 ? rawQualified.slice(0, splitAt) : rawQualified; const toolName = splitAt >= 0 ? rawQualified.slice(splitAt + (separator >= 0 ? 2 : 1)) : ''; const rec = this.get(name);
     const auth = this.authorize(name, context.origin, context.capability); if (auth) return resultError(auth);
     const spec = rec?.manifest?.tools.find(t => t.name === toolName); if (!spec) return resultError(error(MODULE_ERROR_CODES.TOOL_NOT_FOUND, `Tool '${qualified}' was not found`, name, rec?.manifest?.version));
-    const fn = rec.impl?.[toolName] || rec.impl?.tools?.[toolName]; if (typeof fn !== 'function') return resultError(error(MODULE_ERROR_CODES.MODULE_INVALID, `Tool '${toolName}' has no implementation`, name, rec.manifest.version));
+    const fn = rec.impl?.[toolName] || rec.impl?.tools?.[toolName] || rec.impl?.default; if (typeof fn !== 'function') return resultError(error(MODULE_ERROR_CODES.MODULE_INVALID, `Tool '${toolName}' has no implementation`, name, rec.manifest.version));
     const command = async (action, commandArgs = {}, options = {}) => {
       const capability = options.capability || action;
       const denied = this.authorize(name, options.origin || context.origin, capability);
@@ -98,9 +132,40 @@ export class ModuleManager {
       if (typeof context.command !== 'function') throw Object.assign(new Error('context.command is unavailable'), { code: 'command_unavailable' });
       return context.command(action, commandArgs, { ...options, origin: options.origin || context.origin, capability });
     };
-    const fnContext = { ...context, module: name, manifest: rec.manifest, command };
-    const timeout = Math.min(Number(spec.timeoutMs) || rec.manifest.timeoutMs || this.globalTimeoutMs, this.globalTimeoutMs);
-    try { const value = await Promise.race([Promise.resolve(fn(args, fnContext)), new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('module timeout'), { code: MODULE_ERROR_CODES.MODULE_TIMEOUT })), timeout))]); const current = this.records.get(name) || rec; current.failures = 0; return { ok: true, data: { untrustedData: true, module: { name, version: rec.manifest.version }, value } }; }
+    const timeout = Math.min(Number(spec.timeoutMs) || rec.manifest.timeoutMs || this.globalTimeoutMs, rec.manifest.timeoutMs, this.globalTimeoutMs);
+    let invocationActive = true;
+    const commandBridge = async (serialized) => {
+      try {
+        if (!invocationActive) throw Object.assign(new Error('module invocation timed out or completed'), { code: MODULE_ERROR_CODES.MODULE_TIMEOUT });
+        const [action, commandArgs = {}, options = {}] = JSON.parse(serialized);
+        return JSON.stringify(await command(action, commandArgs, options));
+      } catch (e) {
+        return JSON.stringify({ __tabbeamBridgeError: { message: e.message || String(e), code: e.code || 'command_error' } });
+      }
+    };
+    const logBridge = async (serialized) => {
+      try {
+        if (!invocationActive) throw Object.assign(new Error('module invocation timed out or completed'), { code: MODULE_ERROR_CODES.MODULE_TIMEOUT });
+        return typeof context.log === 'function' ? JSON.stringify(await context.log(...JSON.parse(serialized))) : 'null';
+      }
+      catch (e) { return JSON.stringify({ __tabbeamBridgeError: { message: e.message || String(e), code: e.code || 'log_error' } }); }
+    };
+    Object.setPrototypeOf(commandBridge, null);
+    Object.setPrototypeOf(logBridge, null);
+    try {
+      Object.assign(rec.sandbox.context, { __tabbeamInvocation: rec.sandbox.invocation, __tabbeamFn: fn, __tabbeamArgsJson: JSON.stringify(args), __tabbeamManifestJson: JSON.stringify(rec.manifest), __tabbeamModuleName: name, __tabbeamCommandBridge: commandBridge, __tabbeamLogBridge: logBridge });
+      let timer;
+      try {
+        const pending = rec.sandbox.runner.runInContext(rec.sandbox.context, { timeout: SANDBOX_SYNC_TIMEOUT_MS });
+        const value = await Promise.race([Promise.resolve(pending), new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('module timeout'), { code: MODULE_ERROR_CODES.MODULE_TIMEOUT })), timeout); })]);
+        const current = this.records.get(name) || rec; current.failures = 0;
+        return { ok: true, data: { untrustedData: true, module: { name, version: rec.manifest.version }, value: JSON.parse(JSON.stringify(value)) } };
+      } finally {
+        invocationActive = false;
+        if (timer) clearTimeout(timer);
+        for (const key of ['__tabbeamInvocation', '__tabbeamFn', '__tabbeamArgsJson', '__tabbeamManifestJson', '__tabbeamModuleName', '__tabbeamCommandBridge', '__tabbeamLogBridge']) delete rec.sandbox.context[key];
+      }
+    }
     catch (e) { const current = this.records.get(name) || rec; current.failures++; if (current.failures >= this.failureThreshold) { current.degraded = true; current.reason = e.message; } return resultError(error(e.code || MODULE_ERROR_CODES.MODULE_INVALID, e.message, name, rec.manifest.version, current.failures < this.failureThreshold, current.degraded ? { reason: current.reason, fallback: 'core' } : undefined)); }
   }
 }

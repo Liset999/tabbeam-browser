@@ -9,6 +9,10 @@
 
 # Changelog
 
+## Unreleased
+
+- Run activated Scenario Module implementations inside a restricted `node:vm` context with import/require rejection, command/log-only host bridges, and manifest-bounded tool timeouts; reject wildcard host Origins while retaining exact and loopback dynamic-port rules.
+
 ## 1.4.8 - 2026-12-12
 
 - Added the local Swarm Ops demo with API-token forwarding, daemon-port discovery, live SSE metrics, and demo-tab reuse to avoid duplicate tabs.

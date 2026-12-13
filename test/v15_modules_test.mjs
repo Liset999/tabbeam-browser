@@ -16,24 +16,100 @@ function tempDir() { return fs.mkdtempSync(path.join(os.tmpdir(), 'tabbeam-v15-'
 function writeModule(dir, name = 'lazy-mod', extra = {}) {
   const root = path.join(dir, name); fs.mkdirSync(root, { recursive: true });
   fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({ name, version: '1.0.0', allowedOrigins: ['http://localhost'], capabilities: ['dom'], tools: [{ name: 'probe', inputSchema: { type: 'object' } }], ...extra }));
-  fs.writeFileSync(path.join(root, 'impl.mjs'), `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(path.join(root, 'imported'))}, 'yes'); export async function probe(args, context) { if (args.fail) throw new Error('boom'); return { command: typeof context.command }; }`);
+  fs.writeFileSync(path.join(root, 'impl.mjs'), `export async function probe(args, context) { if (args.fail) throw new Error('boom'); return { command: typeof context.command, log: typeof context.log, process: typeof process, fetch: typeof fetch, timer: typeof setTimeout }; }`);
   return root;
 }
 
-test('module manager lazy loads, exposes dynamic tools, and wraps untrusted values', async () => {
+test('module manager lazy loads into a zero-permission VM and wraps untrusted values', async () => {
   const dir = tempDir(); writeModule(dir); const manager = new ModuleManager({ dir, failureThreshold: 2 });
   assert.equal(manager.get('lazy-mod').impl, null);
-  assert.equal(fs.existsSync(path.join(dir, 'lazy-mod', 'imported')), false);
   assert.deepEqual(manager.toolDefinitions(), []);
   const active = await manager.activate('lazy-mod'); assert.equal(active.ok, true);
-  assert.equal(fs.existsSync(path.join(dir, 'lazy-mod', 'imported')), true);
   assert.equal(manager.toolDefinitions()[0].name, 'lazy-mod__probe');
   assert.match(manager.toolDefinitions()[0].name, /^[a-zA-Z0-9_-]+$/);
   const value = await manager.call('lazy-mod__probe', {}, { origin: 'http://localhost', capability: 'dom' });
   const oldStyle = await manager.call('lazy-mod.probe', {}, { origin: 'http://localhost', capability: 'dom' });
   assert.equal(oldStyle.ok, true);
   assert.equal(value.ok, true); assert.equal(value.data.untrustedData, true); assert.equal(value.data.value.command, 'function');
+  assert.equal(value.data.value.log, 'function');
+  assert.deepEqual({ process: value.data.value.process, fetch: value.data.value.fetch, timer: value.data.value.timer }, { process: 'undefined', fetch: 'undefined', timer: 'undefined' });
   manager.deactivate('lazy-mod'); assert.deepEqual(manager.toolDefinitions(), []);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('module sandbox supports default and const function exports', async () => {
+  const dir = tempDir();
+  for (const [name, source] of [
+    ['default-mod', `export default async function probe() { return { loaded: true }; }`],
+    ['const-mod', `export const probe = async () => ({ loaded: true });`],
+  ]) {
+    const root = writeModule(dir, name);
+    fs.writeFileSync(path.join(root, 'impl.mjs'), source);
+    const manager = new ModuleManager({ dir });
+    assert.equal((await manager.activate(name)).ok, true);
+    const result = await manager.call(`${name}__probe`, {}, { origin: 'http://localhost', capability: 'dom' });
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.data.value, { loaded: true });
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('module sandbox rejects imports, require, host globals, and constructor escapes', async () => {
+  const dir = tempDir();
+  const attacks = [
+    ['dynamic-import', `export async function probe() { return import('node:fs'); }`],
+    ['static-import', `import fs from 'node:fs'; export function probe() { return typeof fs; }`],
+    ['require-call', `export function probe() { return require('node:fs'); }`],
+  ];
+  for (const [name, source] of attacks) {
+    const root = writeModule(dir, name);
+    fs.writeFileSync(path.join(root, 'impl.mjs'), source);
+    const manager = new ModuleManager({ dir });
+    const activated = await manager.activate(name);
+    assert.equal(activated.ok, false);
+    assert.equal(activated.error.code, MODULE_ERROR_CODES.MODULE_SANDBOX_VIOLATION);
+  }
+
+  for (const [name, source] of [
+    ['process-access', `export function probe() { return process.env; }`],
+    ['fetch-access', `export function probe() { return fetch('http://127.0.0.1'); }`],
+    ['constructor-escape', `export function probe() { return this.constructor.constructor('return process')(); }`],
+  ]) {
+    const root = writeModule(dir, name);
+    fs.writeFileSync(path.join(root, 'impl.mjs'), source);
+    const manager = new ModuleManager({ dir });
+    const activated = await manager.activate(name);
+    assert.equal(activated.ok, true, name);
+    const result = await manager.call(`${name}__probe`, {}, { origin: 'http://localhost', capability: 'dom' });
+    assert.equal(result.ok, false, name);
+    assert.match(result.error.message, /process is not defined|fetch is not defined|Code generation from strings disallowed|Cannot read properties of undefined/);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('all four official modules execute inside the VM sandbox', async () => {
+  const dir = tempDir();
+  const modules = ['frontend-qa', 'form-ops', 'scroll-collector', 'webmcp-bridge'];
+  for (const name of modules) installModule(path.resolve('modules', name), dir);
+  const manager = new ModuleManager({ dir });
+  const command = async (action) => {
+    if (action === 'snapshot') return { ok: true, data: { tree_text: 'ok' } };
+    if (action === 'motion_test') return { ok: true, data: { value: { duration_ms: 10 } } };
+    return { ok: true, data: { value: { found: true, available: false, items: [], count: 0, scrolls: 0, stalled: false, truncated: false } } };
+  };
+  const calls = [
+    ['frontend-qa', 'audit_frontend', { selector: 'body', probe_webmcp: false }],
+    ['form-ops', 'operate_form', { selector: 'form', fill: true, fields: { user: 'alice' } }],
+    ['scroll-collector', 'collect_list', { max_scrolls: 0 }],
+    ['webmcp-bridge', 'discover_tools', { timeout_ms: 0 }],
+  ];
+  for (const [name, tool, args] of calls) {
+    const activated = await manager.activate(name);
+    assert.equal(activated.ok, true, name);
+    const result = await manager.call(`${name}__${tool}`, args, { origin: 'http://localhost:5173', capability: 'dom', command });
+    assert.equal(result.ok, true, `${name}: ${result.error?.message}`);
+    assert.equal(result.data.untrustedData, true);
+  }
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -44,6 +120,29 @@ test('origin validation fails closed and accepts only loopback dynamic ports', a
   assert.equal(manager.authorize('lazy-mod', 'http://localhost:5173', 'dom'), null);
   assert.equal(manager.authorize('lazy-mod', 'http://127.0.0.1:3000', 'dom'), null);
   assert.equal(manager.authorize('lazy-mod', 'http://localhost.evil.com:5173', 'dom').code, MODULE_ERROR_CODES.ORIGIN_DENIED);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('wildcard host origins are rejected during install and activation', async () => {
+  for (const allowedOrigins of [['*'], ['http://*'], ['https://*'], ['http://*.example.com']]) {
+    const source = tempDir();
+    writeModule(source, 'wildcard-mod', { allowedOrigins });
+    assert.throws(() => installModule(path.join(source, 'wildcard-mod'), tempDir()), (err) => err.code === MODULE_ERROR_CODES.ORIGIN_POLICY_REJECTED);
+    const manager = new ModuleManager({ dir: source });
+    const result = await manager.activate('wildcard-mod');
+    assert.equal(result.ok, false);
+    assert.equal(result.error.code, MODULE_ERROR_CODES.ORIGIN_POLICY_REJECTED);
+    fs.rmSync(source, { recursive: true, force: true });
+  }
+  const dir = tempDir(); writeModule(dir, 'loopback-mod', { allowedOrigins: ['http://localhost:*', 'https://localhost:*', 'http://127.0.0.1:*', 'https://127.0.0.1:*'] });
+  const manager = new ModuleManager({ dir });
+  assert.equal((await manager.activate('loopback-mod')).ok, true);
+  assert.equal(manager.authorize('loopback-mod', 'https://localhost:8443', 'dom'), null);
+  assert.equal(manager.authorize('loopback-mod', 'https://example.com', 'dom').code, MODULE_ERROR_CODES.ORIGIN_DENIED);
+  writeModule(dir, 'exact-origin-mod', { allowedOrigins: ['https://example.com'] });
+  assert.equal((await manager.activate('exact-origin-mod')).ok, true);
+  assert.equal(manager.authorize('exact-origin-mod', 'https://example.com', 'dom'), null);
+  assert.equal(manager.authorize('exact-origin-mod', 'https://sub.example.com', 'dom').code, MODULE_ERROR_CODES.ORIGIN_DENIED);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
