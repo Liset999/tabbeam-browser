@@ -57,12 +57,12 @@ const queueBypassActions = new Set([
   'wait_for_download', 'list_downloads',
 ]);
 const tabQueuedActions = new Set([
-  'navigate', 'mark_tab', 'snapshot', 'find', 'read_page', 'wait',
+  'navigate', 'wake_tab', 'mark_tab', 'snapshot', 'find', 'read_page', 'wait',
   'click', 'fill', 'fill_form', 'drag', 'evaluate', 'fetch_with_cookies', 'hover', 'scroll', 'motion_observe', 'motion_test',
   'mouse_click', 'send_keys', 'screenshot', 'save_as_pdf', 'network', 'upload', 'cdp',
 ]);
 const tabWriteActions = new Set([
-  'navigate', 'mark_tab', 'close_tab', 'click', 'fill', 'fill_form', 'drag', 'evaluate', 'hover', 'scroll',
+  'navigate', 'wake_tab', 'mark_tab', 'close_tab', 'click', 'fill', 'fill_form', 'drag', 'evaluate', 'hover', 'scroll',
   'motion_observe', 'motion_test', 'mouse_click', 'send_keys', 'network', 'upload', 'cdp',
   'handle_dialog', 'detach_debugger',
 ]);
@@ -1141,6 +1141,30 @@ async function addWriteSummary(tabId, outcome, selector = null) {
     return outcome;
   }
 }
+async function wakeBackgroundTab(tabId, opts = {}) {
+  const wasAttached = attachedDebuggers.has(tabId);
+  const requestedSettleMs = Number(opts?.settleMs);
+  const settleMs = Number.isFinite(requestedSettleMs)
+    ? Math.min(5000, Math.max(0, requestedSettleMs))
+    : 400;
+  let focusEmulated = false;
+  let lifecycleActivated = false;
+  let pageState = { visibilityState: null, readyState: null };
+  try {
+    focusEmulated = await cdpSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true }).then(() => true, () => false);
+    lifecycleActivated = await cdpSend(tabId, 'Page.setWebLifecycleState', { state: 'active' }).then(() => true, () => false);
+    if (settleMs > 0) await new Promise((resolve) => setTimeout(resolve, settleMs));
+    try {
+      pageState = await runInPage(tabId, () => ({
+        visibilityState: document.visibilityState || null,
+        readyState: document.readyState || null,
+      }), [], 'ISOLATED', { frameId: 0, timeoutMs: 2000 }) || pageState;
+    } catch {}
+  } finally {
+    if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
+  }
+  return { focusEmulated, lifecycleActivated, ...pageState };
+}
 async function handleCommand(action, args, sessionName) {
   await sessionsReady;
   const tabId = operationTabId(sessionName, args);
@@ -1247,12 +1271,22 @@ async function executeCommand(action, args, sessionName) {
         result.dialog_blocked = tab.tabbeamDialogBlocked;
         result.navigation_warning = 'A JavaScript dialog is blocking page navigation; dismiss or accept it with handle_dialog.';
       }
+      if (args.wake_background === true) {
+        result.woke_background = true;
+        result.wake_result = await wakeBackgroundTab(tab.id, { settleMs: args.wake_settle_ms ?? 400 });
+      }
       if (args.wait_for) {
         const wait = await waitAcrossFrames(tab.id, { selector: args.wait_for, text: args.wait_for_text, timeout_ms: args.timeout_ms, visible: true });
         result.wait_for = wait;
         result.ready = !wait.timedOut;
       }
       return result;
+    }
+    case 'wake_tab': {
+      const tabId = getTargetTabId(sessionName, args);
+      await ensureTabExists(tabId);
+      const wake = await wakeBackgroundTab(tabId, { settleMs: args.settle_ms });
+      return { success: true, tabId, ...wake };
     }
     case 'list_tabs': {
       const tabs = [];
@@ -3139,6 +3173,7 @@ connect();
 export const __test = {
   handleCommand,
   executeCommand,
+  wakeBackgroundTab,
   pageWaitForDomSettle,
   sessions,
   tabQueues,

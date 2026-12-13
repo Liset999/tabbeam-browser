@@ -246,6 +246,141 @@ test('navigate reports whether it created or reused a tab', async () => {
   }
 });
 
+test('wake_tab and navigate wake background pages then detach temporary debugger sessions', async () => {
+  tabs.set(30, { id: 30, url: 'https://example.test/background', title: 'Background', active: false, windowId: 1 });
+  tabs.set(31, { id: 31, url: 'https://example.test/before', title: 'Before', status: 'complete', active: false, windowId: 1 });
+  __test.sessions.set('wake-test', { currentTabId: 31, groupId: null, workId: 'wake', tabs: new Map([[30, { borrowed: true }], [31, { borrowed: true }]]) });
+  scriptOverride = async () => [{ frameId: 0, result: { visibilityState: 'hidden', readyState: 'complete' } }];
+  const beforeDetachCalls = detachCalls;
+  const beforeCallIndex = calls.length;
+  try {
+    const wake = await __test.executeCommand('wake_tab', { tabId: 30, settle_ms: 0 }, 'wake-test');
+    assert.equal(wake.success, true);
+    assert.equal(wake.tabId, 30);
+    assert.equal(wake.focusEmulated, true);
+    assert.equal(wake.lifecycleActivated, true);
+    assert.equal(wake.visibilityState, 'hidden');
+    assert.equal(wake.readyState, 'complete');
+    const wakeCalls = calls.slice(beforeCallIndex);
+    assert.ok(wakeCalls.some((call) => call.method === 'Emulation.setFocusEmulationEnabled' && call.params.enabled === true));
+    assert.ok(wakeCalls.some((call) => call.method === 'Page.setWebLifecycleState' && call.params.state === 'active'));
+    assert.equal(detachCalls, beforeDetachCalls + 1);
+
+    const nav = await __test.executeCommand('navigate', { tabId: 31, url: 'https://example.test/after', wake_background: true, wake_settle_ms: 0 }, 'wake-test');
+    assert.equal(nav.woke_background, true);
+    assert.equal(nav.wake_result.lifecycleActivated, true);
+    const navWakeCalls = calls.slice(beforeCallIndex + wakeCalls.length);
+    assert.ok(navWakeCalls.some((call) => call.method === 'Emulation.setFocusEmulationEnabled' && call.params.enabled === true));
+    assert.ok(navWakeCalls.some((call) => call.method === 'Page.setWebLifecycleState' && call.params.state === 'active'));
+    assert.equal(detachCalls, beforeDetachCalls + 3);
+  } finally {
+    scriptOverride = null;
+    __test.sessions.delete('wake-test');
+    tabs.clear();
+  }
+});
+
+test('wake_tab safely tolerates unsupported lifecycle activation and detaches debugger', async () => {
+  tabs.set(32, { id: 32, url: 'https://example.test/background', title: 'Background', active: false, windowId: 1 });
+  __test.sessions.set('wake-fallback-test', { currentTabId: 32, groupId: null, workId: 'wake-fallback', tabs: new Map([[32, { borrowed: true }]]) });
+  const originalSendCommand = chromeMock.debugger.sendCommand;
+  const beforeDetachCalls = detachCalls;
+  chromeMock.debugger.sendCommand = async (_target, method, params) => {
+    calls.push({ method, params });
+    if (method === 'Page.setWebLifecycleState') throw new Error('Method not supported');
+    return {};
+  };
+  scriptOverride = async () => [{ frameId: 0, result: { visibilityState: 'hidden', readyState: 'interactive' } }];
+  try {
+    const result = await __test.executeCommand('wake_tab', { tabId: 32, settle_ms: 0 }, 'wake-fallback-test');
+    assert.equal(result.focusEmulated, true);
+    assert.equal(result.lifecycleActivated, false);
+    assert.equal(result.readyState, 'interactive');
+    assert.equal(detachCalls, beforeDetachCalls + 1);
+  } finally {
+    chromeMock.debugger.sendCommand = originalSendCommand;
+    scriptOverride = null;
+    __test.sessions.delete('wake-fallback-test');
+    tabs.clear();
+  }
+});
+
+test('HTTP commands wait through reload reconnect while ordinary offline commands fail immediately', async () => {
+  const { createBridgeServer } = await import('../daemon/server.mjs');
+  const { WebSocket } = await import('ws');
+  const token = 'e'.repeat(64);
+  const server = createBridgeServer({ port: 0, pairingToken: token, apiToken: '', reloadGraceMs: 1200 });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const baseUrl = `http://127.0.0.1:${port}`;
+  let ws1;
+  let ws2;
+  const nextMessage = (ws, predicate, timeoutMs = 3000, label = 'extension message') => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { ws.off('message', onMessage); reject(new Error(`Timed out waiting for ${label}`)); }, timeoutMs);
+    const onMessage = (raw) => {
+      const message = JSON.parse(raw.toString('utf8'));
+      if (!predicate(message)) return;
+      clearTimeout(timer);
+      ws.off('message', onMessage);
+      resolve(message);
+    };
+    ws.on('message', onMessage);
+  });
+  try {
+    const offlineStartedAt = Date.now();
+    const offlineResponse = await fetch(`${baseUrl}/command`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'snapshot', args: {} }),
+    });
+    const offlineBody = await offlineResponse.json();
+    assert.equal(offlineBody.error.code, 'extension_not_connected');
+    assert.ok(Date.now() - offlineStartedAt < 500);
+
+    ws1 = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await new Promise((resolve) => ws1.once('open', resolve));
+    ws1.send(JSON.stringify({ type: 'hello', token, version: 'wake-test-1' }));
+    await nextMessage(ws1, (message) => message.type === 'paired', 3000, 'initial paired reply');
+
+    const reloadCommandPromise = nextMessage(ws1, (message) => message.type === 'command' && message.action === 'reload_extension', 3000, 'reload command');
+    const reloadResponsePromise = fetch(`${baseUrl}/reload`, { method: 'POST' });
+    const reloadCommand = await reloadCommandPromise;
+    ws1.send(JSON.stringify({ type: 'response', requestId: reloadCommand.requestId, reply: { ok: true, data: { reloading: true } } }));
+    const oldClosed = new Promise((resolve) => ws1.once('close', resolve));
+    ws1.close();
+    await oldClosed;
+
+    const commandResponsePromise = fetch(`${baseUrl}/command`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'snapshot', args: {} }),
+    });
+    const premature = await Promise.race([commandResponsePromise.then(() => 'resolved'), new Promise((resolve) => setTimeout(() => resolve('waiting'), 100))]);
+    assert.equal(premature, 'waiting');
+
+    ws2 = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await new Promise((resolve) => ws2.once('open', resolve));
+    const snapshotCommandPromise = nextMessage(ws2, (message) => message.type === 'command' && message.action === 'snapshot', 3000, 'buffered snapshot command');
+    ws2.send(JSON.stringify({ type: 'hello', token, version: 'wake-test-2' }));
+    await nextMessage(ws2, (message) => message.type === 'paired', 3000, 'reconnected paired reply');
+    const snapshotCommand = await snapshotCommandPromise;
+    ws2.send(JSON.stringify({ type: 'response', requestId: snapshotCommand.requestId, reply: { ok: true, data: { tree_text: '@e1 button "Ready"' } } }));
+    const commandResponse = await commandResponsePromise;
+    const commandBody = await commandResponse.json();
+    assert.equal(commandBody.ok, true);
+    assert.match(commandBody.data.tree_text, /Ready/);
+
+    const reloadResponse = await reloadResponsePromise;
+    const reloadBody = await reloadResponse.json();
+    assert.equal(reloadResponse.status, 200);
+    assert.equal(reloadBody.reloaded, true);
+  } finally {
+    try { ws1?.close(); } catch {}
+    try { ws2?.close(); } catch {}
+    server.closeBridge();
+  }
+});
+
 test('MCP hover and wait schemas expose concise hardening options', async () => {
   const proc = spawn(process.execPath, [path.resolve('daemon/mcp.mjs')], {
     env: { ...process.env, TABBEAM_BROWSER_PORT: '9', TABBEAM_BROWSER_API_TOKEN: '' },
@@ -272,4 +407,5 @@ test('MCP hover and wait schemas expose concise hardening options', async () => 
   assert.ok(tools.get('hover').wait_for_selector);
   assert.ok(tools.get('hover').include_snapshot);
   assert.ok(tools.get('wait').settle_ms);
+  assert.ok(tools.get('navigate').wake_background);
 });

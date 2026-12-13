@@ -369,7 +369,7 @@ export function loadPairingTokens({ wsUrl = makeWsUrl(DEFAULT_HOST, DEFAULT_PORT
   return tokens;
 }
 
-async function executeBatch(getActiveWs, pendingRequests, args, session, defaultTimeoutMs, isAborted = () => false, authorizeStep = async () => null) {
+async function executeBatch(dispatch, pendingRequests, args, session, defaultTimeoutMs, isAborted = () => false, authorizeStep = async () => null) {
   const steps = args?.steps;
   if (!Array.isArray(steps) || steps.length === 0) {
     return { ok: false, error: { code: 'bad_request', message: 'batch requires a non-empty steps array' } };
@@ -431,7 +431,7 @@ async function executeBatch(getActiveWs, pendingRequests, args, session, default
       : defaultTimeoutMs;
     const stepTimeout = Math.max(1000, Math.min(wantedTimeout, remainingMs));
     const t0 = Date.now();
-    const rawReply = await dispatchToExtension(getActiveWs(), pendingRequests, stepAction, stepArgs, session, stepTimeout);
+    const rawReply = await dispatch(stepAction, stepArgs, session, stepTimeout);
     const finalReply = postProcessResult(stepAction, stepArgs, rawReply);
     const ms = Date.now() - t0;
 
@@ -476,7 +476,7 @@ async function executeBatch(getActiveWs, pendingRequests, args, session, default
     const snapshotArgs = typeof args.include_snapshot === 'object'
       ? { ...args.include_snapshot, tabId: currentTabId }
       : { tabId: currentTabId, delta: true, format: 'compact' };
-    const snapshotReply = await dispatchToExtension(getActiveWs(), pendingRequests, 'snapshot', snapshotArgs, session, Math.max(1000, Math.min(30000, batchDeadline - Date.now())));
+    const snapshotReply = await dispatch('snapshot', snapshotArgs, session, Math.max(1000, Math.min(30000, batchDeadline - Date.now())));
     if (snapshotReply?.ok) data.snapshot = snapshotReply.data;
     else data.snapshot_error = snapshotReply?.error || { code: 'snapshot_failed', message: 'Batch snapshot failed' };
   }
@@ -494,7 +494,11 @@ export function createBridgeServer(options = {}) {
     port = DEFAULT_PORT,
     wsUrl = makeWsUrl(DEFAULT_HOST, port),
     actionPolicy: configuredActionPolicy,
+    reloadGraceMs: configuredReloadGraceMs = 3000,
   } = options;
+  const reloadGraceMs = Number.isFinite(Number(configuredReloadGraceMs))
+    ? Math.max(0, Number(configuredReloadGraceMs))
+    : 3000;
   const actionPolicy = parsePolicyConfig(configuredActionPolicy ?? resolveActionPolicy());
   const actionPolicyEnabled = actionPolicy.default !== 'allow' || Object.values(actionPolicy.origins).some((mode) => mode !== 'allow');
   const pairingTokens = configuredPairingTokens || (pairingToken ? [pairingToken] : loadPairingTokens({ wsUrl }));
@@ -504,13 +508,50 @@ export function createBridgeServer(options = {}) {
   let extensionMeta = { version: null, profileHint: null, connectedAt: null };
   const pendingRequests = new Map();
   const helloListeners = new Set();
+  const reconnectWaiters = new Set();
   let reloadInFlight = null;
+  let reloadGraceUntil = 0;
+
+  function wakeReconnectWaiters() {
+    if (!activeExtensionWs || activeExtensionWs.readyState !== 1) return;
+    for (const waiter of reconnectWaiters) {
+      clearTimeout(waiter.timer);
+      reconnectWaiters.delete(waiter);
+      waiter.resolve(activeExtensionWs);
+    }
+  }
+
+  function awaitReloadReconnect() {
+    if (activeExtensionWs && activeExtensionWs.readyState === 1) return Promise.resolve(activeExtensionWs);
+    const now = Date.now();
+    if (!reloadInFlight && now >= reloadGraceUntil) return Promise.resolve(null);
+    const deadline = reloadGraceUntil || now + reloadGraceMs;
+    const remainingMs = deadline - now;
+    if (remainingMs <= 0) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const waiter = {
+        resolve,
+        timer: setTimeout(() => {
+          reconnectWaiters.delete(waiter);
+          resolve(activeExtensionWs && activeExtensionWs.readyState === 1 ? activeExtensionWs : null);
+        }, remainingMs),
+      };
+      reconnectWaiters.add(waiter);
+    });
+  }
+
+  async function dispatchWithReloadReconnect(action, args, session, timeoutMs = 45000) {
+    const ws = activeExtensionWs && activeExtensionWs.readyState === 1
+      ? activeExtensionWs
+      : await awaitReloadReconnect();
+    return dispatchToExtension(ws, pendingRequests, action, args, session, timeoutMs);
+  }
 
   async function resolveVerifiedModuleOrigin(moduleName, args, session) {
     const rec = moduleManager.get(moduleName);
     if (rec?.manifest?.allowedOrigins?.includes('*')) return null;
     try {
-      const listed = await dispatchToExtension(activeExtensionWs, pendingRequests, 'list_tabs', {}, session, 8000);
+      const listed = await dispatchWithReloadReconnect('list_tabs', {}, session, 8000);
       if (!listed?.ok) return null;
       const tabs = listed?.data?.tabs || listed?.tabs || [];
       const target = args?.tabId != null
@@ -535,7 +576,7 @@ export function createBridgeServer(options = {}) {
         } catch {}
       }
       if (!origin) {
-        const listed = await dispatchToExtension(activeExtensionWs, pendingRequests, 'list_tabs', {}, session, 8000);
+        const listed = await dispatchWithReloadReconnect('list_tabs', {}, session, 8000);
         const tabs = listed?.data?.tabs || listed?.tabs || [];
         const tab = args?.tabId != null
           ? tabs.find((item) => Number(item.tabId) === Number(args.tabId))
@@ -567,6 +608,7 @@ export function createBridgeServer(options = {}) {
     }
     const previousVersion = extensionMeta.version;
     const t0 = Date.now();
+    reloadGraceUntil = Date.now() + reloadGraceMs;
     let resolveHello;
     let oldClosed = prevWs.readyState !== 1;
     const onOldClose = () => { oldClosed = true; };
@@ -590,6 +632,7 @@ export function createBridgeServer(options = {}) {
 
     const ack = await dispatchToExtension(prevWs, pendingRequests, 'reload_extension', {}, 'daemon', 4000);
     if (!ack?.ok) {
+      reloadGraceUntil = 0;
       clearTimeout(timer);
       helloListeners.delete(listener);
       prevWs.removeListener?.('close', onOldClose);
@@ -709,7 +752,7 @@ export function createBridgeServer(options = {}) {
               const controlledArgs = { ...cmdArgs, confirm_destructive: safeArgs.confirm_destructive === true };
               const denied = await authorizeAction(cmdAction, controlledArgs, session);
               if (denied) throw Object.assign(new Error(denied.error.message), denied.error);
-              const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, cmdAction, controlledArgs, session, timeoutMs);
+              const rawReply = await dispatchWithReloadReconnect(cmdAction, controlledArgs, session, timeoutMs);
               return postProcessResult(cmdAction, controlledArgs, rawReply);
             },
           });
@@ -722,7 +765,7 @@ export function createBridgeServer(options = {}) {
         if (action === 'batch') {
           let aborted = false;
           res.on('close', () => { if (!res.writableEnded) aborted = true; });
-          const batchReply = await executeBatch(() => activeExtensionWs, pendingRequests, args, session, timeoutMs, () => aborted,
+          const batchReply = await executeBatch(dispatchWithReloadReconnect, pendingRequests, args, session, timeoutMs, () => aborted,
             (stepAction, stepArgs) => authorizeAction(stepAction, stepArgs, session));
           if (!res.writableEnded) return sendJson(res, batchReply.status || 200, batchReply);
           return;
@@ -741,7 +784,7 @@ export function createBridgeServer(options = {}) {
               const controlledArgs = { ...stepArgs, confirm_destructive: args.confirm_destructive === true };
               const denied = await authorizeAction(stepAction, controlledArgs, session);
               if (denied) return { ok: false, error: denied.error, status: 403 };
-              const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, stepAction, controlledArgs, session, stepTimeout);
+              const rawReply = await dispatchWithReloadReconnect(stepAction, controlledArgs, session, stepTimeout);
               return postProcessResult(stepAction, controlledArgs, rawReply);
             },
             isAborted: () => aborted,
@@ -753,7 +796,7 @@ export function createBridgeServer(options = {}) {
 
         const denied = await authorizeAction(action, args, session);
         if (denied) return sendJson(res, 403, { ok: false, error: denied.error });
-        const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, action, args, session, timeoutMs);
+        const rawReply = await dispatchWithReloadReconnect(action, args, session, timeoutMs);
         const finalReply = postProcessResult(action, args, rawReply);
         return sendJson(res, 200, finalReply);
       }
@@ -805,6 +848,7 @@ export function createBridgeServer(options = {}) {
       activeExtensionWs = ws;
       extensionMeta = { version: msg.version, profileHint: msg.profileHint, connectedAt: new Date().toISOString() };
       ws.send(JSON.stringify({ type: 'paired' }));
+      wakeReconnectWaiters();
       for (const listener of Array.from(helloListeners)) {
         try { listener(ws, extensionMeta); } catch {}
       }

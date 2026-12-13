@@ -122,6 +122,7 @@ const TOOLS = [
         wait_for: { type: 'string', description: 'Selector that must be ready before returning' },
         wait_for_text: { type: 'string', description: 'Text condition used with wait_for' },
         timeout_ms: { type: 'number' },
+        wake_background: { type: 'boolean', description: 'Wake background tab after navigation' },
         session: { type: 'string' },
       },
       required: ['url'],
