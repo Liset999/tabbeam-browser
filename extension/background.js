@@ -398,6 +398,22 @@ function rewriteRef(ref, frameId) {
   return `@ef${frameId}-${ref.slice(2)}`;
 }
 const TRANSIENT_EXEC_ERR_RE = /Execution context was destroyed|Cannot find context|frame was removed|Frame with ID .* was removed|No frame with id|Back-forward cache/i;
+function sanitizeExecuteScriptValue(value, seen = new WeakSet()) {
+  if (value === undefined || typeof value === 'function' || typeof value === 'symbol' || typeof value === 'bigint') return null;
+  if (value === null || typeof value !== 'object') return value;
+  if (seen.has(value)) return null;
+  seen.add(value);
+  if (value instanceof Date) return new Date(value.getTime());
+  if (value instanceof RegExp) return new RegExp(value.source, value.flags);
+  if (Array.isArray(value)) return value.map((item) => sanitizeExecuteScriptValue(item, seen));
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, sanitizeExecuteScriptValue(item, seen)]));
+}
+function sanitizeExecuteScriptArgs(args) {
+  return (Array.isArray(args) ? args : []).map((value) => sanitizeExecuteScriptValue(value));
+}
+function missingParameterError(message) {
+  return Object.assign(new Error(message), { code: 'missing_required_parameter' });
+}
 async function runInPage(tabId, func, args = [], world = 'MAIN', { timeoutMs = 15000, frameId = 0 } = {}) {
   const target = Number.isInteger(frameId) && frameId !== 0 ? { tabId, frameIds: [frameId] } : { tabId };
   const maxAttempts = 3;
@@ -408,7 +424,7 @@ async function runInPage(tabId, func, args = [], world = 'MAIN', { timeoutMs = 1
           target,
           world,
           func,
-          args,
+          args: sanitizeExecuteScriptArgs(args),
         }),
         timeoutMs,
         `Script execution timed out after ${timeoutMs}ms`,
@@ -442,7 +458,7 @@ async function runInFrames(tabId, func, args = [], world = 'ISOLATED', { timeout
           target,
           world,
           func,
-          args,
+          args: sanitizeExecuteScriptArgs(args),
         }),
         timeoutMs,
         `Frame script execution timed out after ${timeoutMs}ms`,
@@ -1716,6 +1732,14 @@ async function executeCommand(action, args, sessionName) {
       return waitRes;
     }
     case 'click': {
+      const selector = args.selector ?? args.ref;
+      const coordinateClick = (selector == null || String(selector).trim() === '') && (args.x !== undefined || args.y !== undefined);
+      if (coordinateClick && (!Number.isFinite(Number(args.x)) || !Number.isFinite(Number(args.y)))) {
+        throw missingParameterError('Missing required parameter: x and y (number) for coordinate click');
+      }
+      if (!coordinateClick && (typeof selector !== 'string' || !selector.trim())) {
+        throw missingParameterError('Missing required parameter: selector (or ref / x,y) for click');
+      }
       const tabId = getTargetTabId(sessionName, args);
       const tab = await ensureTabExists(tabId);
       const beforeTabs = await chrome.tabs.query({}).catch(() => []);
@@ -1734,16 +1758,28 @@ async function executeCommand(action, args, sessionName) {
         const dialogSpec = normalizeDialogOption(args);
         const clickOpts = { force: Boolean(args.force) };
         clickOutcome = await withOptionalDialogHandler(tabId, dialogSpec, async () => {
+          if (coordinateClick) {
+            const x = Number(args.x);
+            const y = Number(args.y);
+            await maybeRenderAiCursor(tabId, args, sessionName, 'Clicking...', { x, y, ripple: true });
+            const wasAttached = attachedDebuggers.has(tabId);
+            try {
+              await ensureDebugger(tabId, 5000);
+              await cdpSend(tabId, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+              await cdpSend(tabId, 'Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+              await cdpSend(tabId, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+            } finally {
+              if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
+            }
+            return { success: true, x, y, coordinate: true };
+          }
           await maybeRenderAiCursor(tabId, args, sessionName, 'Clicking...', { ripple: true });
-          const target = await runOnTargetElement(tabId, args.selector, pageResolveClick, [clickOpts], {
+          const target = await runOnTargetElement(tabId, selector, pageResolveClick, [clickOpts], {
             frame: args.frame,
             timeoutMs: 12000,
           });
           if (!target.res?.success) throw new Error(target.res?.error || 'Click failed');
-          return {
-            ...target.res,
-            ...(target.frameId ? { frameId: target.frameId } : {}),
-          };
+          return { ...target.res, ...(target.frameId ? { frameId: target.frameId } : {}) };
         });
         const maybeOpensTab = Boolean(clickOutcome.maybeOpensTab);
         delete clickOutcome.maybeOpensTab;
@@ -1800,7 +1836,7 @@ async function executeCommand(action, args, sessionName) {
             clickOutcome.observation = await executeCommand('snapshot', { tabId, interactive: true }, sessionName);
           } catch {}
         }
-        return await addWriteSummary(tabId, clickOutcome, args.selector);
+        return await addWriteSummary(tabId, clickOutcome, selector || null);
       }
       try {
         const wait = await waitAcrossFrames(tabId, {
@@ -1808,17 +1844,22 @@ async function executeCommand(action, args, sessionName) {
           timeout_ms: args.timeout_ms,
           visible: true,
         });
-        if (wait.timedOut) return await addWriteSummary(tabId, { ...clickOutcome, wait }, args.selector);
+        if (wait.timedOut) return await addWriteSummary(tabId, { ...clickOutcome, wait }, selector || null);
         const obsFrameId = Number.isInteger(wait.frameId) ? wait.frameId : 0;
         const observation = await runInPage(tabId, pageSnapshot, [null, false, args.wait_for], 'ISOLATED', {
           frameId: obsFrameId,
         });
-        return await addWriteSummary(tabId, { ...clickOutcome, wait, observation }, args.selector);
+        return await addWriteSummary(tabId, { ...clickOutcome, wait, observation }, selector || null);
       } catch (error) {
-        return await addWriteSummary(tabId, { ...clickOutcome, observation_error: error.message }, args.selector);
+        return await addWriteSummary(tabId, { ...clickOutcome, observation_error: error.message }, selector || null);
       }
     }
     case 'fill': {
+      const selector = args.selector ?? args.ref;
+      if (typeof selector !== 'string' || !selector.trim()) {
+        throw missingParameterError('Missing required parameter: selector (or ref) for fill');
+      }
+      if (args.value === undefined) throw missingParameterError('Missing required parameter: value for fill');
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
       await maybeRenderAiCursor(tabId, args, sessionName, 'Filling...');
@@ -1833,13 +1874,13 @@ async function executeCommand(action, args, sessionName) {
             await ensureDebugger(tabId, 5000);
             await cdpSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
             await new Promise((r) => setTimeout(r, 20));
-            prep = await runOnTargetElement(tabId, args.selector, pagePrepareTypeFocus, [clearFirst], {
+            prep = await runOnTargetElement(tabId, selector, pagePrepareTypeFocus, [clearFirst], {
               frame: args.frame,
               timeoutMs: 12000,
             });
             if (!prep.res?.success) throw new Error(prep.res?.error || 'Fill target not found');
             if (prep.res.tag === 'select') {
-              const selected = await runOnTargetElement(tabId, args.selector, pageResolveFill, [valStr], {
+              const selected = await runOnTargetElement(tabId, selector, pageResolveFill, [valStr], {
                 frame: args.frame,
                 timeoutMs: 12000,
               });
@@ -1864,7 +1905,7 @@ async function executeCommand(action, args, sessionName) {
         };
       } else {
         const canCdp = typeof chrome?.debugger?.attach === 'function' && typeof chrome?.debugger?.sendCommand === 'function';
-        const target = await runOnTargetElement(tabId, args.selector, pageResolveFill, [valStr, { preferCdp: canCdp }], {
+        const target = await runOnTargetElement(tabId, selector, pageResolveFill, [valStr, { preferCdp: canCdp }], {
           frame: args.frame,
           timeoutMs: 12000,
         });
@@ -1928,7 +1969,7 @@ async function executeCommand(action, args, sessionName) {
           fillOutcome.observation = await executeCommand('snapshot', { tabId, interactive: true }, sessionName);
         } catch {}
       }
-      return await addWriteSummary(tabId, fillOutcome, args.selector);
+      return await addWriteSummary(tabId, fillOutcome, selector);
     }
     case 'fill_form': {
       const tabId = getTargetTabId(sessionName, args);
@@ -2187,17 +2228,20 @@ async function executeCommand(action, args, sessionName) {
       }
     }
     case 'evaluate': {
+      const code = args.code ?? args.expression ?? args.script;
+      if (typeof code !== 'string' || !code.trim()) {
+        throw missingParameterError('Missing required parameter: code (string) for evaluate');
+      }
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
       const evalTimeout = Number(args.timeout_ms) > 0 ? Math.min(60000, Number(args.timeout_ms)) : 10000;
       const frameId = parseFrameArg(args.frame) ?? 0;
       const dialogSpec = normalizeDialogOption(args);
       return await withOptionalDialogHandler(tabId, dialogSpec, async () => {
-        const res = await runInPage(tabId, pageEval, [args.code], 'MAIN', { timeoutMs: evalTimeout, frameId });
+        const res = await runInPage(tabId, pageEval, [code], 'MAIN', { timeoutMs: evalTimeout, frameId });
         if (res?.cspBlocked) {
           const wasAttached = attachedDebuggers.has(tabId);
           try {
-            const code = String(args.code);
             let out = await cdpSend(tabId, 'Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true, userGesture: true }, evalTimeout);
             if (out?.exceptionDetails?.exception?.className === 'SyntaxError') {
               out = await cdpSend(tabId, 'Runtime.evaluate', { expression: `(function(){ ${code}\n})()`, awaitPromise: true, returnByValue: true, userGesture: true }, evalTimeout);
@@ -2245,15 +2289,27 @@ async function executeCommand(action, args, sessionName) {
       );
     }
     case 'hover': {
+      const selector = args.selector ?? args.ref;
+      const coordinateHover = (selector == null || String(selector).trim() === '') && (args.x !== undefined || args.y !== undefined);
+      if (coordinateHover && (!Number.isFinite(Number(args.x)) || !Number.isFinite(Number(args.y)))) {
+        throw missingParameterError('Missing required parameter: x and y (number) for coordinate hover');
+      }
+      if (!coordinateHover && (typeof selector !== 'string' || !selector.trim())) {
+        throw missingParameterError('Missing required parameter: selector (or ref / x,y) for hover');
+      }
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
-      if (!args.selector) throw new Error('Specify selector for hover');
-      const target = await runOnTargetElement(tabId, args.selector, pageLocateRect, [], {
-        frame: args.frame,
-        timeoutMs: 10000,
-      });
-      const rect = target.res;
-      if (!rect?.found) throw new Error(rect?.error || `Element not found: ${args.selector}`);
+      let rect;
+      if (coordinateHover) {
+        rect = { found: true, x: Number(args.x), y: Number(args.y) };
+      } else {
+        const target = await runOnTargetElement(tabId, selector, pageLocateRect, [], {
+          frame: args.frame,
+          timeoutMs: 10000,
+        });
+        rect = target.res;
+        if (!rect?.found) throw new Error(rect?.error || `Element not found: ${selector}`);
+      }
       await maybeRenderAiCursor(tabId, args, sessionName, 'Hovering...', { x: rect.x, y: rect.y });
       const wasAttached = attachedDebuggers.has(tabId);
       try {
@@ -2267,7 +2323,7 @@ async function executeCommand(action, args, sessionName) {
       } finally {
         if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
       }
-      const result = { success: true, selector: args.selector, x: rect.x, y: rect.y };
+      const result = { success: true, ...(selector ? { selector } : { coordinate: true }), x: rect.x, y: rect.y };
       if (args.wait_for_selector) {
         result.wait_for_selector = await waitAcrossFrames(tabId, {
           selector: String(args.wait_for_selector),
@@ -2282,6 +2338,8 @@ async function executeCommand(action, args, sessionName) {
       return result;
     }
     case 'scroll': {
+      const targetSelector = args.selector ?? args.ref;
+      const scrollTo = args.to ?? args.ref ?? ((!args.until_selector && !args.until_text) ? args.selector : undefined);
       const tabId = getTargetTabId(sessionName, args);
       const tab = await ensureTabExists(tabId);
       if (args.until_selector || args.until_text) {
@@ -2292,18 +2350,18 @@ async function executeCommand(action, args, sessionName) {
           [{
             until_selector: args.until_selector,
             until_text: args.until_text,
-            selector: args.selector,
+            selector: targetSelector,
             max_scrolls: args.max_scrolls,
             interval_ms: args.interval_ms,
-            to: args.to,
+            to: scrollTo,
             delta_y: args.delta_y,
           }],
           'ISOLATED',
           { timeoutMs: 35000, frameId },
         );
       }
-      if (args.to !== undefined && args.to !== null && String(args.to).trim() !== '') {
-        const to = String(args.to).trim();
+      if (scrollTo !== undefined && scrollTo !== null && String(scrollTo).trim() !== '') {
+        const to = String(scrollTo).trim();
         if (to === 'top' || to === 'bottom') {
           const frameId = parseFrameArg(args.frame) ?? 0;
           const res = await runInPage(tabId, pageScrollToTarget, [to], 'ISOLATED', { timeoutMs: 10000, frameId });

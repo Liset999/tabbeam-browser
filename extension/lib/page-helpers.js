@@ -513,6 +513,11 @@ export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
   const truncInfo = nodesTruncated
     ? { nodes_truncated: true, node_limit: NODE_LIMIT, candidates_total: candidates.length }
     : {};
+  const hiddenRoot = [document.documentElement, document.body].some((el) =>
+    Boolean(el?.hidden || el?.getAttribute?.('aria-hidden') === 'true'));
+  const candidatesTotal = candidates.length || (hiddenRoot ? 1 : 0);
+  const hiddenTabEmpty = document.visibilityState === 'hidden' && nodes.length === 0 && candidatesTotal > 0;
+  const hiddenTabInfo = hiddenTabEmpty ? { visibility_state: 'hidden', hidden_tab_empty: true } : {};
 
   let largest = null;
   let count = 0;
@@ -565,14 +570,18 @@ export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
       lines.push(`[truncated] showing first ${NODE_LIMIT} visible nodes of up to ${candidates.length} candidates; narrow with ref or find`);
     }
     if (largest) lines.push(`[canvas_detected: ${largest.width}x${largest.height} — use screenshot or coordinate click]`);
+    if (hiddenTabEmpty) {
+      lines.push(`[hidden_tab_empty: document.visibilityState=hidden; candidates_total=${candidatesTotal} are not rendered while backgrounded — activate/focus tab to trigger render]`);
+    }
     return {
       url: location.href,
       title: document.title,
       tree_text: lines.join('\n'),
       frames,
-      candidates_total: candidates.length,
+      candidates_total: candidatesTotal,
       ...truncInfo,
       ...canvasInfo,
+      ...hiddenTabInfo,
     };
   }
 
@@ -581,9 +590,10 @@ export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
     title: document.title,
     tree: nodes,
     frames,
-    candidates_total: candidates.length,
+    candidates_total: candidatesTotal,
     ...truncInfo,
     ...canvasInfo,
+    ...hiddenTabInfo,
   };
 }
 

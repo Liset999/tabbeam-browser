@@ -743,6 +743,20 @@ test('pageSnapshot reports visible large canvases for sparse snapshots', () => {
   assert.equal(snapshot().canvas_detected, undefined);
 });
 
+test('pageSnapshot diagnoses hidden background tabs with unrendered candidates', () => {
+  const root = createFakeElement('body');
+  root.append(createFakeElement('button', { text: 'Suspended action' }, { width: 0, height: 0 }));
+  const snap = withFakeTree(root, (document) => {
+    document.visibilityState = 'hidden';
+    return pageSnapshot(null, true);
+  });
+  assert.equal(snap.visibility_state, 'hidden');
+  assert.equal(snap.hidden_tab_empty, true);
+  assert.equal(snap.candidates_total, 1);
+  assert.match(snap.tree_text, /hidden_tab_empty: document\.visibilityState=hidden/);
+  assert.match(snap.tree_text, /activate\/focus tab to trigger render/);
+});
+
 test('pageResolveClick falls back from a degenerate DummyInput to its select control', () => {
   const root = createFakeElement('body');
   const control = root.append(createFakeElement('div', { class: 'select-control' }, { width: 160, height: 36 }));
@@ -1515,6 +1529,77 @@ test('v1.4.4 retries transient Execution context destroyed errors and traverses 
     assert.ok(found, 'expected button inside closed Shadow DOM to appear in pageSnapshot');
   } finally {
     Object.assign(globalThis, saved);
+  }
+});
+
+test('evaluate and click accept aliases and reject missing required parameters before injection', async () => {
+  registerTab(989);
+  __test.sessions.set('arg-alias-s', { currentTabId: 989, groupId: null, workId: 'w-args', tabs: new Map([[989, { borrowed: false }]]) });
+  const calls = [];
+  executeScriptOverride = async (options) => {
+    calls.push(options);
+    if (options.func === pageResolveClick) return [{ frameId: 0, result: { success: true, tag: 'button' } }];
+    if (options.func.name === 'pageLocateRect') return [{ frameId: 0, result: { found: true, x: 12, y: 13 } }];
+    if (options.func.name === 'pageEval') return [{ frameId: 0, result: { ok: true, value: 'alias-result' } }];
+    return [{ frameId: 0, result: { success: true, found: true } }];
+  };
+  try {
+    const evaluated = await __test.executeCommand('evaluate', { tabId: 989, expression: '"alias-result"' }, 'arg-alias-s');
+    assert.equal(evaluated.value, 'alias-result');
+    assert.equal(calls.at(-1).args[0], '"alias-result"');
+    const clicked = await __test.executeCommand('click', { tabId: 989, ref: '#alias-target' }, 'arg-alias-s');
+    assert.equal(clicked.success, true);
+    assert.equal(calls.at(-1).args[0], '#alias-target');
+    const hovered = await __test.executeCommand('hover', { tabId: 989, ref: '#alias-target' }, 'arg-alias-s');
+    assert.equal(hovered.success, true);
+    assert.equal(hovered.selector, '#alias-target');
+    const injectionCount = calls.length;
+    await assert.rejects(
+      __test.executeCommand('evaluate', { tabId: 989 }, 'arg-alias-s'),
+      (error) => error.code === 'missing_required_parameter' && /Missing required parameter: code \(string\) for evaluate/.test(error.message),
+    );
+    await assert.rejects(
+      __test.executeCommand('click', { tabId: 989 }, 'arg-alias-s'),
+      (error) => error.code === 'missing_required_parameter' && /selector \(or ref \/ x,y\) for click/.test(error.message),
+    );
+    await assert.rejects(
+      __test.executeCommand('hover', { tabId: 989 }, 'arg-alias-s'),
+      (error) => error.code === 'missing_required_parameter' && /selector \(or ref \/ x,y\) for hover/.test(error.message),
+    );
+    await assert.rejects(
+      __test.executeCommand('fill', { tabId: 989, selector: '#alias-target' }, 'arg-alias-s'),
+      (error) => error.code === 'missing_required_parameter' && /value for fill/.test(error.message),
+    );
+    await assert.rejects(
+      __test.executeCommand('fill', { tabId: 989, value: 'missing selector' }, 'arg-alias-s'),
+      (error) => error.code === 'missing_required_parameter' && /selector \(or ref\) for fill/.test(error.message),
+    );
+    assert.equal(calls.length, injectionCount, 'missing parameters must be rejected before executeScript');
+  } finally {
+    executeScriptOverride = null;
+    __test.sessions.delete('arg-alias-s');
+    liveTabs.delete(989);
+  }
+});
+
+test('executeScript arguments replace nested undefined optional values with null', async () => {
+  registerTab(990);
+  __test.sessions.set('sanitize-args-s', { currentTabId: 990, groupId: null, workId: 'w-sanitize', tabs: new Map([[990, { borrowed: false }]]) });
+  let receivedArgs;
+  executeScriptOverride = async ({ args }) => {
+    receivedArgs = args;
+    return [{ frameId: 0, result: { success: true } }];
+  };
+  try {
+    await __test.executeCommand('scroll', { tabId: 990, until_selector: '#never', max_scrolls: 1 }, 'sanitize-args-s');
+    assert.equal(receivedArgs[0].selector, null);
+    assert.equal(receivedArgs[0].interval_ms, null);
+    assert.equal(receivedArgs[0].to, null);
+    assert.equal(receivedArgs[0].delta_y, null);
+  } finally {
+    executeScriptOverride = null;
+    __test.sessions.delete('sanitize-args-s');
+    liveTabs.delete(990);
   }
 });
 
