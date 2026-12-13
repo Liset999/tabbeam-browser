@@ -43,11 +43,15 @@ test('origin validation fails closed and accepts only loopback dynamic ports', a
 });
 
 test('frontend module uses exact motion and snapshot contracts and forwards tabId', async () => {
-  const calls = []; const context = { command: async (action, args) => { calls.push({ action, args }); return { ok: true }; } };
-  await audit_frontend({ selector: '#app', motion_selector: '#go', tabId: 42, probe_webmcp: true, duration_ms: 900 }, context);
+  const calls = []; const context = { command: async (action, args) => { calls.push({ action, args }); if (action === 'snapshot') return { ok: true, data: { tree_text: 'a'.repeat(1600) } }; if (action === 'evaluate') return args.code.includes('modelContext') ? { ok: true, data: { value: { available: true, documentModelContext: false, navigatorModelContext: true, keys: ['get'] } } } : { ok: true, data: { value: { found: true, display: 'block', visibility: 'visible', opacity: '1', transition: 'none', animation: 'none', transform: 'none', rect: { x: 0, y: 0, width: 10, height: 10 } } } }; if (action === 'motion_test') return { ok: true, data: { value: { duration_ms: 900, animations: [{ kind: 'css-animation', name: 'fade', target: '#app', duration_ms: 200 }], screenshots: [{ path: '/tmp/no-default-shot.png' }] } } }; return { ok: true }; } };
+  const result = await audit_frontend({ selector: '#app', motion_selector: '#go', tabId: 42, probe_webmcp: true, duration_ms: 900 }, context);
   const snap = calls.find(call => call.action === 'snapshot'); const motion = calls.find(call => call.action === 'motion_test');
   assert.deepEqual(snap.args, { selector: '#app', format: 'aria', tabId: 42 });
-  assert.deepEqual(motion.args, { trigger: '#go', target: '#app', action: 'click', duration_ms: 900, tabId: 42 });
+  assert.deepEqual(motion.args, { trigger: '#go', target: '#app', action: 'click', duration_ms: 900, screenshots: false, tabId: 42 });
+  assert.equal(result.snapshot.length, 1200);
+  assert.deepEqual(result.style, { found: true, display: 'block', visibility: 'visible', opacity: '1', transition: 'none', animation: 'none', transform: 'none', rect: { x: 0, y: 0, width: 10, height: 10 } });
+  assert.equal(result.motion.ok, true); assert.equal(result.motion.duration_ms, 900); assert.equal(result.motion.screenshots, undefined);
+  assert.deepEqual(result.probe_webmcp, { available: true, documentModelContext: false, navigatorModelContext: true, keys: ['get'] });
   assert.ok(calls.filter(call => call.action === 'evaluate').every(call => call.args.tabId === 42));
 });
 
