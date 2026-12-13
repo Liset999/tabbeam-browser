@@ -286,6 +286,7 @@ const TOOLS = [
         text_gone: { type: 'string' },
         frame: { type: 'string' },
         timeout_ms: { type: 'number' },
+        settle_ms: { type: 'integer', minimum: 1, description: 'Return after DOM is mutation-free' },
         snapshot: { type: 'boolean' },
         session: { type: 'string' },
       },
@@ -335,6 +336,8 @@ const TOOLS = [
       properties: {
         selector: { type: 'string' },
         frame: { type: ['number', 'string'] },
+        wait_for_selector: { type: 'string', description: 'Wait for a hover submenu' },
+        include_snapshot: { type: 'boolean' },
         tabId: { type: 'number' },
         session: { type: 'string' },
       },

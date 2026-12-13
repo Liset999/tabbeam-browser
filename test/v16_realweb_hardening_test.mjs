@@ -1,0 +1,165 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+
+const tabs = new Map();
+let scriptOverride;
+let searches = [];
+const calls = [];
+const listeners = { downloadCreated: [], downloadChanged: [], debugEvents: [] };
+const chromeMock = {
+  runtime: { getManifest: () => ({ version: 'test' }), onMessage: { addListener() {} } },
+  storage: { session: { get: async () => ({}), set: async () => {} }, local: { get: async () => ({}) } },
+  tabs: {
+    onRemoved: { addListener() {}, removeListener() {} },
+    onUpdated: { addListener() {}, removeListener() {} },
+    query: async () => [],
+    get: async (id) => { if (!tabs.has(id)) throw new Error(`No tab with id: ${id}`); return tabs.get(id); },
+    create: async ({ url }) => { const tab = { id: 1, url, title: 'Test', active: true, windowId: 1 }; tabs.set(tab.id, tab); return tab; },
+    update: async (id, props) => ({ ...tabs.get(id), ...props }),
+  },
+  debugger: {
+    onDetach: { addListener() {} },
+    onEvent: { addListener(fn) { listeners.debugEvents.push(fn); } },
+    attach: async () => {}, detach: async () => {},
+    sendCommand: async (_target, method, params) => { calls.push({ method, params }); return {}; },
+  },
+  scripting: {
+    executeScript: async (opts) => {
+      if (scriptOverride) return scriptOverride(opts);
+      return [{ frameId: 0, result: await opts.func(...(opts.args || [])) }];
+    },
+  },
+  downloads: {
+    onCreated: { addListener(fn) { listeners.downloadCreated.push(fn); } },
+    onChanged: { addListener(fn) { listeners.downloadChanged.push(fn); } },
+    search: async () => searches,
+  },
+  alarms: { create() {}, onAlarm: { addListener() {} } },
+};
+class MockWebSocket { static OPEN = 1; static CONNECTING = 0; constructor() { this.readyState = 0; } addEventListener() {} send() {} close() {} }
+globalThis.chrome = chromeMock;
+globalThis.WebSocket = MockWebSocket;
+globalThis.document = { documentElement: {}, body: {}, querySelector: () => null, querySelectorAll: () => [] };
+globalThis.window = { __tabbeamRefs: new Map() };
+globalThis.MutationObserver = class { constructor(callback) { this.callback = callback; } observe() {} disconnect() {} };
+
+const { __test } = await import('../extension/background.js');
+
+test('hover waits for submenu then returns compact snapshot', async () => {
+  tabs.set(1, { id: 1, url: 'https://example.test/', title: 'Test', active: true, windowId: 1 });
+  __test.sessions.set('hover-test', { currentTabId: 1, groupId: null, workId: 'hover', tabs: new Map([[1, { borrowed: false }]]) });
+  scriptOverride = async ({ func }) => {
+    if (func.name === 'pageLocateRect') return [{ frameId: 0, result: { found: true, x: 10, y: 20 } }];
+    if (func.name === 'pageSnapshot') return [{ frameId: 0, result: { tree_text: '@e1 button "Menu"\n@e2 link "Submenu"' } }];
+    return [{ frameId: 0, result: { matched: 'selector' } }];
+  };
+  try {
+    const result = await __test.executeCommand('hover', { tabId: 1, selector: '#menu', wait_for_selector: '#submenu', include_snapshot: true }, 'hover-test');
+    assert.equal(result.success, true);
+    assert.equal(result.wait_for_selector.matched, 'selector');
+    assert.match(result.snapshot.tree_text, /Submenu/);
+    assert.ok(calls.some((call) => call.method === 'Input.dispatchMouseEvent' && call.params.type === 'mouseMoved'));
+  } finally {
+    scriptOverride = null;
+    __test.sessions.delete('hover-test');
+    tabs.clear();
+  }
+});
+
+test('wait resolves DOM settle with elapsed time and safely reports timeout', async () => {
+  const settled = await __test.pageWaitForDomSettle({ settleMs: 15, timeoutMs: 100 });
+  assert.equal(settled.ok, true);
+  assert.equal(settled.settled, true);
+  assert.ok(settled.waited_ms >= 10);
+
+  const originalObserver = globalThis.MutationObserver;
+  globalThis.MutationObserver = class { constructor() {} observe() {} disconnect() {} };
+  try {
+    const timedOut = await __test.pageWaitForDomSettle({ settleMs: 300, timeoutMs: 200 });
+    assert.equal(timedOut.ok, true);
+    assert.equal(timedOut.settled, false);
+    assert.ok(timedOut.waited_ms >= 180);
+  } finally {
+    globalThis.MutationObserver = originalObserver;
+  }
+
+  tabs.set(2, { id: 2, url: 'https://example.test/', title: 'Test', active: true, windowId: 1 });
+  scriptOverride = async ({ func, args }) => [{ frameId: 0, result: await func(...args) }];
+  try {
+    const result = await __test.executeCommand('wait', { tabId: 2, settle_ms: 10, timeout_ms: 200 }, 'wait-test');
+    assert.equal(result.settled, true);
+    assert.ok(result.waited_ms >= 5);
+  } finally {
+    scriptOverride = null;
+    tabs.clear();
+  }
+});
+
+test('wait_for_download ignores temporary paths until complete final filename', async () => {
+  tabs.set(1, { id: 1, url: 'https://example.test/', title: 'Test', active: true, windowId: 1 });
+  __test.recentDownloads.clear();
+  searches = [{ id: 7, filename: '/tmp/report.crdownload', url: 'https://example.test/report', state: 'complete', startTime: new Date().toISOString() }];
+  const guidTimer = setTimeout(() => { searches = [{ id: 7, filename: '/tmp/0123456789abcdef0123456789abcdef', url: 'https://example.test/report', state: 'complete', startTime: new Date().toISOString() }]; }, 70);
+  const timer = setTimeout(() => { searches = [{ id: 7, filename: '/tmp/report.pdf', url: 'https://example.test/report', state: 'complete', startTime: new Date().toISOString() }]; }, 140);
+  try {
+    const result = await __test.executeCommand('wait_for_download', { timeout_ms: 1200, since_ms: 0 }, 'download-test');
+    assert.equal(result.state, 'complete');
+    assert.equal(result.filename, '/tmp/report.pdf');
+  } finally {
+    clearTimeout(timer);
+    clearTimeout(guidTimer);
+    searches = [];
+    tabs.clear();
+  }
+});
+
+test('navigate returns promptly with details when a JavaScript dialog blocks loading', async () => {
+  tabs.set(3, { id: 3, url: 'https://example.test/old', title: 'Test', status: 'complete', active: true, windowId: 1 });
+  const originalUpdate = chromeMock.tabs.update;
+  chromeMock.tabs.update = async (id, props) => {
+    const current = { ...tabs.get(id), ...props };
+    tabs.set(id, current);
+    for (const listener of listeners.debugEvents) listener({ tabId: id }, 'Page.javascriptDialogOpening', { type: 'confirm', message: 'Continue?' });
+    return current;
+  };
+  __test.sessions.set('navigate-test', { currentTabId: 3, groupId: null, workId: 'nav', tabs: new Map([[3, { borrowed: true }]]) });
+  try {
+    const result = await __test.executeCommand('navigate', { tabId: 3, url: 'https://example.test/next' }, 'navigate-test');
+    assert.deepEqual(result.dialog_blocked, { type: 'confirm', message: 'Continue?', defaultPrompt: '' });
+    assert.match(result.navigation_warning, /handle_dialog/);
+  } finally {
+    chromeMock.tabs.update = originalUpdate;
+    __test.sessions.delete('navigate-test');
+    tabs.clear();
+  }
+});
+
+test('MCP hover and wait schemas expose concise hardening options', async () => {
+  const proc = spawn(process.execPath, [path.resolve('daemon/mcp.mjs')], {
+    env: { ...process.env, TABBEAM_BROWSER_PORT: '9', TABBEAM_BROWSER_API_TOKEN: '' },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const output = new Promise((resolve, reject) => {
+    let buffer = '';
+    const timer = setTimeout(() => reject(new Error('MCP tools/list timed out')), 5000);
+    proc.stdout.setEncoding('utf8');
+    proc.stdout.on('data', (chunk) => {
+      buffer += chunk;
+      const line = buffer.split('\n').find((candidate) => candidate.trim());
+      if (!line) return;
+      clearTimeout(timer);
+      resolve(JSON.parse(line));
+    });
+    proc.once('error', (error) => { clearTimeout(timer); reject(error); });
+  });
+  proc.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })}\n`);
+  const response = await output;
+  proc.stdin.end();
+  await new Promise((resolve) => proc.once('exit', resolve));
+  const tools = new Map(response.result.tools.map((tool) => [tool.name, tool.inputSchema.properties]));
+  assert.ok(tools.get('hover').wait_for_selector);
+  assert.ok(tools.get('hover').include_snapshot);
+  assert.ok(tools.get('wait').settle_ms);
+});

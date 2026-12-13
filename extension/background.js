@@ -38,6 +38,7 @@ const snapshotCursors = new Map(); // cursorId -> { url, title, text, createdAt 
 const snapshotBaselines = new Map(); // `${sessionName}:${tabId}:${key}` -> { url, lines, tree }
 const snapshotCache = new Map();
 const recentDownloads = new Map();
+const navigationDialogWaiters = new Map();
 const busyTabs = new Map(); // tabId -> { depth, timer, shown }
 const tabQueues = new Map();
 const armedDialogHandlers = new Map(); // tabId -> { accept, promptText, handled: [] }
@@ -215,10 +216,19 @@ function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
   const isBlank = (u) => !u || u === 'about:blank';
   return new Promise((resolve, reject) => {
     let sawLoading = !expectNavigation;
+    const onNavigationDialog = (dialog) => {
+      cleanup();
+      chrome.tabs.get(tabId).then(
+        (tab) => resolve({ ...tab, tabbeamDialogBlocked: { type: dialog?.type || 'unknown', message: dialog?.message || '', defaultPrompt: dialog?.defaultPrompt || '' } }),
+        reject,
+      );
+    };
+    navigationDialogWaiters.set(tabId, onNavigationDialog);
     const cleanup = () => {
       clearTimeout(timer);
       chrome.tabs.onUpdated.removeListener(updated);
       chrome.tabs.onRemoved.removeListener(removed);
+      if (navigationDialogWaiters.get(tabId) === onNavigationDialog) navigationDialogWaiters.delete(tabId);
     };
     const isHashOnly = (url) => Boolean(prevUrl && url && url !== prevUrl && stripHash(url) === stripHash(prevUrl));
     const settle = async (tab) => {
@@ -260,6 +270,19 @@ function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
     });
   });
 }
+async function startNavigationDialogProbe(tabId) {
+  const alreadyAttached = attachedDebuggers.has(tabId);
+  try {
+    await ensureDebugger(tabId, 1500);
+    await cdpSend(tabId, 'Page.enable', {}, 1500);
+    return async () => {
+      if (!alreadyAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
+    };
+  } catch {
+    if (!alreadyAttached && attachedDebuggers.has(tabId) && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
+    return async () => {};
+  }
+}
 chrome.debugger.onDetach.addListener((source) => {
   if (source?.tabId != null) {
     attachedDebuggers.delete(source.tabId);
@@ -286,6 +309,8 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
         action: accept ? 'accept' : 'dismiss',
       });
       chrome.debugger.sendCommand({ tabId }, 'Page.handleJavaScriptDialog', dialogParams).catch(() => {});
+    } else {
+      navigationDialogWaiters.get(tabId)?.(params);
     }
     return;
   }
@@ -830,6 +855,32 @@ async function waitAcrossFrames(tabId, args) {
   }
   return { timedOut: true };
 }
+function pageWaitForDomSettle({ settleMs = 300, timeoutMs = 10000 } = {}) {
+  const settleDelay = Math.min(10000, Math.max(1, Number(settleMs) || 300));
+  const timeout = Math.min(60000, Math.max(200, Number(timeoutMs) || 10000));
+  const started = Date.now();
+  return new Promise((resolve) => {
+    let settleTimer;
+    let timeoutTimer;
+    let observer;
+    const finish = (settled) => {
+      observer?.disconnect();
+      clearTimeout(settleTimer);
+      clearTimeout(timeoutTimer);
+      resolve({ ok: true, settled, waited_ms: Date.now() - started });
+    };
+    const scheduleSettle = () => {
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => finish(true), settleDelay);
+    };
+    if (typeof MutationObserver === 'function') {
+      observer = new MutationObserver(scheduleSettle);
+      observer.observe(document.documentElement || document, { subtree: true, childList: true, attributes: true, characterData: true });
+    }
+    timeoutTimer = setTimeout(() => finish(false), timeout);
+    scheduleSettle();
+  });
+}
 async function typeTextViaCdp(tabId, text, delayMs = 0, pressEnter = false) {
   const str = String(text ?? '');
   for (const ch of str) {
@@ -1014,25 +1065,42 @@ async function executeCommand(action, args, sessionName) {
         const existing = await ensureTabExists(args.tabId);
         const waiter = waitForTabComplete(args.tabId, 15000, { expectNavigation: true, prevUrl: existing.url || '', targetUrl: url, waitUntil: args.wait_until });
         waiter.catch(() => {});
+        const stopDialogProbe = await startNavigationDialogProbe(args.tabId);
         const update = { url };
         if (args.background === false) update.active = true;
-        tab = await chrome.tabs.update(args.tabId, update);
-        tab = await waiter;
+        try {
+          tab = await Promise.race([chrome.tabs.update(args.tabId, update), waiter]);
+          if (!tab.tabbeamDialogBlocked) tab = await waiter;
+        } finally {
+          await stopDialogProbe();
+        }
       } else if (!openNew && Number.isInteger(st.currentTabId)) {
         const existing = await ensureTabExists(st.currentTabId);
         const waiter = waitForTabComplete(st.currentTabId, 15000, { expectNavigation: true, prevUrl: existing.url || '', targetUrl: url, waitUntil: args.wait_until });
         waiter.catch(() => {});
+        const stopDialogProbe = await startNavigationDialogProbe(st.currentTabId);
         const update = { url };
         if (args.background === false) update.active = true;
-        tab = await chrome.tabs.update(st.currentTabId, update);
-        tab = await waiter;
+        try {
+          tab = await Promise.race([chrome.tabs.update(st.currentTabId, update), waiter]);
+          if (!tab.tabbeamDialogBlocked) tab = await waiter;
+        } finally {
+          await stopDialogProbe();
+        }
       } else {
         const active = args.background === false;
         tab = await chrome.tabs.create({ url, active });
         st.tabs.set(tab.id, { borrowed: false, mark: null, workId: st.workId });
         if (sessions.get(sessionName) !== st) sessions.set(sessionName, st);
         await saveSessions();
-        tab = await waitForTabComplete(tab.id, 15000, { targetUrl: url, waitUntil: args.wait_until });
+        const waiter = waitForTabComplete(tab.id, 15000, { targetUrl: url, waitUntil: args.wait_until });
+        waiter.catch(() => {});
+        const stopDialogProbe = await startNavigationDialogProbe(tab.id);
+        try {
+          tab = await waiter;
+        } finally {
+          await stopDialogProbe();
+        }
         if (args.group_title) {
           try {
             const opts = st.groupId ? { groupId: st.groupId, tabIds: [tab.id] } : { tabIds: [tab.id] };
@@ -1046,6 +1114,10 @@ async function executeCommand(action, args, sessionName) {
       }
       st.currentTabId = tab.id;
       const result = { success: true, url: tab.url || url, title: tab.title || '', tabId: tab.id, workId: st.workId, wait_until: args.wait_until === 'domcontentloaded' ? 'domcontentloaded' : 'complete' };
+      if (tab.tabbeamDialogBlocked) {
+        result.dialog_blocked = tab.tabbeamDialogBlocked;
+        result.navigation_warning = 'A JavaScript dialog is blocking page navigation; dismiss or accept it with handle_dialog.';
+      }
       if (args.wait_for) {
         const wait = await waitAcrossFrames(tab.id, { selector: args.wait_for, text: args.wait_for_text, timeout_ms: args.timeout_ms, visible: true });
         result.wait_for = wait;
@@ -1479,7 +1551,22 @@ async function executeCommand(action, args, sessionName) {
     case 'wait': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
-      const waitRes = await waitAcrossFrames(tabId, args);
+      const settleMs = Math.min(10000, Math.max(0, Number(args.settle_ms) || 0));
+      let waitRes;
+      if (settleMs > 0 && !args.selector && !args.text && !args.text_gone) {
+        const timeoutMs = Math.min(60000, Math.max(200, Number(args.timeout_ms) || 10000));
+        waitRes = await runInPage(tabId, pageWaitForDomSettle, [{ settleMs, timeoutMs }], 'ISOLATED', { timeoutMs: timeoutMs + 1500, frameId: parseFrameArg(args.frame) ?? 0 });
+      } else {
+        waitRes = await waitAcrossFrames(tabId, args);
+        if (settleMs > 0 && !waitRes.timedOut) {
+          const timeoutMs = Math.min(60000, Math.max(200, Number(args.timeout_ms) || 10000));
+          const frameId = Number.isInteger(waitRes.frameId) ? waitRes.frameId : (parseFrameArg(args.frame) ?? 0);
+          const settled = await runInPage(tabId, pageWaitForDomSettle, [{ settleMs, timeoutMs }], 'ISOLATED', { timeoutMs: timeoutMs + 1500, frameId });
+          waitRes = { ...waitRes, ...settled };
+        } else if (settleMs > 0 && waitRes.timedOut) {
+          waitRes = { ...waitRes, ok: true, settled: false, waited_ms: 0 };
+        }
+      }
       if (args.snapshot) {
         try {
           waitRes.observation = await executeCommand('snapshot', { tabId }, sessionName);
@@ -1879,6 +1966,11 @@ async function executeCommand(action, args, sessionName) {
         : (Number.isFinite(Number(args.since_ms)) ? Number(args.since_ms) : Date.now() - 15000);
       const nameFilter = String(args.filename_includes || args.filename || '').toLowerCase();
       const urlFilter = String(args.url_includes || '').toLowerCase();
+      const isFinalFilename = (filename) => {
+        if (typeof filename !== 'string' || filename.trim() === '' || /(?:\.crdownload|\.tmp)$/i.test(filename.trim())) return false;
+        const basename = filename.trim().split(/[\\/]/).pop();
+        return !/^(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.test(basename);
+      };
       const matchItem = (d) => {
         if (!d) return false;
         const startMs = d.startTime ? Date.parse(d.startTime) : (d.createdAtMs || 0);
@@ -1893,12 +1985,13 @@ async function executeCommand(action, args, sessionName) {
         for (const tracked of recentDownloads.values()) {
           if (!merged.some((m) => m.id === tracked.id)) merged.push(tracked);
         }
-        const hit = merged.find(matchItem);
+        const hit = merged.find((item) => matchItem(item)
+          && (item.state === 'interrupted' || (item.state === 'complete' && isFinalFilename(item.filename))));
         if (hit) {
           if (hit.state === 'interrupted') {
             throw new Error(`Download interrupted: ${hit.error || 'unknown'}`);
           }
-          if (hit.state === 'complete' && hit.filename) {
+          if (hit.state === 'complete') {
             return {
               success: true,
               id: hit.id,
@@ -2020,7 +2113,19 @@ async function executeCommand(action, args, sessionName) {
       } finally {
         if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
       }
-      return { success: true, selector: args.selector, x: rect.x, y: rect.y };
+      const result = { success: true, selector: args.selector, x: rect.x, y: rect.y };
+      if (args.wait_for_selector) {
+        result.wait_for_selector = await waitAcrossFrames(tabId, {
+          selector: String(args.wait_for_selector),
+          timeout_ms: 1500,
+          visible: true,
+          frame: args.frame,
+        });
+      }
+      if (args.include_snapshot === true) {
+        result.snapshot = await executeCommand('snapshot', { tabId }, sessionName);
+      }
+      return result;
     }
     case 'scroll': {
       const tabId = getTargetTabId(sessionName, args);
@@ -2801,6 +2906,7 @@ connect();
 export const __test = {
   handleCommand,
   executeCommand,
+  pageWaitForDomSettle,
   sessions,
   tabQueues,
   snapshotCursors,
