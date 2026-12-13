@@ -957,6 +957,7 @@ test('v1.4.4 click detects overlay occlusion and supports force bypass', () => {
     disabled: false,
     textContent: 'Submit',
     innerText: 'Submit',
+    style: { transition: 'existing-transition', transform: 'rotate(1deg)' },
     getAttribute: () => null,
     contains: (other) => other === btnEl,
     closest: () => null,
@@ -992,6 +993,8 @@ test('v1.4.4 click detects overlay occlusion and supports force bypass', () => {
     const forced = __test.pageResolveClick('@e1', { force: true });
     assert.equal(forced.success, true);
     assert.equal(clicked, 1);
+    assert.equal(btnEl.style.transition, 'existing-transition');
+    assert.equal(btnEl.style.transform, 'rotate(1deg)');
   } finally {
     Object.assign(globalThis, saved);
   }

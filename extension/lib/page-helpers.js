@@ -593,12 +593,6 @@ export function pageResolveClick(selector, options = {}) {
     }
   }
 
-  const previousTransform = el.style?.transform || '';
-  if (el.style) {
-    el.style.transition = 'transform 160ms cubic-bezier(0.23, 1, 0.32, 1)';
-    el.style.transform = 'scale(0.97)';
-    setTimeout(() => { if (el.isConnected) el.style.transform = previousTransform; }, 160);
-  }
   el.click();
   return {
     success: true,
