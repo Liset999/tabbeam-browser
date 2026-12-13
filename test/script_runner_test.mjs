@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { WebSocket } from 'ws';
-import { runScript } from '../daemon/script-runner.mjs';
+import { runScript, ALLOWED_PAGE_METHODS } from '../daemon/script-runner.mjs';
 import { createBridgeServer } from '../daemon/server.mjs';
 
 function httpPostCommand(port, body) {
@@ -198,4 +199,114 @@ test('package.json files whitelist includes daemon/script-runner.mjs', () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
   assert.ok(Array.isArray(pkg.files));
   assert.ok(pkg.files.includes('daemon/script-runner.mjs'));
+});
+
+test('run_script returns script_illegal_api with allowed_methods and hint on Playwright or TypeError calls', async () => {
+  const framesErr = await runScript({
+    code: 'return page.frames();',
+    dispatch: async () => ({ ok: true, data: {} }),
+  });
+  assert.equal(framesErr.ok, false);
+  assert.equal(framesErr.error.code, 'script_illegal_api');
+  assert.deepEqual(framesErr.error.allowed_methods, [...ALLOWED_PAGE_METHODS]);
+  assert.ok(framesErr.error.allowed_methods.includes('snapshot'));
+  assert.ok(framesErr.error.allowed_methods.includes('click'));
+  assert.match(framesErr.error.hint, /snapshot/i);
+
+  const locatorErr = await runScript({
+    code: 'return page.locator("#btn").click();',
+    dispatch: async () => ({ ok: true, data: {} }),
+  });
+  assert.equal(locatorErr.ok, false);
+  assert.equal(locatorErr.error.code, 'script_illegal_api');
+
+  const typeErr = await runScript({
+    code: 'const x = null; return x.click();',
+    dispatch: async () => ({ ok: true, data: {} }),
+  });
+  assert.equal(typeErr.ok, false);
+  assert.equal(typeErr.error.code, 'script_illegal_api');
+});
+
+test('MCP run_script circuit breaker resets on success, trips after 2 consecutive script_illegal_api errors, and returns script_circuit_open', async () => {
+  const server = createBridgeServer({ pairingToken: 'cb-token' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  const mcpProc = spawn(process.execPath, [path.resolve('daemon/mcp.mjs')], {
+    env: {
+      ...process.env,
+      TABBEAM_BROWSER_PORT: String(port),
+      TABBEAM_BROWSER_API_TOKEN: '',
+      TABBEAM_MCP_TOOLSET: 'slim',
+      TABBEAM_MCP_CAPS: 'script',
+    },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+
+  const messages = [];
+  mcpProc.stdout.setEncoding('utf8');
+  mcpProc.stdout.on('data', (chunk) => {
+    for (const line of chunk.split('\n')) {
+      if (line.trim()) messages.push(JSON.parse(line));
+    }
+  });
+
+  const sendReq = async (id, method, params = {}) => {
+    mcpProc.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+    const deadline = Date.now() + 5000;
+    while (!messages.some((m) => m.id === id) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    const found = messages.find((m) => m.id === id);
+    assert.ok(found, `timed out waiting for MCP reply id=${id}`);
+    return found;
+  };
+
+  try {
+    await sendReq(1, 'initialize', { protocolVersion: '2024-11-05' });
+
+    // 1st illegal API call -> streak = 1, not circuit broken
+    const call1 = await sendReq(2, 'tools/call', { name: 'run_script', arguments: { code: 'return page.frames();' } });
+    const pay1 = JSON.parse(call1.result.content[0].text);
+    assert.equal(pay1.ok, false);
+    assert.equal(pay1.error.code, 'script_illegal_api');
+    assert.notEqual(pay1.circuit_broken, true);
+
+    // Valid call resets streak back to 0
+    const callOk = await sendReq(3, 'tools/call', { name: 'run_script', arguments: { code: 'return 1 + 1;' } });
+    const payOk = JSON.parse(callOk.result.content[0].text);
+    assert.equal(payOk.ok, true);
+    assert.equal(payOk.data.value, 2);
+
+    // Next illegal API call is streak = 1 again (no trip yet)
+    const call2 = await sendReq(4, 'tools/call', { name: 'run_script', arguments: { code: 'return page.frames();' } });
+    const pay2 = JSON.parse(call2.result.content[0].text);
+    assert.equal(pay2.ok, false);
+    assert.equal(pay2.error.code, 'script_illegal_api');
+    assert.notEqual(pay2.circuit_broken, true);
+    assert.equal(messages.some((m) => m.method === 'notifications/tools/list_changed'), false);
+
+    // 2nd consecutive illegal API call trips circuit breaker
+    const call3 = await sendReq(5, 'tools/call', { name: 'run_script', arguments: { code: 'return page.locator("#x");' } });
+    const pay3 = JSON.parse(call3.result.content[0].text);
+    assert.equal(pay3.ok, false);
+    assert.equal(pay3.error.code, 'script_illegal_api');
+    assert.equal(pay3.circuit_broken, true);
+    assert.ok(messages.some((m) => m.method === 'notifications/tools/list_changed'));
+
+    // tools/list must no longer expose run_script
+    const listAfter = await sendReq(6, 'tools/list');
+    assert.equal(listAfter.result.tools.some((t) => t.name === 'run_script'), false);
+
+    // Subsequent call to run_script returns script_circuit_open
+    const call4 = await sendReq(7, 'tools/call', { name: 'run_script', arguments: { code: 'return 42;' } });
+    const pay4 = JSON.parse(call4.result.content[0].text);
+    assert.equal(pay4.ok, false);
+    assert.equal(pay4.error.code, 'script_circuit_open');
+  } finally {
+    mcpProc.kill('SIGTERM');
+    await new Promise((r) => setTimeout(r, 50));
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

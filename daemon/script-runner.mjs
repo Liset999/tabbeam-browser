@@ -8,6 +8,19 @@ const DEFAULT_MAX_STEPS = 40;
 const MAX_CONSOLE_CHARS = 4000;
 const MAX_SLEEP_MS = 2000;
 
+export const ALLOWED_PAGE_METHODS = Object.freeze([
+  'snapshot', 'readPage', 'find', 'click', 'fill', 'fillForm',
+  'hover', 'drag', 'scroll', 'wait', 'evaluate', 'upload',
+  'handleDialog', 'waitForDownload', 'sendKeys', 'fetchWithCookies',
+  'navigate', 'tabId', 'setTab',
+]);
+
+export const ALLOWED_BROWSER_METHODS = Object.freeze([
+  'listTabs', 'attachTab', 'navigate', 'sleep',
+]);
+
+const SCRIPT_API_HINT = 'NOT Playwright. Use allowed page.* methods or atomic tools (snapshot, click, fill, batch).';
+
 function makeScriptError(code, message) {
   const err = new Error(message);
   err.code = code;
@@ -125,7 +138,24 @@ export async function runScript({
     return reply.data;
   };
 
-  const page = Object.freeze({
+  const wrapApiProxy = (target, namespace) => new Proxy(target, {
+    get(obj, prop, receiver) {
+      if (typeof prop === 'symbol') return Reflect.get(obj, prop, receiver);
+      if (prop === 'then') return undefined;
+      if (Object.prototype.hasOwnProperty.call(obj, prop)) {
+        return Reflect.get(obj, prop, receiver);
+      }
+      if (prop === 'toString' || prop === 'valueOf' || prop === 'toJSON') {
+        return Reflect.get(obj, prop, receiver);
+      }
+      throw makeScriptError(
+        'script_illegal_api',
+        `Illegal ${namespace} API "${namespace}.${prop}". ${SCRIPT_API_HINT}`,
+      );
+    },
+  });
+
+  const page = wrapApiProxy(Object.freeze({
     get tabId() {
       return currentTabId;
     },
@@ -165,9 +195,9 @@ export async function runScript({
         : { ...(opts && typeof opts === 'object' ? opts : {}), url: urlOrOpts };
       return callStep('navigate', navArgs, { injectTabId: navArgs.newTab !== true });
     },
-  });
+  }), 'page');
 
-  const browser = Object.freeze({
+  const browser = wrapApiProxy(Object.freeze({
     listTabs: (opts = {}) => callStep('list_browser_tabs', opts, { injectTabId: false }),
     attachTab: (targetTabId) => callStep('attach_tab', { tabId: targetTabId }, { injectTabId: false }),
     navigate: (urlOrOpts, opts = {}) => {
@@ -192,7 +222,7 @@ export async function runScript({
         activeSleepTimers.add(timer);
       });
     },
-  });
+  }), 'browser');
 
   const sandboxConsole = Object.freeze({
     log: (...args) => pushLog('log', args),
@@ -242,7 +272,15 @@ export async function runScript({
     };
   } catch (err) {
     const isSyncVmTimeout = /Script execution timed out/i.test(err?.message || '');
-    const codeName = (timedOut || isSyncVmTimeout) ? 'script_timeout' : (err?.code || 'script_error');
+    const isIllegalApi = !timedOut && !isSyncVmTimeout && (
+      err?.code === 'script_illegal_api' ||
+      err?.name === 'TypeError' ||
+      err instanceof TypeError ||
+      /\bis not a function\b/i.test(err?.message || '')
+    );
+    const codeName = (timedOut || isSyncVmTimeout)
+      ? 'script_timeout'
+      : (isIllegalApi ? 'script_illegal_api' : (err?.code || 'script_error'));
     const message = (timedOut || isSyncVmTimeout)
       ? `Script timed out after ${budgetMs}ms`
       : (err?.message || String(err));
@@ -251,6 +289,10 @@ export async function runScript({
       error: {
         code: codeName,
         message,
+        ...(isIllegalApi ? {
+          allowed_methods: [...ALLOWED_PAGE_METHODS],
+          hint: SCRIPT_API_HINT,
+        } : {}),
       },
     };
   } finally {

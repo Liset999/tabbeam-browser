@@ -495,6 +495,24 @@ export function createBridgeServer(options = {}) {
   const helloListeners = new Set();
   let reloadInFlight = null;
 
+  async function resolveVerifiedModuleOrigin(moduleName, args, session) {
+    const rec = moduleManager.get(moduleName);
+    if (rec?.manifest?.allowedOrigins?.includes('*')) return null;
+    try {
+      const listed = await dispatchToExtension(activeExtensionWs, pendingRequests, 'list_tabs', {}, session, 8000);
+      if (!listed?.ok) return null;
+      const tabs = listed?.data?.tabs || listed?.tabs || [];
+      const target = args?.tabId != null
+        ? tabs.find((tab) => Number(tab.tabId) === Number(args.tabId))
+        : (tabs.find((tab) => tab.active) || tabs[0]);
+      if (!target?.url) return null;
+      const parsed = new URL(target.url);
+      return ['http:', 'https:'].includes(parsed.protocol) ? parsed.origin : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function doReloadExtension(timeoutMs = 10000) {
     const prevWs = activeExtensionWs;
     if (!prevWs || prevWs.readyState !== 1) {
@@ -627,7 +645,24 @@ export function createBridgeServer(options = {}) {
         if (action === 'module_list' || action === 'module_search') return sendJson(res, 200, { ok: true, modules: moduleManager.list(args.query || '') });
         if (action === 'module_activate') return sendJson(res, 200, await moduleManager.activate(args.name, { approveCdp: args.approve_cdp === true }));
         if (action === 'module_deactivate') return sendJson(res, 200, moduleManager.deactivate(args.name));
-        if (action.startsWith('module:')) return sendJson(res, 200, await moduleManager.call(action.slice('module:'.length), args, { origin: args.origin, capability: args.capability }));
+        if (action.startsWith('module:')) {
+          const qualified = action.slice('module:'.length);
+          const sep = qualified.indexOf('__');
+          const dot = qualified.indexOf('.');
+          const splitAt = sep >= 0 ? sep : dot;
+          const moduleName = splitAt >= 0 ? qualified.slice(0, splitAt) : qualified;
+          const { origin: _ignoredCallerOrigin, ...safeArgs } = args;
+          const verifiedOrigin = await resolveVerifiedModuleOrigin(moduleName, safeArgs, session);
+          const modReply = await moduleManager.call(qualified, safeArgs, {
+            origin: verifiedOrigin,
+            capability: safeArgs.capability,
+            command: async (cmdAction, cmdArgs = {}) => {
+              const rawReply = await dispatchToExtension(activeExtensionWs, pendingRequests, cmdAction, cmdArgs, session, timeoutMs);
+              return postProcessResult(cmdAction, cmdArgs, rawReply);
+            },
+          });
+          return sendJson(res, 200, modReply);
+        }
 
         if (action === 'batch') {
           let aborted = false;

@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
+import { WebSocket } from 'ws';
 import { ModuleManager, installModule, removeModule, MODULE_ERROR_CODES } from '../daemon/modules.mjs';
+import { createBridgeServer } from '../daemon/server.mjs';
 import { audit_frontend } from '../modules/frontend-qa/impl.mjs';
 
 function tempDir() { return fs.mkdtempSync(path.join(os.tmpdir(), 'tabbeam-v15-')); }
@@ -153,4 +156,74 @@ test('matchOrigin advertises matching modules without importing implementations'
   assert.deepEqual(manager.matchOrigin('http://localhost.evil.com:5173/'), []);
   assert.deepEqual(manager.matchOrigin('file:///tmp/page'), []);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('HTTP /command module: rejects spoofed args.origin using live tab URL and fails closed when unavailable', async () => {
+  const dir = tempDir();
+  writeModule(dir, 'http-mod', { allowedOrigins: ['http://localhost:*'] });
+  const manager = new ModuleManager({ dir });
+  await manager.activate('http-mod');
+
+  const server = createBridgeServer({ pairingToken: 'http-mod-token', apiToken: '', moduleManager: manager });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  const postCmd = (body) => new Promise((resolve, reject) => {
+    const payload = JSON.stringify(body);
+    const req = http.request(
+      { host: '127.0.0.1', port, path: '/command', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+      },
+    );
+    req.on('error', reject);
+    req.write(payload);
+    req.end();
+  });
+
+  // 1. Extension disconnected -> fail-closed origin_denied even when args.origin is spoofed
+  const noExt = await postCmd({ action: 'module:http-mod__probe', args: { origin: 'http://localhost:5173' } });
+  assert.equal(noExt.ok, false);
+  assert.equal(noExt.error.code, MODULE_ERROR_CODES.ORIGIN_DENIED);
+
+  let currentTabs = [{ tabId: 10, url: 'https://evil.example/phish', active: true }];
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  await new Promise((resolve, reject) => {
+    ws.once('open', () => ws.send(JSON.stringify({ type: 'hello', token: 'http-mod-token', version: 'test' })));
+    ws.on('message', (raw) => {
+      const msg = JSON.parse(raw.toString('utf8'));
+      if (msg.type === 'paired') resolve();
+      if (msg.type === 'command' && msg.action === 'list_tabs') {
+        ws.send(JSON.stringify({ type: 'response', requestId: msg.requestId, reply: { ok: true, data: { tabs: currentTabs } } }));
+      }
+    });
+    ws.once('error', reject);
+  });
+
+  try {
+    // 2. Real tab at evil.example, caller spoofs localhost -> origin_denied
+    const evilAttempt = await postCmd({
+      action: 'module:http-mod__probe',
+      args: { tabId: 10, origin: 'http://localhost:5173' },
+      session: 'http-mod-s',
+    });
+    assert.equal(evilAttempt.ok, false);
+    assert.equal(evilAttempt.error.code, MODULE_ERROR_CODES.ORIGIN_DENIED);
+
+    // 3. Real tab at allowed localhost -> succeeds even without caller args.origin
+    currentTabs = [{ tabId: 10, url: 'http://localhost:5173/app', active: true }];
+    const allowedAttempt = await postCmd({
+      action: 'module:http-mod__probe',
+      args: { tabId: 10, origin: 'https://ignored.example' },
+      session: 'http-mod-s',
+    });
+    assert.equal(allowedAttempt.ok, true);
+    assert.equal(allowedAttempt.data.value.command, 'function');
+  } finally {
+    ws.close();
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

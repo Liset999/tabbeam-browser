@@ -688,7 +688,7 @@ const TOOLS = [
   },
   {
     name: 'run_script',
-    description: 'Run a short async JS workflow using page.* and browser.* helpers in one round-trip (supports if/loops/multi-step read-fill-click-wait). Return only the final concise JSON.',
+    description: 'Run a short async JS workflow using page.* (snapshot, readPage, find, click, fill, fillForm, hover, drag, scroll, wait, evaluate, upload, handleDialog, waitForDownload, sendKeys, fetchWithCookies, navigate, tabId, setTab) and browser.* (listTabs, attachTab, navigate, sleep). NOT Playwright — do NOT call page.frames(), page.locator(), page.goto(). Return only the final concise JSON.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -724,9 +724,17 @@ function initialTools() {
   if (TOOLSET !== 'full') for (const n of MODULE_META) names.add(n); else for (const n of MODULE_META) names.delete(n);
   return names;
 }
+let runScriptIllegalApiStreak = 0;
+let runScriptCircuitOpen = false;
 let ACTIVE_TOOLS = TOOLS.filter(t => initialTools().has(t.name));
 const TOOL_BY_NAME = new Map();
-function refreshTools() { ACTIVE_TOOLS = TOOLS.filter(t => initialTools().has(t.name)).concat(moduleManager.toolDefinitions()); TOOL_BY_NAME.clear(); for (const t of ACTIVE_TOOLS) TOOL_BY_NAME.set(t.name, t); }
+function refreshTools() {
+  ACTIVE_TOOLS = TOOLS
+    .filter((t) => initialTools().has(t.name) && !(runScriptCircuitOpen && t.name === 'run_script'))
+    .concat(moduleManager.toolDefinitions());
+  TOOL_BY_NAME.clear();
+  for (const t of ACTIVE_TOOLS) TOOL_BY_NAME.set(t.name, t);
+}
 refreshTools();
 
 // Keep the HTTP socket open longer than the daemon's own budget, so the daemon can always
@@ -810,6 +818,17 @@ async function handleRequest(msg) {
 
   if (method === 'tools/call') {
     const toolName = params?.name;
+    if (toolName === 'run_script' && runScriptCircuitOpen) {
+      const payload = {
+        ok: false,
+        circuit_broken: true,
+        error: {
+          code: 'script_circuit_open',
+          message: 'run_script is disabled for this session after consecutive script_illegal_api errors; use atomic tools (snapshot, click, fill, batch) instead.',
+        },
+      };
+      return writeRpc({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: JSON.stringify(payload) }] } });
+    }
     refreshTools();
     const tool = TOOL_BY_NAME.get(toolName);
     if (!tool) {
@@ -831,6 +850,28 @@ async function handleRequest(msg) {
       else if (tool.module) { const moduleName = tool.module; const verifiedOrigin = await verifiedModuleOrigin(moduleName, args, session); reply = await moduleManager.call(toolName, args, { origin: verifiedOrigin, capability: args.capability, command: async (action, commandArgs, commandContext = {}) => httpJson('POST', '/command', { action, args: commandArgs, session, origin: commandContext.origin, capability: commandContext.capability }, commandSocketTimeoutMs(action, commandArgs)) }); }
       else reply = tool.action === '__status__' ? await httpJson('GET', '/status', null, 8000) : await httpJson('POST', '/command', { action: tool.action, args, session }, commandSocketTimeoutMs(tool.action, args));
       if (tool.action === 'navigate' || tool.action === 'attach_tab') reply = addAvailableModules(reply);
+
+      if (tool.action === 'run_script') {
+        if (reply?.ok) {
+          runScriptIllegalApiStreak = 0;
+        } else if (reply?.error?.code === 'script_illegal_api') {
+          runScriptIllegalApiStreak += 1;
+          if (runScriptIllegalApiStreak >= 2) {
+            runScriptCircuitOpen = true;
+            refreshTools();
+            writeRpc({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
+            reply = {
+              ...reply,
+              circuit_broken: true,
+              degrade_hint: 'run_script disabled for this session after 2 consecutive script_illegal_api errors. Switch to atomic tools: snapshot, click, fill, batch.',
+              error: {
+                ...reply.error,
+                circuit_broken: true,
+              },
+            };
+          }
+        }
+      }
 
       const isError = reply?.ok === false;
       return writeRpc({
