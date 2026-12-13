@@ -3,7 +3,7 @@
 - Added slim progressive MCP tool exposure and lazy Scenario Module protocol v1 with origin, capability, timeout, and degraded-state enforcement.
 - Added module CLI management and frontend-qa/form-ops examples.
 - Added `scroll` `until_selector` / `until_text` loop support, automatic `opened_tabs` reporting on `click`, `hover` focus emulation + immediate debugger detach, native `role=` / `loc=role:` Shadow DOM accessible locators, and `fetch_with_cookies` in page MAIN world.
-- Added daemon-side isolated `run_script` VM runner (`daemon/script-runner.mjs`) with `page.*` and `browser.*` helpers, step limit (40), timeout protection, and output truncation.
+- Added daemon-side isolated `run_script` VM runner (`daemon/script-runner.mjs`) with `page.*` and `browser.*` helpers, step limit (40), timeout protection, and output truncation (scoped to `TABBEAM_MCP_CAPS=script` and `full` so default `core`/`slim` stay clean).
 
 # Changelog
 

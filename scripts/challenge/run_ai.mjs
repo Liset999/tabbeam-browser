@@ -22,6 +22,7 @@ const ROUNDS = Math.max(1, Number(opt('--rounds', 1)));
 const CURSOR = opt('--cursor', argv.includes('--cursor') ? '' : 'auto');
 if (!['auto', 'on', 'off'].includes(CURSOR)) throw new Error('--cursor expects auto, on or off');
 const ENABLE_BATCH = !process.argv.includes('--no-batch');
+const WITH_SCRIPT = process.argv.includes('--with-script');
 const OUT = opt('--out', path.resolve('docs/assets/challenge-ai-tabbeam-deepseek-v1.4.6.json'));
 const FILTER = opt('--levels', '')
   ? new Set(opt('--levels', '').split(',').map((s) => s.trim()).filter(Boolean))
@@ -275,22 +276,23 @@ const BASE_AI_TOOLS = [
       },
     },
   },
-  {
-    type: 'function',
-    function: {
-      name: 'run_script',
-      description: 'Optional async JS workflow via page.*/browser.* in one call.',
-      parameters: {
-        type: 'object',
-        properties: {
-          code: { type: 'string' },
-          tabId: { type: 'number' },
-        },
-        required: ['code'],
+];
+
+const RUN_SCRIPT_AI_TOOL = {
+  type: 'function',
+  function: {
+    name: 'run_script',
+    description: 'Optional async JS workflow via page.*/browser.* in one call.',
+    parameters: {
+      type: 'object',
+      properties: {
+        code: { type: 'string' },
+        tabId: { type: 'number' },
       },
+      required: ['code'],
     },
   },
-];
+};
 
 const BATCH_AI_TOOLS = [
   {
@@ -350,7 +352,11 @@ const BATCH_AI_TOOLS = [
   },
 ];
 
-const AI_TOOLS = ENABLE_BATCH ? [...BASE_AI_TOOLS, ...BATCH_AI_TOOLS] : BASE_AI_TOOLS;
+const AI_TOOLS = [
+  ...BASE_AI_TOOLS,
+  ...(ENABLE_BATCH ? BATCH_AI_TOOLS : []),
+  ...(WITH_SCRIPT ? [RUN_SCRIPT_AI_TOOL] : []),
+];
 
 function chromeVersion() {
   try {
@@ -372,8 +378,8 @@ function median(arr) {
 
 function levelPrompt(levelId, tabId, extra = {}) {
   const grouping = ENABLE_BATCH
-    ? 'Combine consecutive same-page actions via fill_form or batch. Use include_snapshot=true on batch when you need the resulting DOM, and capture=true on intermediate read steps. (run_script is also available for custom conditional flows.)'
-    : 'Use the individual tools available (run_script is optional).';
+    ? 'Combine consecutive same-page actions via fill_form or batch. Use include_snapshot=true on batch when you need the resulting DOM, and capture=true on intermediate read steps.'
+    : 'Use the individual tools available.';
   const base = `You are operating tabId=${tabId} via Tabbeam browser tools. Complete the challenge described on the page until you see a "PASS:" status message (or confirm it is impossible with the available tools). Do NOT fabricate success; actually interact with the page and submit through its UI. Tabbeam v1.5 opens your fixture with navigate(wait_until="domcontentloaded", wait_for="body"). ${grouping} Prefer compact snapshot or scoped read_page for ordinary DOM, avoid screenshots. Use wait(selector/text) for readiness, scroll(until_selector) for lazy lists, and click's opened_tabs receipt for new tabs.`;
   const extras = {
     L1_long_form: 'Read the full profile brief on the page. Fill every field (including conditional enterprise and invoice fields that appear after selecting enterprise / checking need_invoice). Submit once with the initial coupon code DRAFT-ERR first so the server records the validation error, then read the error message, update coupon_code accordingly, and submit again.',

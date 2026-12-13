@@ -83,7 +83,7 @@ const moduleManager = new ModuleManager({ globalTimeoutMs: resolveTimeouts().mod
 const SLIM_TOOL_NAMES = new Set([
   'browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'finish_browser_work',
   'snapshot', 'find', 'read_page', 'wait', 'click', 'fill', 'fill_form', 'drag',
-  'scroll', 'evaluate', 'fetch_with_cookies', 'upload', 'handle_dialog', 'batch', 'run_script', 'hover', 'send_keys',
+  'scroll', 'evaluate', 'fetch_with_cookies', 'upload', 'handle_dialog', 'wait_for_download', 'batch', 'hover', 'send_keys',
 ]);
 const DIALOG_SCHEMA = {
   oneOf: [
@@ -717,9 +717,9 @@ const TOOLS = [
 ];
 
 const MODULE_META = new Set(['modules_list', 'modules_search', 'modules_activate', 'modules_deactivate']);
-const CAP_TOOL_NAMES = { motion: new Set(['motion_observe', 'motion_test']), capture: new Set(['screenshot', 'save_as_pdf', 'upload', 'wait_for_download']), network: new Set(['network']), cdp: new Set(['cdp', 'detach_debugger']), tabs: new Set(['find_tab', 'list_tabs', 'close_tab', 'close_session', 'mark_tab']) };
+const CAP_TOOL_NAMES = { motion: new Set(['motion_observe', 'motion_test']), capture: new Set(['screenshot', 'save_as_pdf', 'upload', 'wait_for_download']), network: new Set(['network']), cdp: new Set(['cdp', 'detach_debugger']), tabs: new Set(['find_tab', 'list_tabs', 'close_tab', 'close_session', 'mark_tab']), script: new Set(['run_script']) };
 function initialTools() {
-  let names = TOOLSET === 'core' ? new Set(['browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'finish_browser_work', 'snapshot', 'find', 'read_page', 'wait', 'click', 'fill', 'fill_form', 'scroll', 'evaluate', 'batch', 'run_script']) : TOOLSET === 'full' ? new Set(TOOLS.map(t => t.name)) : new Set(SLIM_TOOL_NAMES);
+  let names = TOOLSET === 'core' ? new Set(['browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'finish_browser_work', 'snapshot', 'find', 'read_page', 'wait', 'click', 'fill', 'fill_form', 'scroll', 'evaluate', 'batch']) : TOOLSET === 'full' ? new Set(TOOLS.map(t => t.name)) : new Set(SLIM_TOOL_NAMES);
   for (const [cap, set] of Object.entries(CAP_TOOL_NAMES)) if (MCP_CAPS.has(cap)) for (const n of set) names.add(n);
   if (TOOLSET !== 'full') for (const n of MODULE_META) names.add(n); else for (const n of MODULE_META) names.delete(n);
   return names;
