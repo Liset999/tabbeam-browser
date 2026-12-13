@@ -11,6 +11,14 @@ export function findDeep(rootNode, sel) {
   };
   const findInner = (node, query) => {
     if (!node || !query) return null;
+    const refMatch = /^#e(\d+)$/.exec(String(query).trim());
+    if (refMatch) {
+      const id = `e${refMatch[1]}`;
+      const byId = node.getElementById?.(id) || node.querySelector?.(`#${id}`);
+      if (byId) return byId;
+      const ref = window.__tabbeamRefs?.get(`@${id}`);
+      if (ref) return ref;
+    }
     if (query.includes('>>>')) {
       const parts = query.split('>>>').map((s) => s.trim()).filter(Boolean);
       let cur = node;
@@ -796,6 +804,14 @@ export function pageResolveClick(selector, options = {}) {
   };
   const findDeep = (rootNode, sel) => {
     if (!rootNode || !sel) return null;
+    const refMatch = /^#e(\d+)$/.exec(String(sel).trim());
+    if (refMatch) {
+      const id = `e${refMatch[1]}`;
+      const byId = rootNode.getElementById?.(id) || rootNode.querySelector?.(`#${id}`);
+      if (byId) return byId;
+      const ref = window.__tabbeamRefs?.get(`@${id}`);
+      if (ref) return ref;
+    }
     if (sel.includes('>>>')) {
       const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
       let cur = rootNode;
@@ -1065,6 +1081,14 @@ export function pageResolveFill(selector, value, options = {}) {
   };
   const findDeep = (rootNode, sel) => {
     if (!rootNode || !sel) return null;
+    const refMatch = /^#e(\d+)$/.exec(String(sel).trim());
+    if (refMatch) {
+      const id = `e${refMatch[1]}`;
+      const byId = rootNode.getElementById?.(id) || rootNode.querySelector?.(`#${id}`);
+      if (byId) return byId;
+      const ref = window.__tabbeamRefs?.get(`@${id}`);
+      if (ref) return ref;
+    }
     if (sel.includes('>>>')) {
       const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
       let cur = rootNode;
@@ -1332,6 +1356,14 @@ export function pageFillFormLocal(fields, stopOnError = true) {
   };
   const findDeep = (rootNode, sel) => {
     if (!rootNode || !sel) return null;
+    const refMatch = /^#e(\d+)$/.exec(String(sel).trim());
+    if (refMatch) {
+      const id = `e${refMatch[1]}`;
+      const byId = rootNode.getElementById?.(id) || rootNode.querySelector?.(`#${id}`);
+      if (byId) return byId;
+      const ref = window.__tabbeamRefs?.get(`@${id}`);
+      if (ref) return ref;
+    }
     if (sel.includes('>>>')) {
       const parts = sel.split('>>>').map((s) => s.trim()).filter(Boolean);
       let cur = rootNode;
@@ -1514,8 +1546,10 @@ export function pageFillFormLocal(fields, stopOnError = true) {
     const win = el.ownerDocument?.defaultView || window;
     el.focus();
     if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
-      const wantChecked = val === 'true' || val === '1' || val === 'on' || val === el.value;
-      if (el.type === 'radio' || el.checked !== wantChecked) el.click();
+      const normalized = val.trim().toLowerCase();
+      const wantChecked = ['true', 'checked', '1', 'on'].includes(normalized) || val === el.value;
+      if (el.type === 'checkbox' && el.checked !== wantChecked) el.click();
+      if (el.type === 'radio' && wantChecked && !el.checked) el.click();
       results.push({ index: i, selector: sel, ok: true, tag: 'input', mode: el.type });
       continue;
     }
@@ -1554,7 +1588,7 @@ export function pageFillFormLocal(fields, stopOnError = true) {
       matched.selected = true;
       el.dispatchEvent(new win.Event('input', { bubbles: true }));
       el.dispatchEvent(new win.Event('change', { bubbles: true }));
-      results.push({ index: i, selector: sel, ok: true, tag: 'select', mode: 'select', value: matched.value });
+      results.push({ index: i, selector: sel, ok: true, tag: 'select', mode: 'select' });
       continue;
     }
     if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') {

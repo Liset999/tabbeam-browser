@@ -912,6 +912,84 @@ test('pageResolveFill sets <select> via HTMLSelectElement.prototype and matches 
   }
 });
 
+test('pageResolveFill prefers real #e23 ids and falls back to snapshot refs', () => {
+  const fallback = createFakeElement('input', { id: 'snapshot-target' });
+  const realId = createFakeElement('input', { id: 'e23' });
+  const root = createFakeElement('div');
+  root.append(fallback);
+  root.append(realId);
+  const refs = new Map([['@e23', fallback]]);
+  withFakeTree(root, () => {
+    globalThis.window.__tabbeamRefs = refs;
+    const idPriority = __test.pageResolveFill('#e23', 'real-id');
+    assert.equal(idPriority.success, true);
+    assert.equal(realId.value, 'real-id');
+    assert.equal(fallback.value, '');
+
+    realId.id = 'other';
+    const refFallback = __test.pageResolveFill('#e23', 'snapshot-ref');
+    assert.equal(refFallback.success, true);
+    assert.equal(fallback.value, 'snapshot-ref');
+    assert.equal(__test.findDeep(globalThis.document, '#e23'), fallback);
+
+    const formResult = __test.pageFillFormLocal([{ selector: '#e23', value: 'form-ref' }]);
+    assert.equal(formResult.ok, true);
+    assert.equal(fallback.value, 'form-ref');
+  });
+});
+
+test('pageResolveClick resolves #e23 to a snapshot ref when no real id exists', () => {
+  const button = createFakeElement('button', { id: 'snapshot-button', text: 'Open' });
+  const root = createFakeElement('div');
+  root.append(button);
+  withFakeTree(root, () => {
+    globalThis.window.__tabbeamRefs = new Map([['@e23', button]]);
+    const result = __test.pageResolveClick('#e23', { force: true });
+    assert.equal(result.success, true);
+    assert.equal(button.clicked, true);
+  });
+});
+
+test('pageFillFormLocal handles checkbox, radio, and select compactly', () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  const checkbox = createFakeElement('input', { id: 'agree', type: 'checkbox' });
+  checkbox.checked = false;
+  let checkboxClicks = 0;
+  checkbox.click = () => { checkbox.checked = !checkbox.checked; checkboxClicks += 1; };
+  const radio = createFakeElement('input', { id: 'choice', type: 'radio' });
+  radio.checked = false;
+  let radioClicks = 0;
+  radio.click = () => { radio.checked = true; radioClicks += 1; };
+  const select = {
+    tagName: 'SELECT', type: '', id: 'priority', isConnected: true, isContentEditable: false,
+    options: [{ value: 'p1', textContent: 'Urgent', label: 'Urgent', selected: false }],
+    focus() {}, dispatchEvent() {},
+  };
+  const elements = new Map([['#agree', checkbox], ['#choice', radio], ['#priority', select]]);
+  globalThis.document = { querySelector: (selector) => elements.get(selector) || null, querySelectorAll: () => [] };
+  globalThis.window = {
+    __tabbeamRefs: new Map(),
+    HTMLInputElement: class {}, HTMLTextAreaElement: class {}, HTMLSelectElement: class {},
+    Event: class { constructor(type) { this.type = type; } }, InputEvent: class { constructor(type) { this.type = type; } },
+  };
+  try {
+    const result = __test.pageFillFormLocal([
+      { selector: '#agree', value: 'checked' },
+      { selector: '#choice', value: false },
+      { selector: '#priority', value: 'Urgent' },
+    ]);
+    assert.equal(result.ok, true);
+    assert.equal(checkbox.checked, true);
+    assert.equal(checkboxClicks, 1);
+    assert.equal(radio.checked, false);
+    assert.equal(radioClicks, 0);
+    assert.equal(select.options[0].selected, true);
+    assert.equal(result.results.every((entry) => !Object.hasOwn(entry, 'value')), true);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
 test('Shadow DOM traversal works in snapshot, find, fill, click, and read_page', () => {
   const saved = { document: globalThis.document, window: globalThis.window, location: globalThis.location };
   let clicked = false;

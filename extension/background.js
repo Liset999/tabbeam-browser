@@ -1663,6 +1663,12 @@ async function executeCommand(action, args, sessionName) {
         chrome.tabs.onCreated?.removeListener?.(onTabCreated);
       }
       if (openedTabs.length > 0) {
+        for (const openedTab of openedTabs) {
+          if (!st.tabs.has(openedTab.tabId)) {
+            st.tabs.set(openedTab.tabId, { borrowed: false, mark: null, workId: st.workId });
+          }
+        }
+        if (sessions.get(sessionName) === st) await saveSessions();
         clickOutcome.opened_tabs = openedTabs;
       }
       if (!args.wait_for) {

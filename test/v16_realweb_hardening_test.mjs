@@ -68,6 +68,33 @@ test('hover waits for submenu then returns compact snapshot', async () => {
   }
 });
 
+test('click automatically binds opened tabs to its session for direct follow-up actions', async () => {
+  tabs.set(10, { id: 10, url: 'https://example.test/start', title: 'Start', active: true, windowId: 1 });
+  const sessionTabs = new Map([[10, { borrowed: false, mark: null, workId: 'click-tabs' }]]);
+  __test.sessions.set('click-tabs-test', { currentTabId: 10, groupId: null, workId: 'click-tabs', tabs: sessionTabs });
+  chromeMock.tabs.query = async () => Array.from(tabs.values());
+  scriptOverride = async ({ func, args }) => {
+    if (func.name === 'pageResolveClick') {
+      tabs.set(11, { id: 11, url: 'https://example.test/detail', title: 'Detail', active: false, windowId: 1 });
+      return [{ frameId: 0, result: { success: true, tag: 'a', text: 'Open detail', maybeOpensTab: true } }];
+    }
+    return [{ frameId: 0, result: { tree_text: '@e1 heading "Detail"', args } }];
+  };
+  try {
+    const clicked = await __test.handleCommand('click', { tabId: 10, selector: '#open-detail' }, 'click-tabs-test');
+    assert.equal(clicked.opened_tabs[0].tabId, 11);
+    assert.equal(sessionTabs.has(11), true);
+    assert.equal(sessionTabs.get(11).workId, 'click-tabs');
+
+    const snapshot = await __test.handleCommand('snapshot', { tabId: 11 }, 'click-tabs-test');
+    assert.match(snapshot.tree_text, /Detail/);
+  } finally {
+    scriptOverride = null;
+    __test.sessions.delete('click-tabs-test');
+    tabs.clear();
+  }
+});
+
 test('wait resolves DOM settle with elapsed time and safely reports timeout', async () => {
   const settled = await __test.pageWaitForDomSettle({ settleMs: 15, timeoutMs: 100 });
   assert.equal(settled.ok, true);
