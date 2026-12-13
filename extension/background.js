@@ -1523,14 +1523,14 @@ async function executeCommand(action, args, sessionName) {
         } else if (ariaMode) {
           const textParts = main.tree_text ? [main.tree_text] : [];
           let totalNodes = main.tree_text?.match(/^@e\d+ /gm)?.length ?? 0;
-          let totalCandidates = Number(main.candidates_total || totalNodes);
+          let totalCandidates = Number(main.candidates_total ?? totalNodes);
           let truncatedNodes = Boolean(main.nodes_truncated);
           for (const sub of subFrames) {
             const rawText = String(sub.result.tree_text || '').trim();
+            totalCandidates += Number(sub.result.candidates_total ?? rawText.match(/^@e\d+ /gm)?.length ?? 0);
             if (!rawText) continue;
             const rewritten = rawText.replace(/(^|\n)@e(\d+)(?= )/g, `$1@ef${sub.frameId}-$2`);
             const lines = rewritten.split('\n');
-            totalCandidates += Number(sub.result.candidates_total ?? lines.length);
             const kept = lines.filter((line) => {
               if (!line.startsWith('@e')) return true;
               if (totalNodes >= NODE_LIMIT) return false;
@@ -1549,15 +1549,16 @@ async function executeCommand(action, args, sessionName) {
               ...(Array.isArray(main.frames) ? main.frames : []),
               ...subFrames.map((s) => ({ frameId: s.frameId, url: s.result.url || '', title: s.result.title || '' })),
             ],
-            ...(truncatedNodes ? { nodes_truncated: true, node_limit: NODE_LIMIT, candidates_total: totalCandidates } : {}),
+            candidates_total: totalCandidates,
+            ...(truncatedNodes ? { nodes_truncated: true, node_limit: NODE_LIMIT } : {}),
           };
         } else {
           const mergedTree = Array.isArray(main.tree) ? [...main.tree] : [];
-          let totalCandidates = Number(main.candidates_total || mergedTree.length);
+          let totalCandidates = Number(main.candidates_total ?? mergedTree.length);
           let truncatedNodes = Boolean(main.nodes_truncated);
           for (const sub of subFrames) {
             const subNodes = Array.isArray(sub.result.tree) ? sub.result.tree : [];
-            totalCandidates += Number(sub.result.candidates_total || subNodes.length);
+            totalCandidates += Number(sub.result.candidates_total ?? subNodes.length);
             if (!subNodes.length) continue;
             for (const n of subNodes) {
               if (mergedTree.length >= NODE_LIMIT) {
@@ -1576,7 +1577,8 @@ async function executeCommand(action, args, sessionName) {
               ...(Array.isArray(main.frames) ? main.frames : []),
               ...subFrames.map((s) => ({ frameId: s.frameId, url: s.result.url || '', title: s.result.title || '' })),
             ],
-            ...(truncatedNodes ? { nodes_truncated: true, node_limit: NODE_LIMIT, candidates_total: totalCandidates } : {}),
+            candidates_total: totalCandidates,
+            ...(truncatedNodes ? { nodes_truncated: true, node_limit: NODE_LIMIT } : {}),
           };
         }
         if (subFrames.length) {

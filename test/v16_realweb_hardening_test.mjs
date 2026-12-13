@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
 
 const tabs = new Map();
@@ -302,6 +302,151 @@ test('wake_tab safely tolerates unsupported lifecycle activation and detaches de
     scriptOverride = null;
     __test.sessions.delete('wake-fallback-test');
     tabs.clear();
+  }
+});
+
+test('pageSnapshot uses native selector queries across nested Shadow DOM and skips absent overlay checks', () => {
+  const saved = { document: globalThis.document, window: globalThis.window, location: globalThis.location, Element: globalThis.Element };
+  let overlayClosestCalls = 0;
+  let candidateSelectorMatches = 0;
+  let nativeCandidateQueries = 0;
+  class FakeElement {}
+  globalThis.Element = FakeElement;
+  const selectorMatches = (element, selector) => selector.split(',').some((part) => {
+    const query = part.trim();
+    if (query === '*') return true;
+    const tag = /^([a-z][a-z0-9-]*)/i.exec(query)?.[1];
+    if (tag && element.tagName !== tag.toUpperCase()) return false;
+    const attributes = [...query.matchAll(/\[([\w-]+)(?:=["']([^"']*)["'])?\]/g)];
+    if (attributes.some(([, name, value]) => !element.hasAttribute(name) || (value !== undefined && element.getAttribute(name) !== value))) return false;
+    return Boolean(tag || attributes.length);
+  });
+  const makeRoot = (isShadow = false, host = null) => ({
+    nodeType: isShadow ? 11 : 9,
+    host,
+    children: [],
+    querySelectorAll(selector) {
+      if (selector.startsWith('a[href],button')) nativeCandidateQueries++;
+      const found = [];
+      const visit = (parent) => {
+        for (const child of parent.children || []) {
+          if (selectorMatches(child, selector)) found.push(child);
+          visit(child);
+        }
+      };
+      visit(this);
+      return found;
+    },
+    querySelector(selector) { return this.querySelectorAll(selector)[0] || null; },
+  });
+  const makeElement = (tag, attrs = {}, text = '') => {
+    const element = Object.assign(new FakeElement(), {
+      nodeType: 1,
+      tagName: tag.toUpperCase(),
+      attributes: { ...attrs },
+      children: [],
+      parentElement: null,
+      shadowRoot: null,
+      textContent: text,
+      innerText: text,
+      isContentEditable: false,
+      getAttribute(name) { return this.attributes[name] ?? null; },
+      hasAttribute(name) { return Object.hasOwn(this.attributes, name); },
+      matches(selector) {
+        if (selector.startsWith('a[href],button')) candidateSelectorMatches++;
+        return selectorMatches(this, selector);
+      },
+      querySelectorAll(selector) { return makeRoot(false).querySelectorAll.call(this, selector); },
+      querySelector(selector) { return this.querySelectorAll(selector)[0] || null; },
+      getRootNode() {
+        let node = this;
+        while (node.parentElement) node = node.parentElement;
+        return node.parentNode?.nodeType === 11 ? node.parentNode : node;
+      },
+      closest(selector) {
+        if (selector.includes('[role="dialog"]')) overlayClosestCalls++;
+        for (let node = this; node?.nodeType === 1; node = node.parentElement) if (node.matches(selector)) return node;
+        return null;
+      },
+      getClientRects() { return [1]; },
+      getBoundingClientRect() { return { left: 0, top: 0, right: 30, bottom: 20, width: 30, height: 20 }; },
+    });
+    element.append = (child) => { child.parentElement = element; child.parentNode = element; element.children.push(child); return child; };
+    return element;
+  };
+  const body = makeElement('body');
+  const mainButton = makeElement('button', {}, 'Main action');
+  const outerHost = makeElement('x-outer');
+  const outerShadow = makeRoot(true, outerHost);
+  outerHost.shadowRoot = outerShadow;
+  const outerButton = makeElement('button', {}, 'Outer action');
+  const innerHost = makeElement('x-inner');
+  const innerShadow = makeRoot(true, innerHost);
+  innerHost.shadowRoot = innerShadow;
+  const innerButton = makeElement('button', {}, 'Nested action');
+  innerShadow.children.push(innerButton);
+  innerButton.parentNode = innerShadow;
+  outerShadow.children.push(outerButton, innerHost);
+  outerButton.parentNode = outerShadow;
+  innerHost.parentNode = outerShadow;
+  body.append(mainButton).append(outerHost);
+  const document = {
+    title: 'Nested shadow test',
+    visibilityState: 'visible',
+    body,
+    documentElement: { clientWidth: 1200, clientHeight: 800 },
+    querySelectorAll: (selector) => body.querySelectorAll(selector),
+    querySelector: (selector) => body.querySelector(selector),
+  };
+  globalThis.document = document;
+  globalThis.window = {
+    innerWidth: 1200,
+    innerHeight: 800,
+    __tabbeamRefs: new Map(),
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }),
+  };
+  globalThis.location = { href: 'https://example.test/nested-shadow' };
+  try {
+    const snapshot = __test.pageSnapshot(null, true, null, { max_nodes: 20 });
+    assert.match(snapshot.tree_text, /Main action/);
+    assert.match(snapshot.tree_text, /Outer action/);
+    assert.match(snapshot.tree_text, /Nested action/);
+    assert.equal(candidateSelectorMatches, 0);
+    assert.equal(nativeCandidateQueries, 3);
+    assert.ok(overlayClosestCalls <= 3, `expected only per-root overlay checks, got ${overlayClosestCalls}`);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test('multi-frame snapshot always returns aggregated candidates_total', async () => {
+  tabs.set(41, { id: 41, url: 'https://example.test/frames', title: 'Frames', active: true, windowId: 1 });
+  __test.sessions.set('frame-candidates-test', { currentTabId: 41, groupId: null, workId: 'frames', tabs: new Map([[41, { borrowed: true }]]) });
+  scriptOverride = async ({ target, func }) => {
+    if (target.allFrames && func.name === 'pageSnapshot') {
+      return [
+        { frameId: 0, result: { url: 'https://example.test/frames', title: 'Frames', tree_text: '@e1 button "Main"', frames: [], candidates_total: 1200 } },
+        { frameId: 4, result: { url: 'https://child.example.test', title: 'Child', tree_text: '@e1 button "Child"', frames: [], candidates_total: 345 } },
+      ];
+    }
+    if (func.name === 'pageScrollMetrics') return [{ frameId: 0, result: { scrollY: 0 } }];
+    return [{ frameId: 0, result: null }];
+  };
+  try {
+    const snapshot = await __test.executeCommand('snapshot', { tabId: 41 }, 'frame-candidates-test');
+    assert.equal(snapshot.candidates_total, 1545);
+  } finally {
+    scriptOverride = null;
+    __test.sessions.delete('frame-candidates-test');
+    tabs.clear();
+  }
+});
+
+test('module distill help prints usage and exits successfully', () => {
+  for (const flag of ['--help', '-h']) {
+    const result = spawnSync(process.execPath, [path.resolve('bin/cli.mjs'), 'module', 'distill', flag], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Usage: tabbeam-browser module distill/);
   }
 });
 

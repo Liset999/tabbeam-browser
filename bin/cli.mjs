@@ -74,8 +74,12 @@ const distillUsage = 'tabbeam-browser module distill <trace.json> --name <name> 
 function distillCommand(args, manager) {
   const { values, positionals } = parseArgs({
     args, allowPositionals: true,
-    options: { name: { type: 'string' }, origin: { type: 'string' }, out: { type: 'string', default: '.' }, install: { type: 'boolean' } },
+    options: { name: { type: 'string' }, origin: { type: 'string' }, out: { type: 'string', default: '.' }, install: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
   });
+  if (values.help) {
+    console.log(`Usage: ${distillUsage}\nCompile a successful trajectory into a scenario module.`);
+    process.exit(0);
+  }
   if (positionals.length !== 1 || !values.name || !values.origin) throw new Error(`Usage: ${distillUsage}`);
   const input = fs.readFileSync(positionals[0], 'utf8');
   let trace;

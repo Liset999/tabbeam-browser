@@ -350,18 +350,68 @@ export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
   };
 
   const collectMatching = (startRoot, sel) => {
-    const hostHasShadow = Boolean(getShadowRoot(startRoot));
-    const allEls = typeof startRoot.querySelectorAll === 'function' ? startRoot.querySelectorAll('*') : [];
-    let hasShadow = hostHasShadow;
-    if (!hasShadow) {
-      for (let i = 0; i < allEls.length; i++) {
-        if (getShadowRoot(allEls[i])) { hasShadow = true; break; }
+    const rootsScanned = new Set();
+    let hasOverlayRoot = false;
+    const scanRoot = (scanRootNode) => {
+      if (!scanRootNode || rootsScanned.has(scanRootNode)) return;
+      rootsScanned.add(scanRootNode);
+      try {
+        if (scanRootNode.nodeType === 1 && (scanRootNode.matches?.(overlaySelector) || scanRootNode.closest?.(overlaySelector))) hasOverlayRoot = true;
+        if (scanRootNode.host?.closest?.(overlaySelector)) hasOverlayRoot = true;
+        if (scanRootNode.querySelector?.(overlaySelector)) hasOverlayRoot = true;
+      } catch {}
+    };
+    if (maxDepth === null && typeof Element !== 'undefined' && startRoot instanceof Element) {
+      const roots = [startRoot];
+      const visitedRoots = new Set();
+      const rootCandidates = new Map();
+      for (let rootIndex = 0; rootIndex < roots.length; rootIndex++) {
+        const scanRootNode = roots[rootIndex];
+        if (!scanRootNode || visitedRoots.has(scanRootNode)) continue;
+        visitedRoots.add(scanRootNode);
+        scanRoot(scanRootNode);
+        const candidates = new Set();
+        if (scopeSelector && scanRootNode === startRoot && scanRootNode.nodeType === 1 && scanRootNode.matches?.(sel)) candidates.add(scanRootNode);
+        if (typeof scanRootNode.querySelectorAll !== 'function') {
+          rootCandidates.set(scanRootNode, candidates);
+          continue;
+        }
+        for (const element of scanRootNode.querySelectorAll(sel)) candidates.add(element);
+        rootCandidates.set(scanRootNode, candidates);
+        const descendants = scanRootNode.querySelectorAll('*');
+        for (let i = 0; i < descendants.length; i++) {
+          const shadowRoot = getShadowRoot(descendants[i]);
+          if (shadowRoot) roots.push(shadowRoot);
+        }
+      }
+      const out = [];
+      const walkNative = (node, candidates) => {
+        if (!node) return;
+        if (node.nodeType === 1) {
+          if (candidates?.has(node)) out.push(node);
+          const shadowRoot = getShadowRoot(node);
+          if (shadowRoot) walkNative(shadowRoot, rootCandidates.get(shadowRoot));
+        }
+        const children = node.children;
+        if (children) for (let i = 0; i < children.length; i++) walkNative(children[i], candidates);
+      };
+      walkNative(startRoot, rootCandidates.get(startRoot));
+      out.hasOverlayRoot = hasOverlayRoot;
+      return out;
+    }
+    if (maxDepth === null) {
+      let hasShadow = Boolean(getShadowRoot(startRoot));
+      const descendants = typeof startRoot?.querySelectorAll === 'function' ? startRoot.querySelectorAll('*') : [];
+      for (let i = 0; !hasShadow && i < descendants.length; i++) hasShadow = Boolean(getShadowRoot(descendants[i]));
+      if (!hasShadow && typeof startRoot?.querySelectorAll === 'function') {
+        scanRoot(startRoot);
+        const direct = startRoot.querySelectorAll(sel);
+        const out = scopeSelector && startRoot.matches?.(sel) ? [startRoot, ...direct] : direct;
+        out.hasOverlayRoot = hasOverlayRoot;
+        return out;
       }
     }
-    if (!hasShadow && maxDepth === null) {
-      const children = startRoot.querySelectorAll(sel);
-      return scopeSelector && startRoot.matches?.(sel) ? [startRoot, ...children] : children;
-    }
+    scanRoot(startRoot);
     const out = [];
     const walk = (node, depth) => {
       if (!node) return;
@@ -369,7 +419,7 @@ export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
       if (node.nodeType === 1) {
         if (node.matches?.(sel)) out.push(node);
         const sr = getShadowRoot(node);
-        if (sr) walk(sr, depth + 1);
+        if (sr) { scanRoot(sr); walk(sr, depth + 1); }
       }
       const kids = node.children;
       if (kids) {
@@ -377,6 +427,7 @@ export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
       }
     };
     walk(startRoot, 0);
+    out.hasOverlayRoot = hasOverlayRoot;
     return out;
   };
 
@@ -471,12 +522,13 @@ export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
   const priority = [];
   const background = [];
   const canvases = [];
-  for (const el of collectMatching(root, `${interactiveSelector},canvas`)) {
+  const matches = collectMatching(root, `${interactiveSelector},canvas`);
+  for (const el of matches) {
     if (el.tagName === 'CANVAS') {
       canvases.push(el);
       if (!el.matches?.(interactiveSelector)) continue;
     }
-    if (inOverlay(el) && !el.matches?.('h1,h2,h3,[role="listbox"]')) priority.push(el);
+    if (matches.hasOverlayRoot && inOverlay(el) && !el.matches?.('h1,h2,h3,[role="listbox"]')) priority.push(el);
     else background.push(el);
   }
   const candidates = priority.concat(background);
