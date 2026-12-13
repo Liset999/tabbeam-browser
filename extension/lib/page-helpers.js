@@ -34,31 +34,20 @@ export function findDeep(rootNode, sel) {
         if (exp) return exp === targetRole;
         const tag = String(el.tagName || '').toLowerCase();
         const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
-        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
-        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
-        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
-        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
-        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
-        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
-        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
-        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
-        if (targetRole === 'option') return tag === 'option';
-        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
-        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
-        if (targetRole === 'slider') return tag === 'input' && type === 'range';
-        if (targetRole === 'img') return tag === 'img';
-        if (targetRole === 'listitem') return tag === 'li';
-        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
-        if (targetRole === 'table') return tag === 'table';
-        if (targetRole === 'row') return tag === 'tr';
-        if (targetRole === 'cell') return tag === 'td';
-        if (targetRole === 'columnheader') return tag === 'th';
-        if (targetRole === 'dialog') return tag === 'dialog';
-        if (targetRole === 'navigation') return tag === 'nav';
-        if (targetRole === 'main') return tag === 'main';
-        if (targetRole === 'banner') return tag === 'header';
-        if (targetRole === 'contentinfo') return tag === 'footer';
-        return false;
+        const size = Number(el.size) > 1;
+        const roles = {
+          button: tag === 'button' || (tag === 'input' && ['button', 'submit', 'reset', 'image'].includes(type)) || tag === 'summary',
+          link: ['a', 'area'].includes(tag) && (el.hasAttribute?.('href') || el.href !== undefined),
+          textbox: (tag === 'input' && ['', 'text', 'email', 'search', 'url', 'tel', 'password'].includes(type)) || tag === 'textarea' || el.isContentEditable === true || ['', 'true'].includes(el.getAttribute?.('contenteditable')),
+          searchbox: tag === 'input' && type === 'search', combobox: tag === 'select' && !el.multiple && !size,
+          listbox: tag === 'select' && (Boolean(el.multiple) || size), checkbox: tag === 'input' && type === 'checkbox',
+          radio: tag === 'input' && type === 'radio', option: tag === 'option', heading: /^h[1-6]$/.test(tag),
+          spinbutton: tag === 'input' && type === 'number', slider: tag === 'input' && type === 'range', img: tag === 'img',
+          listitem: tag === 'li', list: ['ul', 'ol'].includes(tag), table: tag === 'table', row: tag === 'tr',
+          cell: tag === 'td', columnheader: tag === 'th', dialog: tag === 'dialog', navigation: tag === 'nav',
+          main: tag === 'main', banner: tag === 'header', contentinfo: tag === 'footer',
+        };
+        return Boolean(roles[targetRole]);
       };
       const accName = (el, scope) => {
         const aria = el.getAttribute?.('aria-label');
@@ -226,31 +215,20 @@ export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
         if (exp) return exp === targetRole;
         const tag = String(el.tagName || '').toLowerCase();
         const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
-        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
-        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
-        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
-        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
-        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
-        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
-        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
-        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
-        if (targetRole === 'option') return tag === 'option';
-        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
-        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
-        if (targetRole === 'slider') return tag === 'input' && type === 'range';
-        if (targetRole === 'img') return tag === 'img';
-        if (targetRole === 'listitem') return tag === 'li';
-        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
-        if (targetRole === 'table') return tag === 'table';
-        if (targetRole === 'row') return tag === 'tr';
-        if (targetRole === 'cell') return tag === 'td';
-        if (targetRole === 'columnheader') return tag === 'th';
-        if (targetRole === 'dialog') return tag === 'dialog';
-        if (targetRole === 'navigation') return tag === 'nav';
-        if (targetRole === 'main') return tag === 'main';
-        if (targetRole === 'banner') return tag === 'header';
-        if (targetRole === 'contentinfo') return tag === 'footer';
-        return false;
+        const size = Number(el.size) > 1;
+        const roles = {
+          button: tag === 'button' || (tag === 'input' && ['button', 'submit', 'reset', 'image'].includes(type)) || tag === 'summary',
+          link: ['a', 'area'].includes(tag) && (el.hasAttribute?.('href') || el.href !== undefined),
+          textbox: (tag === 'input' && ['', 'text', 'email', 'search', 'url', 'tel', 'password'].includes(type)) || tag === 'textarea' || el.isContentEditable === true || ['', 'true'].includes(el.getAttribute?.('contenteditable')),
+          searchbox: tag === 'input' && type === 'search', combobox: tag === 'select' && !el.multiple && !size,
+          listbox: tag === 'select' && (Boolean(el.multiple) || size), checkbox: tag === 'input' && type === 'checkbox',
+          radio: tag === 'input' && type === 'radio', option: tag === 'option', heading: /^h[1-6]$/.test(tag),
+          spinbutton: tag === 'input' && type === 'number', slider: tag === 'input' && type === 'range', img: tag === 'img',
+          listitem: tag === 'li', list: ['ul', 'ol'].includes(tag), table: tag === 'table', row: tag === 'tr',
+          cell: tag === 'td', columnheader: tag === 'th', dialog: tag === 'dialog', navigation: tag === 'nav',
+          main: tag === 'main', banner: tag === 'header', contentinfo: tag === 'footer',
+        };
+        return Boolean(roles[targetRole]);
       };
       const accName = (el, scope) => {
         const aria = el.getAttribute?.('aria-label');
@@ -792,31 +770,20 @@ export function pageResolveClick(selector, options = {}) {
         if (exp) return exp === targetRole;
         const tag = String(el.tagName || '').toLowerCase();
         const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
-        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
-        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
-        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
-        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
-        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
-        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
-        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
-        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
-        if (targetRole === 'option') return tag === 'option';
-        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
-        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
-        if (targetRole === 'slider') return tag === 'input' && type === 'range';
-        if (targetRole === 'img') return tag === 'img';
-        if (targetRole === 'listitem') return tag === 'li';
-        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
-        if (targetRole === 'table') return tag === 'table';
-        if (targetRole === 'row') return tag === 'tr';
-        if (targetRole === 'cell') return tag === 'td';
-        if (targetRole === 'columnheader') return tag === 'th';
-        if (targetRole === 'dialog') return tag === 'dialog';
-        if (targetRole === 'navigation') return tag === 'nav';
-        if (targetRole === 'main') return tag === 'main';
-        if (targetRole === 'banner') return tag === 'header';
-        if (targetRole === 'contentinfo') return tag === 'footer';
-        return false;
+        const size = Number(el.size) > 1;
+        const roles = {
+          button: tag === 'button' || (tag === 'input' && ['button', 'submit', 'reset', 'image'].includes(type)) || tag === 'summary',
+          link: ['a', 'area'].includes(tag) && (el.hasAttribute?.('href') || el.href !== undefined),
+          textbox: (tag === 'input' && ['', 'text', 'email', 'search', 'url', 'tel', 'password'].includes(type)) || tag === 'textarea' || el.isContentEditable === true || ['', 'true'].includes(el.getAttribute?.('contenteditable')),
+          searchbox: tag === 'input' && type === 'search', combobox: tag === 'select' && !el.multiple && !size,
+          listbox: tag === 'select' && (Boolean(el.multiple) || size), checkbox: tag === 'input' && type === 'checkbox',
+          radio: tag === 'input' && type === 'radio', option: tag === 'option', heading: /^h[1-6]$/.test(tag),
+          spinbutton: tag === 'input' && type === 'number', slider: tag === 'input' && type === 'range', img: tag === 'img',
+          listitem: tag === 'li', list: ['ul', 'ol'].includes(tag), table: tag === 'table', row: tag === 'tr',
+          cell: tag === 'td', columnheader: tag === 'th', dialog: tag === 'dialog', navigation: tag === 'nav',
+          main: tag === 'main', banner: tag === 'header', contentinfo: tag === 'footer',
+        };
+        return Boolean(roles[targetRole]);
       };
       const accName = (el, scope) => {
         const aria = el.getAttribute?.('aria-label');
@@ -1060,31 +1027,20 @@ export function pageResolveFill(selector, value, options = {}) {
         if (exp) return exp === targetRole;
         const tag = String(el.tagName || '').toLowerCase();
         const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
-        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
-        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
-        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
-        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
-        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
-        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
-        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
-        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
-        if (targetRole === 'option') return tag === 'option';
-        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
-        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
-        if (targetRole === 'slider') return tag === 'input' && type === 'range';
-        if (targetRole === 'img') return tag === 'img';
-        if (targetRole === 'listitem') return tag === 'li';
-        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
-        if (targetRole === 'table') return tag === 'table';
-        if (targetRole === 'row') return tag === 'tr';
-        if (targetRole === 'cell') return tag === 'td';
-        if (targetRole === 'columnheader') return tag === 'th';
-        if (targetRole === 'dialog') return tag === 'dialog';
-        if (targetRole === 'navigation') return tag === 'nav';
-        if (targetRole === 'main') return tag === 'main';
-        if (targetRole === 'banner') return tag === 'header';
-        if (targetRole === 'contentinfo') return tag === 'footer';
-        return false;
+        const size = Number(el.size) > 1;
+        const roles = {
+          button: tag === 'button' || (tag === 'input' && ['button', 'submit', 'reset', 'image'].includes(type)) || tag === 'summary',
+          link: ['a', 'area'].includes(tag) && (el.hasAttribute?.('href') || el.href !== undefined),
+          textbox: (tag === 'input' && ['', 'text', 'email', 'search', 'url', 'tel', 'password'].includes(type)) || tag === 'textarea' || el.isContentEditable === true || ['', 'true'].includes(el.getAttribute?.('contenteditable')),
+          searchbox: tag === 'input' && type === 'search', combobox: tag === 'select' && !el.multiple && !size,
+          listbox: tag === 'select' && (Boolean(el.multiple) || size), checkbox: tag === 'input' && type === 'checkbox',
+          radio: tag === 'input' && type === 'radio', option: tag === 'option', heading: /^h[1-6]$/.test(tag),
+          spinbutton: tag === 'input' && type === 'number', slider: tag === 'input' && type === 'range', img: tag === 'img',
+          listitem: tag === 'li', list: ['ul', 'ol'].includes(tag), table: tag === 'table', row: tag === 'tr',
+          cell: tag === 'td', columnheader: tag === 'th', dialog: tag === 'dialog', navigation: tag === 'nav',
+          main: tag === 'main', banner: tag === 'header', contentinfo: tag === 'footer',
+        };
+        return Boolean(roles[targetRole]);
       };
       const accName = (el, scope) => {
         const aria = el.getAttribute?.('aria-label');
@@ -1306,31 +1262,20 @@ export function pageFillFormLocal(fields, stopOnError = true) {
         if (exp) return exp === targetRole;
         const tag = String(el.tagName || '').toLowerCase();
         const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
-        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
-        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
-        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
-        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
-        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
-        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
-        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
-        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
-        if (targetRole === 'option') return tag === 'option';
-        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
-        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
-        if (targetRole === 'slider') return tag === 'input' && type === 'range';
-        if (targetRole === 'img') return tag === 'img';
-        if (targetRole === 'listitem') return tag === 'li';
-        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
-        if (targetRole === 'table') return tag === 'table';
-        if (targetRole === 'row') return tag === 'tr';
-        if (targetRole === 'cell') return tag === 'td';
-        if (targetRole === 'columnheader') return tag === 'th';
-        if (targetRole === 'dialog') return tag === 'dialog';
-        if (targetRole === 'navigation') return tag === 'nav';
-        if (targetRole === 'main') return tag === 'main';
-        if (targetRole === 'banner') return tag === 'header';
-        if (targetRole === 'contentinfo') return tag === 'footer';
-        return false;
+        const size = Number(el.size) > 1;
+        const roles = {
+          button: tag === 'button' || (tag === 'input' && ['button', 'submit', 'reset', 'image'].includes(type)) || tag === 'summary',
+          link: ['a', 'area'].includes(tag) && (el.hasAttribute?.('href') || el.href !== undefined),
+          textbox: (tag === 'input' && ['', 'text', 'email', 'search', 'url', 'tel', 'password'].includes(type)) || tag === 'textarea' || el.isContentEditable === true || ['', 'true'].includes(el.getAttribute?.('contenteditable')),
+          searchbox: tag === 'input' && type === 'search', combobox: tag === 'select' && !el.multiple && !size,
+          listbox: tag === 'select' && (Boolean(el.multiple) || size), checkbox: tag === 'input' && type === 'checkbox',
+          radio: tag === 'input' && type === 'radio', option: tag === 'option', heading: /^h[1-6]$/.test(tag),
+          spinbutton: tag === 'input' && type === 'number', slider: tag === 'input' && type === 'range', img: tag === 'img',
+          listitem: tag === 'li', list: ['ul', 'ol'].includes(tag), table: tag === 'table', row: tag === 'tr',
+          cell: tag === 'td', columnheader: tag === 'th', dialog: tag === 'dialog', navigation: tag === 'nav',
+          main: tag === 'main', banner: tag === 'header', contentinfo: tag === 'footer',
+        };
+        return Object.hasOwn(roles, targetRole) && Boolean(roles[targetRole]);
       };
       const accName = (el, scope) => {
         const aria = el.getAttribute?.('aria-label');
@@ -1574,31 +1519,20 @@ export function pageLocateRect(selector) {
         if (exp) return exp === targetRole;
         const tag = String(el.tagName || '').toLowerCase();
         const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
-        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
-        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
-        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
-        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
-        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
-        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
-        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
-        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
-        if (targetRole === 'option') return tag === 'option';
-        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
-        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
-        if (targetRole === 'slider') return tag === 'input' && type === 'range';
-        if (targetRole === 'img') return tag === 'img';
-        if (targetRole === 'listitem') return tag === 'li';
-        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
-        if (targetRole === 'table') return tag === 'table';
-        if (targetRole === 'row') return tag === 'tr';
-        if (targetRole === 'cell') return tag === 'td';
-        if (targetRole === 'columnheader') return tag === 'th';
-        if (targetRole === 'dialog') return tag === 'dialog';
-        if (targetRole === 'navigation') return tag === 'nav';
-        if (targetRole === 'main') return tag === 'main';
-        if (targetRole === 'banner') return tag === 'header';
-        if (targetRole === 'contentinfo') return tag === 'footer';
-        return false;
+        const size = Number(el.size) > 1;
+        const roles = {
+          button: tag === 'button' || (tag === 'input' && ['button', 'submit', 'reset', 'image'].includes(type)) || tag === 'summary',
+          link: ['a', 'area'].includes(tag) && (el.hasAttribute?.('href') || el.href !== undefined),
+          textbox: (tag === 'input' && ['', 'text', 'email', 'search', 'url', 'tel', 'password'].includes(type)) || tag === 'textarea' || el.isContentEditable === true || ['', 'true'].includes(el.getAttribute?.('contenteditable')),
+          searchbox: tag === 'input' && type === 'search', combobox: tag === 'select' && !el.multiple && !size,
+          listbox: tag === 'select' && (Boolean(el.multiple) || size), checkbox: tag === 'input' && type === 'checkbox',
+          radio: tag === 'input' && type === 'radio', option: tag === 'option', heading: /^h[1-6]$/.test(tag),
+          spinbutton: tag === 'input' && type === 'number', slider: tag === 'input' && type === 'range', img: tag === 'img',
+          listitem: tag === 'li', list: ['ul', 'ol'].includes(tag), table: tag === 'table', row: tag === 'tr',
+          cell: tag === 'td', columnheader: tag === 'th', dialog: tag === 'dialog', navigation: tag === 'nav',
+          main: tag === 'main', banner: tag === 'header', contentinfo: tag === 'footer',
+        };
+        return Object.hasOwn(roles, targetRole) && Boolean(roles[targetRole]);
       };
       const accName = (el, scope) => {
         const aria = el.getAttribute?.('aria-label');
@@ -1801,31 +1735,20 @@ export function pageHasElement(selector) {
         if (exp) return exp === targetRole;
         const tag = String(el.tagName || '').toLowerCase();
         const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
-        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
-        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
-        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
-        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
-        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
-        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
-        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
-        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
-        if (targetRole === 'option') return tag === 'option';
-        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
-        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
-        if (targetRole === 'slider') return tag === 'input' && type === 'range';
-        if (targetRole === 'img') return tag === 'img';
-        if (targetRole === 'listitem') return tag === 'li';
-        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
-        if (targetRole === 'table') return tag === 'table';
-        if (targetRole === 'row') return tag === 'tr';
-        if (targetRole === 'cell') return tag === 'td';
-        if (targetRole === 'columnheader') return tag === 'th';
-        if (targetRole === 'dialog') return tag === 'dialog';
-        if (targetRole === 'navigation') return tag === 'nav';
-        if (targetRole === 'main') return tag === 'main';
-        if (targetRole === 'banner') return tag === 'header';
-        if (targetRole === 'contentinfo') return tag === 'footer';
-        return false;
+        const size = Number(el.size) > 1;
+        const roles = {
+          button: tag === 'button' || (tag === 'input' && ['button', 'submit', 'reset', 'image'].includes(type)) || tag === 'summary',
+          link: ['a', 'area'].includes(tag) && (el.hasAttribute?.('href') || el.href !== undefined),
+          textbox: (tag === 'input' && ['', 'text', 'email', 'search', 'url', 'tel', 'password'].includes(type)) || tag === 'textarea' || el.isContentEditable === true || ['', 'true'].includes(el.getAttribute?.('contenteditable')),
+          searchbox: tag === 'input' && type === 'search', combobox: tag === 'select' && !el.multiple && !size,
+          listbox: tag === 'select' && (Boolean(el.multiple) || size), checkbox: tag === 'input' && type === 'checkbox',
+          radio: tag === 'input' && type === 'radio', option: tag === 'option', heading: /^h[1-6]$/.test(tag),
+          spinbutton: tag === 'input' && type === 'number', slider: tag === 'input' && type === 'range', img: tag === 'img',
+          listitem: tag === 'li', list: ['ul', 'ol'].includes(tag), table: tag === 'table', row: tag === 'tr',
+          cell: tag === 'td', columnheader: tag === 'th', dialog: tag === 'dialog', navigation: tag === 'nav',
+          main: tag === 'main', banner: tag === 'header', contentinfo: tag === 'footer',
+        };
+        return Object.hasOwn(roles, targetRole) && Boolean(roles[targetRole]);
       };
       const accName = (el, scope) => {
         const aria = el.getAttribute?.('aria-label');
@@ -1998,31 +1921,20 @@ export function pagePrepareTypeFocus(selector, clearFirst = true) {
         if (exp) return exp === targetRole;
         const tag = String(el.tagName || '').toLowerCase();
         const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
-        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
-        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
-        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
-        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
-        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
-        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
-        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
-        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
-        if (targetRole === 'option') return tag === 'option';
-        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
-        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
-        if (targetRole === 'slider') return tag === 'input' && type === 'range';
-        if (targetRole === 'img') return tag === 'img';
-        if (targetRole === 'listitem') return tag === 'li';
-        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
-        if (targetRole === 'table') return tag === 'table';
-        if (targetRole === 'row') return tag === 'tr';
-        if (targetRole === 'cell') return tag === 'td';
-        if (targetRole === 'columnheader') return tag === 'th';
-        if (targetRole === 'dialog') return tag === 'dialog';
-        if (targetRole === 'navigation') return tag === 'nav';
-        if (targetRole === 'main') return tag === 'main';
-        if (targetRole === 'banner') return tag === 'header';
-        if (targetRole === 'contentinfo') return tag === 'footer';
-        return false;
+        const size = Number(el.size) > 1;
+        const roles = {
+          button: tag === 'button' || (tag === 'input' && ['button', 'submit', 'reset', 'image'].includes(type)) || tag === 'summary',
+          link: ['a', 'area'].includes(tag) && (el.hasAttribute?.('href') || el.href !== undefined),
+          textbox: (tag === 'input' && ['', 'text', 'email', 'search', 'url', 'tel', 'password'].includes(type)) || tag === 'textarea' || el.isContentEditable === true || ['', 'true'].includes(el.getAttribute?.('contenteditable')),
+          searchbox: tag === 'input' && type === 'search', combobox: tag === 'select' && !el.multiple && !size,
+          listbox: tag === 'select' && (Boolean(el.multiple) || size), checkbox: tag === 'input' && type === 'checkbox',
+          radio: tag === 'input' && type === 'radio', option: tag === 'option', heading: /^h[1-6]$/.test(tag),
+          spinbutton: tag === 'input' && type === 'number', slider: tag === 'input' && type === 'range', img: tag === 'img',
+          listitem: tag === 'li', list: ['ul', 'ol'].includes(tag), table: tag === 'table', row: tag === 'tr',
+          cell: tag === 'td', columnheader: tag === 'th', dialog: tag === 'dialog', navigation: tag === 'nav',
+          main: tag === 'main', banner: tag === 'header', contentinfo: tag === 'footer',
+        };
+        return Object.hasOwn(roles, targetRole) && Boolean(roles[targetRole]);
       };
       const accName = (el, scope) => {
         const aria = el.getAttribute?.('aria-label');
@@ -2233,31 +2145,20 @@ export async function pageWaitCondition(args) {
         if (exp) return exp === targetRole;
         const tag = String(el.tagName || '').toLowerCase();
         const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
-        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
-        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
-        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
-        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
-        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
-        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
-        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
-        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
-        if (targetRole === 'option') return tag === 'option';
-        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
-        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
-        if (targetRole === 'slider') return tag === 'input' && type === 'range';
-        if (targetRole === 'img') return tag === 'img';
-        if (targetRole === 'listitem') return tag === 'li';
-        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
-        if (targetRole === 'table') return tag === 'table';
-        if (targetRole === 'row') return tag === 'tr';
-        if (targetRole === 'cell') return tag === 'td';
-        if (targetRole === 'columnheader') return tag === 'th';
-        if (targetRole === 'dialog') return tag === 'dialog';
-        if (targetRole === 'navigation') return tag === 'nav';
-        if (targetRole === 'main') return tag === 'main';
-        if (targetRole === 'banner') return tag === 'header';
-        if (targetRole === 'contentinfo') return tag === 'footer';
-        return false;
+        const size = Number(el.size) > 1;
+        const roles = {
+          button: tag === 'button' || (tag === 'input' && ['button', 'submit', 'reset', 'image'].includes(type)) || tag === 'summary',
+          link: ['a', 'area'].includes(tag) && (el.hasAttribute?.('href') || el.href !== undefined),
+          textbox: (tag === 'input' && ['', 'text', 'email', 'search', 'url', 'tel', 'password'].includes(type)) || tag === 'textarea' || el.isContentEditable === true || ['', 'true'].includes(el.getAttribute?.('contenteditable')),
+          searchbox: tag === 'input' && type === 'search', combobox: tag === 'select' && !el.multiple && !size,
+          listbox: tag === 'select' && (Boolean(el.multiple) || size), checkbox: tag === 'input' && type === 'checkbox',
+          radio: tag === 'input' && type === 'radio', option: tag === 'option', heading: /^h[1-6]$/.test(tag),
+          spinbutton: tag === 'input' && type === 'number', slider: tag === 'input' && type === 'range', img: tag === 'img',
+          listitem: tag === 'li', list: ['ul', 'ol'].includes(tag), table: tag === 'table', row: tag === 'tr',
+          cell: tag === 'td', columnheader: tag === 'th', dialog: tag === 'dialog', navigation: tag === 'nav',
+          main: tag === 'main', banner: tag === 'header', contentinfo: tag === 'footer',
+        };
+        return Object.hasOwn(roles, targetRole) && Boolean(roles[targetRole]);
       };
       const accName = (el, scope) => {
         const aria = el.getAttribute?.('aria-label');
@@ -2647,31 +2548,20 @@ export function pageScrollUntil(opts = {}) {
         if (exp) return exp === targetRole;
         const tag = String(el.tagName || '').toLowerCase();
         const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
-        if (targetRole === 'button') return tag === 'button' || (tag === 'input' && (type === 'button' || type === 'submit' || type === 'reset' || type === 'image')) || tag === 'summary';
-        if (targetRole === 'link') return (tag === 'a' || tag === 'area') && (el.hasAttribute?.('href') || el.href !== undefined);
-        if (targetRole === 'textbox') return (tag === 'input' && (!type || type === 'text' || type === 'email' || type === 'search' || type === 'url' || type === 'tel' || type === 'password')) || tag === 'textarea' || el.isContentEditable === true || el.getAttribute?.('contenteditable') === '' || el.getAttribute?.('contenteditable') === 'true';
-        if (targetRole === 'searchbox') return tag === 'input' && type === 'search';
-        if (targetRole === 'combobox') return tag === 'select' && !el.multiple && !(Number(el.size) > 1);
-        if (targetRole === 'listbox') return tag === 'select' && (Boolean(el.multiple) || Number(el.size) > 1);
-        if (targetRole === 'checkbox') return tag === 'input' && type === 'checkbox';
-        if (targetRole === 'radio') return tag === 'input' && type === 'radio';
-        if (targetRole === 'option') return tag === 'option';
-        if (targetRole === 'heading') return /^h[1-6]$/.test(tag);
-        if (targetRole === 'spinbutton') return tag === 'input' && type === 'number';
-        if (targetRole === 'slider') return tag === 'input' && type === 'range';
-        if (targetRole === 'img') return tag === 'img';
-        if (targetRole === 'listitem') return tag === 'li';
-        if (targetRole === 'list') return tag === 'ul' || tag === 'ol';
-        if (targetRole === 'table') return tag === 'table';
-        if (targetRole === 'row') return tag === 'tr';
-        if (targetRole === 'cell') return tag === 'td';
-        if (targetRole === 'columnheader') return tag === 'th';
-        if (targetRole === 'dialog') return tag === 'dialog';
-        if (targetRole === 'navigation') return tag === 'nav';
-        if (targetRole === 'main') return tag === 'main';
-        if (targetRole === 'banner') return tag === 'header';
-        if (targetRole === 'contentinfo') return tag === 'footer';
-        return false;
+        const size = Number(el.size) > 1;
+        const roles = {
+          button: tag === 'button' || (tag === 'input' && ['button', 'submit', 'reset', 'image'].includes(type)) || tag === 'summary',
+          link: ['a', 'area'].includes(tag) && (el.hasAttribute?.('href') || el.href !== undefined),
+          textbox: (tag === 'input' && ['', 'text', 'email', 'search', 'url', 'tel', 'password'].includes(type)) || tag === 'textarea' || el.isContentEditable === true || ['', 'true'].includes(el.getAttribute?.('contenteditable')),
+          searchbox: tag === 'input' && type === 'search', combobox: tag === 'select' && !el.multiple && !size,
+          listbox: tag === 'select' && (Boolean(el.multiple) || size), checkbox: tag === 'input' && type === 'checkbox',
+          radio: tag === 'input' && type === 'radio', option: tag === 'option', heading: /^h[1-6]$/.test(tag),
+          spinbutton: tag === 'input' && type === 'number', slider: tag === 'input' && type === 'range', img: tag === 'img',
+          listitem: tag === 'li', list: ['ul', 'ol'].includes(tag), table: tag === 'table', row: tag === 'tr',
+          cell: tag === 'td', columnheader: tag === 'th', dialog: tag === 'dialog', navigation: tag === 'nav',
+          main: tag === 'main', banner: tag === 'header', contentinfo: tag === 'footer',
+        };
+        return Object.hasOwn(roles, targetRole) && Boolean(roles[targetRole]);
       };
       const accName = (el, scope) => {
         const aria = el.getAttribute?.('aria-label');

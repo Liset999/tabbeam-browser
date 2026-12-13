@@ -13,6 +13,8 @@ import {
   postProcessResult,
   writeBinaryArtifact,
 } from '../daemon/server.mjs';
+import { pageSnapshot, pageFind, pageResolveClick, pageResolveFill, pageFillFormLocal, pageRead, pageScrollUntil } from '../extension/lib/page-helpers.js';
+import { operate_form } from '../modules/form-ops/impl.mjs';
 
 const MCP_MODULE = fileURLToPath(new URL('../daemon/mcp.mjs', import.meta.url));
 const SERVER_MODULE = fileURLToPath(new URL('../daemon/server.mjs', import.meta.url));
@@ -272,6 +274,64 @@ globalThis.window = windowMock;
 
 const { __test } = await import('../extension/background.js');
 await new Promise((resolve) => setTimeout(resolve, 20)); // let restoreSessions settle
+
+test('page helpers remain independently serializable for executeScript', async () => {
+  const saved = { location: globalThis.location, document: globalThis.document, window: globalThis.window };
+  globalThis.location = { href: 'https://example.test/serialized' };
+  globalThis.window = { innerHeight: 800, innerWidth: 1280, getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }) };
+  globalThis.document = {
+    title: 'Serialized', documentElement: { clientHeight: 800, clientWidth: 1280, scrollHeight: 0, scrollWidth: 0 },
+    body: { innerText: '', children: [], querySelectorAll: () => [] },
+    querySelector: () => null, querySelectorAll: () => [],
+  };
+  for (const fn of [pageSnapshot, pageFind, pageResolveClick, pageResolveFill, pageFillFormLocal, pageRead, pageScrollUntil]) {
+    const serialized = Function(`return (${Function.prototype.toString.call(fn)})`)();
+    assert.equal(typeof serialized, 'function', `${fn.name} should deserialize as a function`);
+    assert.equal(serialized.name, fn.name);
+  }
+  const invoke = (fn, ...args) => Function(`return (${Function.prototype.toString.call(fn)})`)()(...args);
+  try {
+    await invoke(pageSnapshot, null, false);
+    await invoke(pageFind, '');
+    await invoke(pageResolveClick, '');
+    await invoke(pageResolveFill, '');
+    await invoke(pageFillFormLocal, []);
+    await invoke(pageRead, 200, 0, null);
+    await invoke(pageScrollUntil, { max_scrolls: 1, until_text: '__not_present__', interval_ms: 50 });
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete globalThis[key];
+      else globalThis[key] = value;
+    }
+  }
+});
+
+test('form-ops verifies written values and reports readback mismatches', async () => {
+  const invoke = async (actualValue) => {
+    const calls = [];
+    const command = async (name, args) => {
+      calls.push({ name, args });
+      if (name === 'evaluate' && args.code.includes('const targets =')) {
+        return [{ selector: '[name="email"]', expected: 'a@example.test', actual: actualValue, ok: actualValue === 'a@example.test' }];
+      }
+      if (name === 'evaluate') return {};
+      return { ok: true, results: [{ ok: true, selector: '[name="email"]' }] };
+    };
+    const result = await operate_form({ fill: true, fields: { email: 'a@example.test' } }, { command });
+    assert.equal(calls.filter((call) => call.name === 'evaluate').length, 3);
+    return result;
+  };
+
+  const passed = await invoke('a@example.test');
+  assert.equal(passed.ok, true);
+  assert.deepEqual(passed.failed_fields, []);
+  assert.equal(passed.readback[0].actual, 'a@example.test');
+
+  const failed = await invoke('stale@example.test');
+  assert.equal(failed.ok, false);
+  assert.equal(failed.failed_fields.length, 1);
+  assert.equal(failed.failed_fields[0].selector, '[name="email"]');
+});
 
 function registerTab(id) {
   const tab = { id, url: 'https://example.test/', title: 'Example', active: false, windowId: 1 };
