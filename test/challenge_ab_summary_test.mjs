@@ -77,6 +77,38 @@ test('pairs by label and level rather than input order, retaining exact nearest-
   assert.equal(paired.b_over_a.p95_wall_ms, 44.567 / 22.123);
 });
 
+test('counts all six observation patterns across runs and gates separate turns at floor(A * 20%)', () => {
+  const entries = fixtures();
+  const samples = (side) => entries.filter(({ label }) => label.startsWith(side))
+    .flatMap(({ receipt }) => Object.values(receipt.raw_runs).flat());
+  const groupA = samples('A');
+  const groupB = samples('B');
+  for (const sample of groupA) sample.first_observation_pattern = 'snapshot_only';
+  for (const sample of groupB) sample.first_observation_pattern = 'fused_batch';
+  const zero = summarizeAbReceipts(entries);
+  assert.deepEqual(zero.separate_turns, { A_separate_turns: 0, B_separate_turns: 0, max_allowed_b: 0, passed: true });
+
+  for (const sample of groupA.slice(0, 9)) sample.first_observation_pattern = 'separate_turns';
+  groupA[9].first_observation_pattern = 'read_page_only';
+  groupA[10].first_observation_pattern = 'none';
+  groupA[11].first_observation_pattern = 'other';
+  groupA[12].first_observation_pattern = 'SENTINEL_PATTERN';
+  groupB[0].first_observation_pattern = 'separate_turns';
+  const summary = summarizeAbReceipts(entries);
+  assert.deepEqual(summary.groups.A.first_observation_pattern_counts, {
+    fused_batch: 0, separate_turns: 9, snapshot_only: 11, read_page_only: 1, none: 1, other: 2,
+  });
+  assert.deepEqual(summary.groups.B.first_observation_pattern_counts, {
+    fused_batch: 23, separate_turns: 1, snapshot_only: 0, read_page_only: 0, none: 0, other: 0,
+  });
+  assert.doesNotMatch(JSON.stringify(summary), /SENTINEL_PATTERN/);
+  assert.deepEqual(summary.separate_turns, { A_separate_turns: 9, B_separate_turns: 1, max_allowed_b: 1, passed: true });
+  groupB[23].first_observation_pattern = 'separate_turns';
+  assert.deepEqual(summarizeAbReceipts(entries).separate_turns, {
+    A_separate_turns: 9, B_separate_turns: 2, max_allowed_b: 1, passed: false,
+  });
+});
+
 test('reports named failures, nested scroll use and timeout counts without copying private fields', () => {
   const entries = fixtures();
   const first = entries[0].receipt;

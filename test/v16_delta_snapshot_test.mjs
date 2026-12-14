@@ -66,20 +66,27 @@ test('only L12 directs the agent to use same-tab snapshot frame refs instead of 
   assert.match(levelPrompt('L7_new_tab', 1), /#open-detail \(opens a new tab; click returns opened_tabs.*attach_tab\(tabId\) first.*#verify-submit\.$/);
 });
 
-test('fuse-first-observation prompt guidance is opt-in and conditional', async () => {
+test('first-observation v2 is opt-in, conditional and preserves the L12 frame instructions', async () => {
   const disabled = levelPrompt('L1_long_form', 1);
-  assert.doesNotMatch(disabled, /one batch with snapshot and read_page/);
+  const fusion = /one batch on the first turn with snapshot and read_page \(capture: true on both steps\)/;
+  assert.doesNotMatch(disabled, fusion);
   const previousLength = process.argv.length;
   process.argv.push('--fuse-first-observation');
   try {
     const runner = await import('../scripts/challenge/run_ai.mjs?fuse');
     const enabled = runner.levelPrompt('L1_long_form', 1);
-    assert.match(enabled, /Only if .*both actionable @e refs and full page text/);
-    assert.match(enabled, /one batch with snapshot and read_page \(capture: true on both steps\)/);
-    assert.match(enabled, /only one, call that tool alone/);
+    assert.match(enabled, /page may contain both task constraints in text and actionable controls/);
+    assert.match(enabled, fusion);
+    assert.match(enabled, /Avoid calling snapshot and then read_page on separate turns/);
+    assert.match(enabled, /requirements and target are already clear from context.*only one kind of information, call that tool alone/);
+    const level = 'L12_closed_shadow_nested_iframe';
+    const workspace = runner.levelPrompt(level, 1);
+    assert.match(workspace, fusion);
+    assert.match(workspace, /same-tab SPA.*@ef<frameId>-<ref>/);
+    assert.equal(workspace.split('\n\nTask ')[1], levelPrompt(level, 1).split('\n\nTask ')[1]);
     process.argv.push('--no-batch');
     const noBatch = await import('../scripts/challenge/run_ai.mjs?noBatch');
-    assert.doesNotMatch(noBatch.levelPrompt('L1_long_form', 1), /one batch with snapshot and read_page/);
+    assert.doesNotMatch(noBatch.levelPrompt('L1_long_form', 1), fusion);
   } finally {
     process.argv.length = previousLength;
   }

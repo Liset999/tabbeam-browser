@@ -689,7 +689,7 @@ export function levelPrompt(levelId, tabId, extra = {}) {
     ? 'Combine consecutive same-page actions via fill_form or batch. Use include_snapshot=true on batch when you need the resulting DOM, and capture=true on intermediate read steps.'
     : 'Use the individual tools available.';
   const firstObservation = ENABLE_FUSE_FIRST_OBSERVATION
-    ? ' Only if the initial task needs both actionable @e refs and full page text, use one batch with snapshot and read_page (capture: true on both steps). If you need only one, call that tool alone.'
+    ? ' If the page may contain both task constraints in text and actionable controls, use one batch on the first turn with snapshot and read_page (capture: true on both steps). Avoid calling snapshot and then read_page on separate turns. If the requirements and target are already clear from context and you need only one kind of information, call that tool alone.'
     : '';
   const base = `You are operating tabId=${tabId} via Tabbeam browser tools. Complete the challenge described on the page until you see a "PASS:" status message (or confirm it is impossible with the available tools). Do NOT fabricate success; actually interact with the page and submit through its UI. Tabbeam v1.5 opens your fixture with navigate(wait_until="domcontentloaded", wait_for="body"). ${grouping} Prefer compact snapshot or scoped read_page for ordinary DOM, avoid screenshots. Use wait(selector/text) for readiness, scroll(until_selector) for lazy lists, and click's opened_tabs receipt for new tabs.${firstObservation}`;
   const extras = {

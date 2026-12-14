@@ -73,8 +73,12 @@ function errorCategory(error) {
 
 function summarizeGroup(samples, receipts) {
   const failures = [];
+  const patterns = { fused_batch: 0, separate_turns: 0, snapshot_only: 0, read_page_only: 0, none: 0, other: 0 };
   let evalTimeouts = 0;
   for (const { label, sample } of samples) {
+    const pattern = sample.first_observation_pattern;
+    if (typeof pattern === 'string' && Object.hasOwn(patterns, pattern)) patterns[pattern]++;
+    else patterns.other++;
     const failedTools = sample.failed_calls.map(({ action, error }) => ({
       action: TOOLS.has(action) ? action : 'other', category: errorCategory(error),
     }));
@@ -95,6 +99,7 @@ function summarizeGroup(samples, receipts) {
     leaked_before_sweep: receipts.reduce((total, receipt) => total + receipt.cleanup_check.leaked_before_sweep, 0),
     eval_timeouts: evalTimeouts,
     max_turns: samples.filter(({ sample }) => sample.stop_reason === 'max_turns').length,
+    first_observation_pattern_counts: patterns,
     failures,
   };
 }
@@ -133,8 +138,16 @@ export function summarizeAbReceipts(entries) {
   }
   const group = (side) => summarizeGroup(pairs.map((pair) => pair[side]),
     LABELS.filter((label) => label.startsWith(side)).map((label) => runs.get(label).receipt));
+  const groups = { A: group('A'), B: group('B') };
+  const separateA = groups.A.first_observation_pattern_counts.separate_turns;
+  const separateB = groups.B.first_observation_pattern_counts.separate_turns;
+  const maxAllowedB = Math.floor(separateA * 0.20);
   return {
-    groups: { A: group('A'), B: group('B') },
+    groups,
+    separate_turns: {
+      A_separate_turns: separateA, B_separate_turns: separateB,
+      max_allowed_b: maxAllowedB, passed: separateB <= maxAllowedB,
+    },
     all_samples: compare(pairs),
     paired_both_pass: compare(pairs.filter((pair) => pair.A.sample.passed && pair.B.sample.passed)),
   };
