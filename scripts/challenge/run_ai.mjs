@@ -28,8 +28,18 @@ const ENABLE_POST_ACTION_DIFF = process.argv.includes('--post-action-diff');
 const ENABLE_NO_DIFF_PROMPT = process.argv.includes('--no-diff-prompt');
 const ENABLE_PRUNE_HISTORY = process.argv.includes('--prune-history');
 const ENABLE_DELTA = process.argv.includes('--delta') && !ENABLE_POST_ACTION_DIFF;
-const ENABLE_FUSE_FIRST_OBSERVATION = ENABLE_BATCH && argv.includes('--fuse-first-observation');
-const ENABLE_L1_BOUNDED_BATCH = argv.includes('--l1-bounded-batch');
+const REQUEST_FUSE_FIRST_OBSERVATION = argv.includes('--fuse-first-observation');
+const DISABLE_FUSE_FIRST_OBSERVATION = argv.includes('--no-fuse-first-observation');
+const REQUEST_L1_BOUNDED_BATCH = argv.includes('--l1-bounded-batch');
+const DISABLE_L1_BOUNDED_BATCH = argv.includes('--no-l1-bounded-batch');
+if (REQUEST_FUSE_FIRST_OBSERVATION && DISABLE_FUSE_FIRST_OBSERVATION) {
+  throw new Error('Cannot combine --fuse-first-observation and --no-fuse-first-observation');
+}
+if (REQUEST_L1_BOUNDED_BATCH && DISABLE_L1_BOUNDED_BATCH) {
+  throw new Error('Cannot combine --l1-bounded-batch and --no-l1-bounded-batch');
+}
+const ENABLE_FUSE_FIRST_OBSERVATION = ENABLE_BATCH && !DISABLE_FUSE_FIRST_OBSERVATION;
+const ENABLE_L1_BOUNDED_BATCH = ENABLE_BATCH && !DISABLE_L1_BOUNDED_BATCH;
 if (argv.includes('--no-scroll-progress-grace') && argv.includes('--scroll-progress-grace')) {
   throw new Error('Use only one of --no-scroll-progress-grace and --scroll-progress-grace');
 }

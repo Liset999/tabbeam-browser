@@ -66,49 +66,78 @@ test('only L12 directs the agent to use same-tab snapshot frame refs instead of 
   assert.match(levelPrompt('L7_new_tab', 1), /#open-detail \(opens a new tab; click returns opened_tabs.*attach_tab\(tabId\) first.*#verify-submit\.$/);
 });
 
-test('first-observation v2 is opt-in, conditional and preserves the L12 frame instructions', async () => {
-  const disabled = levelPrompt('L1_long_form', 1);
+test('first-observation v2 is enabled by default and preserves the L12 frame instructions', async () => {
+  const enabled = levelPrompt('L1_long_form', 1);
   const fusion = /one batch on the first turn with snapshot and read_page \(capture: true on both steps\)/;
-  assert.doesNotMatch(disabled, fusion);
+  assert.match(enabled, fusion);
+  assert.match(enabled, /page may contain both task constraints in text and actionable controls/);
   const previousLength = process.argv.length;
-  process.argv.push('--fuse-first-observation');
   try {
-    const runner = await import('../scripts/challenge/run_ai.mjs?fuse');
-    const enabled = runner.levelPrompt('L1_long_form', 1);
-    assert.match(enabled, /page may contain both task constraints in text and actionable controls/);
-    assert.match(enabled, fusion);
+    process.argv.push('--fuse-first-observation');
+    const positive = await import('../scripts/challenge/run_ai.mjs?fuse-positive');
+    assert.match(positive.levelPrompt('L1_long_form', 1), fusion);
+    process.argv.length = previousLength;
+    process.argv.push('--no-fuse-first-observation');
+    const negative = await import('../scripts/challenge/run_ai.mjs?fuse-negative');
+    assert.doesNotMatch(negative.levelPrompt('L1_long_form', 1), fusion);
+
+    const level = 'L12_closed_shadow_nested_iframe';
     assert.match(enabled, /Avoid calling snapshot and then read_page on separate turns/);
     assert.match(enabled, /requirements and target are already clear from context.*only one kind of information, call that tool alone/);
-    const level = 'L12_closed_shadow_nested_iframe';
-    const workspace = runner.levelPrompt(level, 1);
-    assert.match(workspace, fusion);
-    assert.match(workspace, /same-tab SPA.*@ef<frameId>-<ref>/);
-    assert.equal(workspace.split('\n\nTask ')[1], levelPrompt(level, 1).split('\n\nTask ')[1]);
+    const levelBaseline = levelPrompt(level, 1);
+    assert.match(levelBaseline, /same-tab SPA.*@ef<frameId>-<ref>/);
+    assert.equal(positive.levelPrompt(level, 1).split('\n\nTask ')[1], levelBaseline.split('\n\nTask ')[1]);
+
+    process.argv.length = previousLength;
     process.argv.push('--no-batch');
     const noBatch = await import('../scripts/challenge/run_ai.mjs?noBatch');
     assert.doesNotMatch(noBatch.levelPrompt('L1_long_form', 1), fusion);
+    assert.doesNotMatch(noBatch.levelPrompt('L1_long_form', 1), /Work in stages|6 steps per batch/);
   } finally {
     process.argv.length = previousLength;
   }
 });
 
-test('bounded batches are opt-in and change only the L1 form task, not global guidance', async () => {
+test('bounded batches are enabled by default and change only the L1 form task, not global guidance', async () => {
   const level = 'L1_long_form';
   const baseline = levelPrompt(level, 1);
-  assert.doesNotMatch(baseline, /Work in stages|6 steps per batch/);
+  assert.match(baseline, /Work in stages|6 steps per batch/);
   const previousLength = process.argv.length;
-  process.argv.push('--l1-bounded-batch');
   try {
-    const runner = await import('../scripts/challenge/run_ai.mjs?l1BoundedBatch');
-    const prompt = runner.levelPrompt(level, 1);
+    process.argv.push('--l1-bounded-batch');
+    const positive = await import('../scripts/challenge/run_ai.mjs?l1-positive');
+    const prompt = positive.levelPrompt(level, 1);
     assert.equal(prompt.split('\n\nTask ')[0], baseline.split('\n\nTask ')[0]);
     assert.match(prompt, /maximum of 6 steps per batch/);
     assert.match(prompt, /Do not put the entire form and multiple clicks in one batch/);
     assert.match(prompt, /1\) Fill the visible fields.*2\) Select enterprise.*check need_invoice.*3\) Read the newly visible fields, then fill them/);
     assert.match(prompt, /4\) Submit first.*DRAFT-ERR.*read the validation error.*5\) Correct coupon_code.*submit again/);
     for (const { id } of LEVELS) {
-      if (id !== level) assert.equal(runner.levelPrompt(id, 1), levelPrompt(id, 1), id);
+      if (id !== level) assert.equal(positive.levelPrompt(id, 1), levelPrompt(id, 1), id);
     }
+    process.argv.length = previousLength;
+    process.argv.push('--no-l1-bounded-batch');
+    const negative = await import('../scripts/challenge/run_ai.mjs?l1-negative');
+    assert.doesNotMatch(negative.levelPrompt(level, 1), /Work in stages|6 steps per batch/);
+  } finally {
+    process.argv.length = previousLength;
+  }
+});
+
+test('feature switches reject positive and negative conflicts', async () => {
+  const previousLength = process.argv.length;
+  try {
+    process.argv.push('--fuse-first-observation', '--no-fuse-first-observation');
+    await assert.rejects(
+      import('../scripts/challenge/run_ai.mjs?fuse-conflict'),
+      /Cannot combine --fuse-first-observation and --no-fuse-first-observation/,
+    );
+    process.argv.length = previousLength;
+    process.argv.push('--l1-bounded-batch', '--no-l1-bounded-batch');
+    await assert.rejects(
+      import('../scripts/challenge/run_ai.mjs?l1-conflict'),
+      /Cannot combine --l1-bounded-batch and --no-l1-bounded-batch/,
+    );
   } finally {
     process.argv.length = previousLength;
   }
