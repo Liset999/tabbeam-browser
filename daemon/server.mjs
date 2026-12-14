@@ -379,7 +379,7 @@ async function executeBatch(dispatch, pendingRequests, args, session, defaultTim
   }
 
   const stopOnError = args.stop_on_error !== false;
-  const returnMode = args.return_mode === 'all' ? 'all' : 'last';
+  const returnMode = args.return_all === true || args.return_mode === 'all' ? 'all' : 'last';
   let currentTabId = Number.isInteger(args.tabId) ? args.tabId : null;
   const stepSummaries = [];
   const failedSteps = [];
@@ -387,7 +387,8 @@ async function executeBatch(dispatch, pendingRequests, args, session, defaultTim
   let lastData = null;
   let lastError = null;
   const batchStart = Date.now();
-  const totalBudgetMs = Math.min(Number(args.timeout_ms) > 0 ? Number(args.timeout_ms) : 90000, 120000);
+  const requestedBudget = Number(args.max_total_ms);
+  const totalBudgetMs = Number.isFinite(requestedBudget) ? Math.min(120000, Math.max(1000, requestedBudget)) : 42000;
   const batchDeadline = batchStart + totalBudgetMs;
 
   const recordFailure = (index, action, error, ms = 0) => {
@@ -404,10 +405,7 @@ async function executeBatch(dispatch, pendingRequests, args, session, defaultTim
       break;
     }
     const remainingMs = batchDeadline - Date.now();
-    if (remainingMs <= 0) {
-      recordFailure(i, steps[i]?.action || 'unknown', { code: 'timeout', message: `Batch timed out after ${totalBudgetMs}ms` });
-      break;
-    }
+    if (remainingMs <= 0) break;
     const step = steps[i];
     const stepAction = step?.action;
     if (!stepAction || typeof stepAction !== 'string' || stepAction === 'batch') {
@@ -460,18 +458,21 @@ async function executeBatch(dispatch, pendingRequests, args, session, defaultTim
 
   const compact = args.compact === true;
   const completed = stepSummaries.filter((s) => s.ok).length;
+  const budgetTimedOut = Date.now() - batchStart >= totalBudgetMs && completed < steps.length;
   const data = {
     completed,
     total: steps.length,
+    ...(budgetTimedOut ? { partial: true, timed_out_budget: true } : {}),
     total_ms: Date.now() - batchStart,
     tabId: currentTabId,
     ...(compact ? {} : { steps: stepSummaries }),
   };
   if (failedSteps.length) data.failedSteps = failedSteps;
-  if (returnMode === 'last') {
+  if (returnMode === 'last' || budgetTimedOut) {
     data.last = lastData;
     if (captured.length) data.captured = captured;
   }
+  if (budgetTimedOut && !data.captured && captured.length) data.captured = captured;
   if (args.include_snapshot && currentTabId !== null && !lastError) {
     const snapshotArgs = typeof args.include_snapshot === 'object'
       ? { ...args.include_snapshot, tabId: currentTabId }

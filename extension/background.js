@@ -1,5 +1,5 @@
 import { redactBody, redactHeaders, redactUrl } from './redaction.js';
-import { PAGE_HELPERS_VERSION, findDeep, pageSnapshot, pageFind, pageRead, pageResolveClick, pageResolveFill, pageVerifyContentEditable, pageFillFormLocal, pageLocateRect, pageHasElement, pageResolveIframeHint, pagePrepareTypeFocus, pageCheckWaitOnce, pageWaitCondition, pageScrollMetrics, pageScrollByDelta, pageScrollUntil, pageScrollToTarget, pageEval, pageFetchWithCookies } from './lib/page-helpers.js';
+import { PAGE_HELPERS_VERSION, findDeep, pageSnapshot, pageFind, pageRead, pageResolveClick, pageResolveFill, pageVerifyContentEditable, pageFillFormLocal, pageLocateRect, pageHasElement, pageResolveIframeHint, pagePrepareTypeFocus, pageCheckWaitOnce, pageObserveChanges, pageWaitCondition, pageScrollMetrics, pageScrollByDelta, pageScrollUntil, pageScrollToTarget, pageEval, pageFetchWithCookies } from './lib/page-helpers.js';
 import { CURSOR_MODULE_VERSION, pageRenderAiCursor } from './lib/cursor.js';
 import { MOTION_MODULE_VERSION, armMotionProbe, motionProbeResult } from './lib/motion.js';
 import { DEBUGGER_MODULE_VERSION, createDebuggerApi } from './lib/debugger.js';
@@ -1029,6 +1029,29 @@ function refreshWriteSnapshot(tabId, sessionName) {
 async function ensureWriteBaseline(tabId, sessionName) {
   if (!snapshotStates.has(tabId)) await refreshWriteSnapshot(tabId, sessionName).catch(() => null);
 }
+async function beginPageChangeObservation(tabId, token) {
+  return await runInPage(tabId, pageObserveChanges, [token, 'start'], 'ISOLATED', { timeoutMs: 5000 }).catch(() => null);
+}
+async function finishPageChangeObservation(tabId, token, settleMs = 300, debounceMs = 150) {
+  const settle = Math.min(1500, Math.max(0, Number(settleMs) || 300));
+  const debounce = Math.min(settle || 1500, Math.max(0, Number(debounceMs) || 150));
+  const started = Date.now();
+  let lastMutation = 0;
+  while (Date.now() - started < settle) {
+    const status = await runInPage(tabId, pageObserveChanges, [token, 'poll'], 'ISOLATED', { timeoutMs: 250 }).catch(() => null);
+    if (status?.mutated) lastMutation = Date.now();
+    const quiet = lastMutation ? Date.now() - lastMutation : Date.now() - started;
+    if (quiet >= debounce) break;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(25, Math.max(1, debounce - quiet))));
+  }
+  const changes = await runInPage(tabId, pageObserveChanges, [token, 'finish'], 'ISOLATED', { timeoutMs: 5000 }).catch(() => null);
+  return {
+    unchanged: changes?.unchanged !== false,
+    added_count: Number(changes?.added_count) || 0,
+    added_elements: Array.isArray(changes?.added_elements) ? changes.added_elements.slice(0, 40) : [],
+    settled_ms: Date.now() - started,
+  };
+}
 async function observeWriteChanges(tabId, sessionName) {
   const previous = snapshotStates.get(tabId);
   try {
@@ -1748,6 +1771,21 @@ async function executeCommand(action, args, sessionName) {
       };
     }
     case 'wait': {
+      const knownWaitArgs = new Set(['tabId', 'session', 'selector', 'text', 'text_gone', 'url_includes', 'timeout_ms', 'settle_ms', 'ms', 'delay_ms', 'frame', 'all_frames', 'cursor', 'snapshot', 'visible']);
+      const unknownWaitArgs = Object.keys(args || {}).filter((key) => !knownWaitArgs.has(key));
+      const delayValue = args?.ms ?? args?.delay_ms;
+      if (delayValue !== undefined) {
+        if (!Number.isInteger(Number(delayValue)) || Number(delayValue) <= 0 || Number(delayValue) > 30000) {
+          throw missingParameterError('wait ms/delay_ms must be a positive integer up to 30000');
+        }
+        await new Promise((resolve) => setTimeout(resolve, Number(delayValue)));
+        return { success: true, waited_ms: Number(delayValue), mode: 'delay' };
+      }
+      const hasCondition = Boolean(args?.selector || args?.text || args?.text_gone || args?.url_includes || args?.settle_ms);
+      if (!hasCondition || unknownWaitArgs.length > 0) {
+        if (!hasCondition) throw missingParameterError('wait requires selector, text, text_gone, url_includes, settle_ms, ms, or delay_ms');
+        throw missingParameterError('Unknown wait parameter(s): ' + unknownWaitArgs.join(', ') + '. Legal parameters: ' + Array.from(knownWaitArgs).join(', '));
+      }
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
       const settleMs = Math.min(10000, Math.max(0, Number(args.settle_ms) || 0));
@@ -1786,7 +1824,12 @@ async function executeCommand(action, args, sessionName) {
       }
       const tabId = getTargetTabId(sessionName, args);
       const tab = await ensureTabExists(tabId);
-      if (args.observe_changes === true) await ensureWriteBaseline(tabId, sessionName);
+      let changeToken = null;
+      if (args.observe_changes === true) {
+        await ensureWriteBaseline(tabId, sessionName);
+        changeToken = 'click-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+        await beginPageChangeObservation(tabId, changeToken);
+      }
       const beforeTabs = await chrome.tabs.query({}).catch(() => []);
       const beforeTabIds = new Set(beforeTabs.map((t) => t?.id).filter((id) => id != null));
       const createdTabs = new Map();
@@ -1873,7 +1916,10 @@ async function executeCommand(action, args, sessionName) {
         clickOutcome.opened_tabs = openedTabs;
       }
       if (args.observe_changes === true && clickOutcome.success !== false) {
-        clickOutcome.state_changes = await observeWriteChanges(tabId, sessionName);
+        const observed = changeToken ? await finishPageChangeObservation(tabId, changeToken, args.settle_ms, args.debounce_ms) : null;
+        clickOutcome.state_changes = observed?.added_elements?.length || observed?.added_count
+          ? observed
+          : await observeWriteChanges(tabId, sessionName);
       }
       if (!args.wait_for) {
         if (args.snapshot) {
@@ -1955,7 +2001,7 @@ async function executeCommand(action, args, sessionName) {
           frame: args.frame,
           timeoutMs: 12000,
         });
-        if (!target.res?.success) throw new Error(target.res?.error || 'Fill failed');
+        if (!target.res?.success && !(target.res?.no_effect && target.res?.needsCdpInsert && canCdp)) throw new Error(target.res?.error || 'Fill failed');
         if (target.res.needsCdpInsert && canCdp) {
           const targetFrameId = target.frameId ?? 0;
           const wasAttached = attachedDebuggers.has(tabId);
@@ -1977,12 +2023,18 @@ async function executeCommand(action, args, sessionName) {
           } finally {
             if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
           }
-          const verified = await runInPage(tabId, pageVerifyContentEditable, [target.selector, valStr], 'ISOLATED', {
+          const verified = await runInPage(tabId, pageVerifyContentEditable, [target.selector, valStr, target.res.before], 'ISOLATED', {
             frameId: targetFrameId,
             timeoutMs: 8000,
           });
-          if (!verified?.ok) throw new Error(verified?.error || 'fill_verify_failed');
-          fillOutcome = {
+          if (!verified?.ok) {
+            fillOutcome = {
+              success: false, verified: false, no_effect: true,
+              warning: 'contenteditable value did not change after fill',
+              actual_preview: verified?.actual_preview || '',
+              tag: target.res.tag, mode: 'contenteditable', via: 'cdp',
+            };
+          } else fillOutcome = {
             success: true,
             tag: target.res.tag,
             mode: 'contenteditable',
@@ -2348,16 +2400,22 @@ async function executeCommand(action, args, sessionName) {
       }
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
+      const changeToken = args.observe_changes === true ? 'hover-' + Date.now() + '-' + Math.random().toString(36).slice(2) : null;
       let rect;
       if (coordinateHover) {
         rect = { found: true, x: Number(args.x), y: Number(args.y) };
       } else {
-        const target = await runOnTargetElement(tabId, selector, pageLocateRect, [], {
+        const target = await runOnTargetElement(tabId, selector, pageLocateRect, [null], {
           frame: args.frame,
           timeoutMs: 10000,
         });
         rect = target.res;
         if (!rect?.found) throw new Error(rect?.error || `Element not found: ${selector}`);
+      }
+      if (changeToken) await beginPageChangeObservation(tabId, changeToken);
+      if (!coordinateHover) {
+        const emitted = await runOnTargetElement(tabId, selector, pageLocateRect, [{ emit: true }], { frame: args.frame, timeoutMs: 5000 });
+        if (emitted?.res?.found) rect = emitted.res;
       }
       await maybeRenderAiCursor(tabId, args, sessionName, 'Hovering...', { x: rect.x, y: rect.y });
       const wasAttached = attachedDebuggers.has(tabId);
@@ -2369,10 +2427,12 @@ async function executeCommand(action, args, sessionName) {
           x: rect.x,
           y: rect.y,
         });
+        await new Promise((resolve) => setTimeout(resolve, Math.max(120, Number(args.settle_ms) || 0)));
       } finally {
         if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
       }
       const result = { success: true, ...(selector ? { selector } : { coordinate: true }), x: rect.x, y: rect.y };
+      if (changeToken) result.state_changes = await finishPageChangeObservation(tabId, changeToken, args.settle_ms, args.debounce_ms);
       if (args.wait_for_selector) {
         result.wait_for_selector = await waitAcrossFrames(tabId, {
           selector: String(args.wait_for_selector),

@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { pageResolveClick, pageResolveFill } from '../extension/lib/page-helpers.js';
+
+test('Item 71 page helpers contain the native pointer and mouse click chain', () => {
+  const source = Function.prototype.toString.call(pageResolveClick);
+  assert.match(source, /pointer' \+ phase/);
+  assert.match(source, /mouse' \+ phase/);
+  assert.match(source, /preventScroll/);
+  assert.match(source, /isConnected/);
+});
+
+test('click helper dispatches pointer and mouse phases before click', () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  class EventMock { constructor(type) { this.type = type; } }
+  const events = [];
+  const win = { PointerEvent: EventMock, MouseEvent: EventMock };
+  const element = {
+    tagName: 'BUTTON', isConnected: true, ownerDocument: { defaultView: win },
+    getBoundingClientRect: () => ({ left: 10, top: 20, width: 30, height: 10 }),
+    dispatchEvent(event) { events.push(event.type); }, click() { events.push('click'); },
+    getAttribute: () => null, hasAttribute: () => false, focus() {},
+    closest: () => null, textContent: 'Menu',
+  };
+  globalThis.window = win;
+  globalThis.document = { querySelector: () => element };
+  try {
+    assert.equal(pageResolveClick('#menu', { force: true }).success, true);
+    assert.deepEqual(events, ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
+  } finally { Object.assign(globalThis, saved); }
+});
+
+test('Item 71 helper source includes independent mutation observation and stable ref allocation', () => {
+  const source = fs.readFileSync(new URL('../extension/lib/page-helpers.js', import.meta.url), 'utf8');
+  assert.match(source, /export function pageObserveChanges/);
+  assert.match(source, /MutationObserver/);
+  assert.match(source, /attributeFilter/);
+  assert.match(source, /window\.tabbeamRefSeq|window\.__tabbeamRefSeq/);
+});
+
+test('contenteditable helper reports a no-effect write instead of success', () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  class EventMock { constructor(type) { this.type = type; } }
+  const win = { Event: EventMock, InputEvent: EventMock, MouseEvent: EventMock, getSelection: () => ({ removeAllRanges() {}, addRange() {} }) };
+  const editor = { tagName: 'DIV', isConnected: true, isContentEditable: true, innerText: 'old', ownerDocument: { defaultView: win, createRange: () => ({ selectNodeContents() {} }) }, focus() {}, dispatchEvent() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 10, height: 10 }), getAttribute: () => null, hasAttribute: () => false };
+  globalThis.window = win;
+  globalThis.document = { querySelector: () => editor };
+  try {
+    const result = pageResolveFill('#editor', 'new value', { preferCdp: true });
+    assert.equal(result.success, false);
+    assert.equal(result.no_effect, true);
+    assert.equal(result.verified, false);
+    assert.equal(result.warning, 'contenteditable value did not change after fill');
+  } finally { Object.assign(globalThis, saved); }
+});
+
+test('Item 71 schemas expose short waits, mutation observation, and bounded batch budgets', () => {
+  const mcp = fs.readFileSync(new URL('../daemon/mcp.mjs', import.meta.url), 'utf8');
+  assert.match(mcp, /ms: \{ type: 'integer', minimum: 1, maximum: 30000/);
+  assert.match(mcp, /observe_changes/);
+  assert.match(mcp, /return_all/);
+  assert.match(mcp, /max_total_ms/);
+});
+
+test('batch uses return_all and an independent max_total_ms budget', () => {
+  const source = fs.readFileSync(new URL('../daemon/server.mjs', import.meta.url), 'utf8');
+  assert.match(source, /args\.return_all === true/);
+  assert.match(source, /requestedBudget/);
+  assert.match(source, /timed_out_budget/);
+});

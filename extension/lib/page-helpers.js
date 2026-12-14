@@ -869,6 +869,91 @@ export function pageRead(maxChars, start, frameSelector, mode = 'text') {
 }
 
 
+// The service worker owns the settle timer: background page timers can be throttled.
+export function pageObserveChanges(id, phase) {
+  const active = window.__tabbeamObservers ??= new Map();
+  if (phase !== 'start') return active.get(id)?.(phase) ?? null;
+  if (typeof MutationObserver !== 'function') return null;
+  const selector = [
+    '[role="menu"]', '[role="menuitem"]', '[role="menuitemcheckbox"]', '[role="menuitemradio"]',
+    '[role="dialog"]', '[role="listbox"]', '[role="option"]', '[role="button"]', '[role="textbox"]',
+    'button', 'a[href]', 'input', 'select', 'textarea', '[tabindex]', '[contenteditable="true"]',
+  ].join(',');
+  const visible = (el) => {
+    if (!el.isConnected || !el.getClientRects().length ||
+        el.closest('[hidden],[aria-hidden="true"],[data-tabbeam-ui]')) return false;
+    if (el.checkVisibility) return el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+    for (let node = el; node; node = node.parentElement) {
+      const style = window.getComputedStyle(node);
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+    }
+    return true;
+  };
+  const existing = new WeakSet();
+  for (const el of document.querySelectorAll(selector)) {
+    if (visible(el)) existing.add(el);
+  }
+  const roots = new Set();
+  let lastMutation = 0;
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.type === 'attributes') roots.add(record.target);
+      else for (const node of record.addedNodes) if (node.nodeType === 1) roots.add(node);
+    }
+    lastMutation = Date.now();
+  });
+  observer.observe(document, {
+    childList: true, subtree: true, attributes: true,
+    attributeFilter: ['style', 'class', 'hidden', 'aria-expanded', 'aria-hidden', 'data-state'],
+  });
+  // Reclaim abandoned probes if the worker goes away before cleanup.
+  const expiry = setTimeout(() => active.get(id)?.('cancel'), 15000);
+  active.set(id, (action) => {
+    if (action === 'poll') return { mutated: roots.size > 0, quiet_ms: Date.now() - lastMutation };
+    clearTimeout(expiry);
+    active.delete(id);
+    observer.disconnect();
+    if (action !== 'finish') return null;
+    const refs = window.__tabbeamRefs ??= new Map();
+    if (!window.__tabbeamRefIds) {
+      window.__tabbeamRefIds = new WeakMap();
+      for (const [ref, el] of refs) window.__tabbeamRefIds.set(el, ref);
+    }
+    if (!window.__tabbeamRefSeq) {
+      window.__tabbeamRefSeq = 1;
+      for (const ref of refs.keys()) {
+        const n = Number(/^@e(\d+)$/.exec(ref)?.[1]);
+        if (n >= window.__tabbeamRefSeq) window.__tabbeamRefSeq = n + 1;
+      }
+    }
+    const added = [];
+    let count = 0;
+    const collect = (el) => {
+      if (existing.has(el) || !visible(el)) return;
+      existing.add(el);
+      if (++count > 40) return;
+      let ref = window.__tabbeamRefIds.get(el);
+      if (!ref || (refs.has(ref) && refs.get(ref) !== el)) {
+        do { ref = '@e' + window.__tabbeamRefSeq++; } while (refs.has(ref));
+        window.__tabbeamRefIds.set(el, ref);
+      }
+      refs.set(ref, el);
+      const tag = el.tagName.toLowerCase();
+      const role = el.getAttribute('role') || ({ a: 'link', input: 'textbox', textarea: 'textbox', select: 'combobox' })[tag] || tag;
+      const text = (el.getAttribute('aria-label') || el.innerText || el.textContent || el.getAttribute('placeholder') || '')
+        .replace(/\s+/g, ' ').trim().slice(0, 120);
+      added.push({ ref, role, tag, text, selector: el.id && window.CSS?.escape ? '#' + window.CSS.escape(el.id) : ref });
+    };
+    for (const root of roots) {
+      if (!root.isConnected) continue;
+      if (root.matches(selector)) collect(root);
+      for (const el of root.querySelectorAll(selector)) collect(el);
+    }
+    return { unchanged: !count, added_count: count, added_elements: added };
+  });
+  return { observing: true };
+}
+
 export function pageResolveClick(selector, options = {}) {
   const getShadowRoot = (el) => {
     if (!el || el.nodeType !== 1) return null;
@@ -1135,7 +1220,28 @@ export function pageResolveClick(selector, options = {}) {
   ).trim().toLowerCase();
   const maybeOpensTab = Boolean(rawTarget && rawTarget !== '_self' && rawTarget !== '_parent' && rawTarget !== '_top');
 
-  el.click();
+  const box = el.getBoundingClientRect?.();
+  const mouse = {
+    bubbles: true, cancelable: true, composed: true, view: win, button: 0,
+    clientX: box ? box.left + box.width / 2 : 0,
+    clientY: box ? box.top + box.height / 2 : 0,
+  };
+  const dispatch = (phase, buttons) => {
+    if (typeof win.PointerEvent === 'function') {
+      el.dispatchEvent(new win.PointerEvent('pointer' + phase, {
+        ...mouse, buttons, pointerId: 1, pointerType: 'mouse', isPrimary: true,
+      }));
+    }
+    if (typeof win.MouseEvent === 'function') {
+      el.dispatchEvent(new win.MouseEvent('mouse' + phase, { ...mouse, buttons }));
+    }
+  };
+  dispatch('down', 1);
+  if (el.isConnected) {
+    try { el.focus?.({ preventScroll: true }); } catch {}
+  }
+  dispatch('up', 0);
+  if (el.isConnected) el.click();
   return {
     success: true,
     tag: el.tagName.toLowerCase(),
@@ -1366,38 +1472,52 @@ export function pageResolveFill(selector, value, options = {}) {
       }
     }
   }
-  el.focus();
   if (el.isContentEditable) {
-    if (options?.preferCdp) {
-      try {
-        const doc = el.ownerDocument || document;
-        const sel = win.getSelection?.();
-        if (sel && typeof doc.createRange === 'function') {
-          const range = doc.createRange();
-          range.selectNodeContents(el);
-          sel.removeAllRanges();
-          sel.addRange(range);
-        }
-      } catch {}
-      el.innerText = '';
-      el.dispatchEvent(new win.Event('input', { bubbles: true }));
-      return { success: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable', needsCdpInsert: true };
+    const doc = el.ownerDocument || document;
+    const before = normFill(el.innerText ?? el.textContent);
+    const box = el.getBoundingClientRect?.();
+    if (typeof win.MouseEvent === 'function') {
+      el.dispatchEvent(new win.MouseEvent('mousedown', {
+        bubbles: true, cancelable: true, composed: true, view: win, button: 0, buttons: 1,
+        clientX: box ? box.left + box.width / 2 : 0, clientY: box ? box.top + box.height / 2 : 0,
+      }));
     }
-    el.innerText = value;
-    el.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: value, inputType: 'insertText' }));
-    el.dispatchEvent(new win.Event('change', { bubbles: true }));
-    const expected = normFill(value);
-    const actual = normFill(el.innerText ?? el.textContent ?? '');
-    if (expected.length > 0 && actual !== expected) {
+    el.focus();
+    let selected = false;
+    try {
+      const sel = win.getSelection();
+      const range = doc.createRange();
+      range.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      selected = true;
+    } catch {}
+    const event = { bubbles: true, composed: true, data: requestedValue, inputType: 'insertText' };
+    const allowed = el.dispatchEvent(new win.InputEvent('beforeinput', { ...event, cancelable: true }));
+    if (allowed !== false && el.isConnected) {
+      let inserted = false;
+      if (selected && typeof doc.execCommand === 'function') {
+        try { inserted = doc.execCommand('insertText', false, requestedValue); } catch {}
+      }
+      if (!inserted && !options?.preferCdp) {
+        el.innerText = requestedValue;
+        el.dispatchEvent(new win.InputEvent('input', event));
+      }
+      el.dispatchEvent(new win.Event('change', { bubbles: true }));
+    }
+    const actual = normFill(el.innerText ?? el.textContent);
+    const expected = normFill(requestedValue);
+    const base = { tag: el.tagName.toLowerCase(), mode: 'contenteditable' };
+    if (!el.isConnected || (expected ? !actual.includes(expected) || actual === before : actual !== '')) {
       return {
-        success: false,
-        ok: false,
-        error: 'fill_verify_failed',
-        detail: `ContentEditable readback mismatch for ${selector}`,
+        ...base, success: false, ok: false, error: 'fill_verify_failed', verified: false, no_effect: true,
+        warning: 'contenteditable value did not change after fill', actual_preview: actual.slice(0, 160),
+        ...(options?.preferCdp ? { needsCdpInsert: true, before } : {}),
       };
     }
-    return { success: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable' };
+    return { ...base, success: true, verified: true };
   }
+  el.focus();
   if (el.tagName === 'SELECT') {
     const options = Array.from(el.options || []);
     const lower = value.toLowerCase();
@@ -1688,7 +1808,7 @@ export function pageFillFormLocal(fields, stopOnError = true) {
 }
 
 
-export function pageLocateRect(selector) {
+export function pageLocateRect(selector, hover = null) {
   const getShadowRoot = (el) => {
     if (!el || el.nodeType !== 1) return null;
     if (el.shadowRoot) return el.shadowRoot;
@@ -1849,9 +1969,8 @@ export function pageLocateRect(selector) {
     }
     return null;
   };
-  const el = selector.startsWith('@e')
-    ? window.__tabbeamRefs?.get(selector)
-    : findDeep(document, selector);
+  const el = hover?.coordinate ? document.elementFromPoint(hover.x, hover.y)
+    : selector.startsWith('@e') ? window.__tabbeamRefs?.get(selector) : findDeep(document, selector);
   if (!el || !el.isConnected) return { found: false };
   const preRect = el.getBoundingClientRect();
   const viewportH = window.innerHeight || 0;
@@ -1863,6 +1982,25 @@ export function pageLocateRect(selector) {
     el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   const r = el.getBoundingClientRect();
+  if (hover) {
+    const win = el.ownerDocument?.defaultView || window;
+    const parent = el.parentElement;
+    const init = {
+      view: win, clientX: hover.coordinate ? hover.x : r.left + r.width / 2,
+      clientY: hover.coordinate ? hover.y : r.top + r.height / 2, buttons: 0,
+    };
+    const enter = (EventType, prefix, attrs) => {
+      if (typeof EventType !== 'function') return;
+      el.dispatchEvent(new EventType(prefix + 'over', {
+        ...init, ...attrs, bubbles: true, composed: true, cancelable: true,
+      }));
+      for (const node of [el, parent]) {
+        if (node?.isConnected) node.dispatchEvent(new EventType(prefix + 'enter', { ...init, ...attrs, bubbles: false }));
+      }
+    };
+    enter(win.PointerEvent, 'pointer', { pointerId: 1, pointerType: 'mouse', isPrimary: true });
+    enter(win.MouseEvent, 'mouse', {});
+  }
   let offsetX = 0;
   let offsetY = 0;
   try {
@@ -2505,6 +2643,7 @@ export async function pageWaitCondition(args) {
   };
 
   const check = () => {
+    if (args.url_includes && location.href.includes(args.url_includes)) return { matched: 'url_includes' };
     const element = args.selector
       ? (args.selector.startsWith('@e') ? window.__tabbeamRefs?.get(args.selector) : findDeep(document, args.selector))
       : null;
@@ -2641,7 +2780,7 @@ export function pageScrollByDelta(deltaY, steps = 1, intervalMs = 35) {
   })();
 }
 
-export function pageVerifyContentEditable(selector, expectedValue) {
+export function pageVerifyContentEditable(selector, expectedValue, before) {
   const getShadowRoot = (el) => {
     if (!el || el.nodeType !== 1) return null;
     if (el.shadowRoot) return el.shadowRoot;
@@ -2700,10 +2839,10 @@ export function pageVerifyContentEditable(selector, expectedValue) {
   const normFill = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
   const expected = normFill(expectedValue);
   const actual = normFill(el.innerText ?? el.textContent ?? '');
-  if (expected.length > 0 && actual !== expected) {
-    return { ok: false, success: false, error: 'fill_verify_failed', actual, expected };
+  if (expected ? !actual.includes(expected) || actual === before : actual !== '') {
+    return { ok: false, success: false, error: 'fill_verify_failed', actual_preview: actual.slice(0, 160) };
   }
-  return { ok: true, success: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable', actual };
+  return { ok: true, success: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable', verified: true };
 }
 
 export function pageScrollUntil(opts = {}) {
@@ -3584,6 +3723,7 @@ export function pageCheckWaitOnce(args) {
     return chunks.join('\n');
   };
 
+  if (args.url_includes && location.href.includes(args.url_includes)) return { matched: 'url_includes' };
   const element = args.selector
     ? (args.selector.startsWith('@e') ? window.__tabbeamRefs?.get(args.selector) : findDeep(document, args.selector))
     : null;
