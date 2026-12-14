@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { LEVELS } from '../scripts/challenge/server.mjs';
 import {
   applyPostActionDiffDefault,
   applyScrollProgressGrace,
@@ -50,6 +51,20 @@ globalThis.document = { documentElement: {}, body: {}, querySelector: () => null
 globalThis.window = { __tabbeamRefs: new Map() };
 
 const { __test } = await import('../extension/background.js');
+
+test('only L12 directs the agent to use same-tab snapshot frame refs instead of tab tools', () => {
+  const level = 'L12_closed_shadow_nested_iframe';
+  const prompt = levelPrompt(level, 1);
+  assert.match(prompt, /#spa-nav-workspace.*same-tab SPA/);
+  assert.match(prompt, /nested iframes.*current tab/);
+  assert.match(prompt, /snapshot.*@ef<frameId>-<ref>.*directly in that frame.*#l12-code.*#l12-seal/);
+  assert.match(prompt, /Do not call list_browser_tabs or attach_tab/);
+  for (const { id } of LEVELS) {
+    if (id !== level) assert.doesNotMatch(levelPrompt(id, 1), /same-tab SPA|@ef<frameId>-<ref>|Do not call list_browser_tabs/, id);
+  }
+  assert.match(levelPrompt('L1_long_form', 1), /Read the full profile brief.*DRAFT-ERR.*submit again\.$/);
+  assert.match(levelPrompt('L7_new_tab', 1), /#open-detail \(opens a new tab; click returns opened_tabs.*attach_tab\(tabId\) first.*#verify-submit\.$/);
+});
 
 test('fuse-first-observation prompt guidance is opt-in and conditional', async () => {
   const disabled = levelPrompt('L1_long_form', 1);
