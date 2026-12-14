@@ -2714,6 +2714,7 @@ export function pageScrollUntil(opts = {}) {
   const maxScrolls = Math.min(30, Math.max(1, Number.isFinite(rawMax) ? Math.round(rawMax) : 10));
   const rawInterval = Number(opts?.interval_ms);
   const intervalMs = Math.min(1000, Math.max(0, Number.isFinite(rawInterval) ? Math.round(rawInterval) : 150));
+  const stallGraceMs = Math.min(1500, Math.max(0, Number(opts?.stall_grace_ms) || 0));
   const to = typeof opts?.to === 'string' ? opts.to.trim() : '';
   const rawDelta = opts?.delta_y !== undefined && opts?.delta_y !== null ? Number(opts.delta_y) : null;
   const deltaY = Number.isFinite(rawDelta) ? rawDelta : 600;
@@ -2944,6 +2945,29 @@ export function pageScrollUntil(opts = {}) {
     const contentHeight = Math.round(container ? container.scrollHeight : (docEl.scrollHeight || 0));
     return { scrollY, maxScrollY, scrollPercent, contentHeight };
   };
+  const waitForProgress = (before) => {
+    const container = findScrollable();
+    const viewport = container ? container.clientHeight : window.innerHeight;
+    const towardTop = to === 'top' || (to !== 'bottom' && deltaY < 0);
+    const atEdge = towardTop ? before.top <= 1 : before.top + viewport >= before.height - 1;
+    if (!atEdge) return 'stalled';
+    const root = container || document.body || document.documentElement;
+    if (!root || typeof MutationObserver !== 'function') return 'stalled';
+    return new Promise((resolve) => {
+      const check = (expired) => {
+        const current = readPosAndHeight();
+        const moved = current.height !== before.height || current.top !== before.top;
+        const matched = matches();
+        if (!matched && !moved && !expired) return;
+        observer.disconnect();
+        clearTimeout(timer);
+        resolve(matched ? 'matched' : moved ? 'progress' : 'stalled');
+      };
+      const observer = new MutationObserver(() => check(false));
+      observer.observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
+      const timer = setTimeout(() => check(true), stallGraceMs);
+    });
+  };
   const stepScroll = () => {
     const container = findScrollable();
     const docEl = document.scrollingElement || document.documentElement || {};
@@ -3008,6 +3032,16 @@ export function pageScrollUntil(opts = {}) {
         unchangedStreak = 0;
       }
       if (unchangedStreak >= 2) {
+        if (stallGraceMs > 0 && document.hidden === true) {
+          const outcome = await waitForProgress(after);
+          if (outcome === 'matched') {
+            return { ok: true, success: true, matched: true, stalled: false, scrolls: i, ...readMetrics() };
+          }
+          if (outcome === 'progress') {
+            unchangedStreak = 0;
+            continue;
+          }
+        }
         return {
           ok: false,
           success: false,

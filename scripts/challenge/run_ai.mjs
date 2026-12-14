@@ -29,6 +29,7 @@ const ENABLE_NO_DIFF_PROMPT = process.argv.includes('--no-diff-prompt');
 const ENABLE_PRUNE_HISTORY = process.argv.includes('--prune-history');
 const ENABLE_DELTA = process.argv.includes('--delta') && !ENABLE_POST_ACTION_DIFF;
 const ENABLE_FUSE_FIRST_OBSERVATION = ENABLE_BATCH && argv.includes('--fuse-first-observation');
+const ENABLE_SCROLL_PROGRESS_GRACE = argv.includes('--scroll-progress-grace');
 const OUT = opt('--out', path.resolve('docs/assets/challenge-ai-tabbeam-deepseek-v1.4.6.json'));
 const FILTER = opt('--levels', '')
   ? new Set(opt('--levels', '').split(',').map((s) => s.trim()).filter(Boolean))
@@ -372,6 +373,21 @@ export function applySnapshotDeltaDefault(name, args, enabled) {
   return args;
 }
 
+export function applyScrollProgressGrace(levelId, action, args, enabled = ENABLE_SCROLL_PROGRESS_GRACE) {
+  if (!enabled || levelId !== 'L4_async_lazy') return args;
+  if (action === 'scroll' && (args?.until_selector || args?.until_text)) {
+    return { ...args, stall_grace_ms: 1000 };
+  }
+  if (action === 'batch' && Array.isArray(args?.steps)) {
+    return { ...args, steps: args.steps.map((step) => {
+      if (step?.action !== 'scroll') return step;
+      const updated = applyScrollProgressGrace(levelId, step.action, step.args, enabled);
+      return updated === step.args ? step : { ...step, args: updated };
+    }) };
+  }
+  return args;
+}
+
 export function applyPostActionDiffDefault(name, args, enabled) {
   if (!enabled) return args;
   if (['click', 'fill', 'fill_form'].includes(name) && args.observe_changes == null) {
@@ -556,6 +572,7 @@ export function summarizeToolArgs(action, args = {}) {
         direction: enumValue(input.to, ['top', 'bottom']) || (hasValue(input.to) ? 'selector' : finiteNumber(input.delta_y) !== null ? 'delta' : null),
         has_until_selector: hasValue(input.until_selector), has_until_text: hasValue(input.until_text),
         max_scrolls: finiteNumber(input.max_scrolls), steps: finiteNumber(input.steps),
+        stall_grace_ms: finiteNumber(input.stall_grace_ms) ?? 0,
       };
     case 'hover':
       return { has_selector: hasValue(input.selector), has_wait_for_selector: hasValue(input.wait_for_selector), wait_for_selector_timeout_ms: finiteNumber(input.wait_for_selector_timeout_ms) };
@@ -574,6 +591,32 @@ export function summarizeToolArgs(action, args = {}) {
   }
 }
 
+function summarizeScrollResult(result, args) {
+  return {
+    success: typeof result?.success === 'boolean' ? result.success : null,
+    matched: typeof result?.matched === 'boolean' ? result.matched : null,
+    stalled: typeof result?.stalled === 'boolean' ? result.stalled : null,
+    scrolls: Number.isFinite(result?.scrolls) ? result.scrolls : null,
+    stall_grace_ms: finiteNumber(args?.stall_grace_ms) ?? 0,
+  };
+}
+
+function scrollDiagnostics({ action, args, result }) {
+  if (action === 'scroll') return { result_summary: summarizeScrollResult(result, args) };
+  if (action !== 'batch' || !Array.isArray(args?.steps)) return {};
+  const returned = Array.isArray(result?.steps) ? result.steps : [];
+  const captured = Array.isArray(result?.captured) ? result.captured : [];
+  const lastIndex = returned.findLast((entry) => entry?.ok)?.index ?? (result?.failedStep ? -1 : args.steps.length - 1);
+  const steps = [];
+  for (const [index, step] of args.steps.entries()) {
+    if (step?.action !== 'scroll') continue;
+    const byIndex = (entry) => entry?.index === index && entry.action === 'scroll';
+    const data = captured.find(byIndex)?.data ?? returned.find(byIndex)?.data ?? (index === lastIndex ? result?.last : null);
+    steps.push({ index, action: 'scroll', ...summarizeScrollResult(data, step.args) });
+  }
+  return steps.length ? { result_summary: { steps } } : {};
+}
+
 export function buildDiagnosticTurn(turn, llm = {}, toolCalls = []) {
   return {
     turn,
@@ -588,6 +631,7 @@ export function buildDiagnosticTurn(turn, llm = {}, toolCalls = []) {
       ms: finiteNumber(call.ms) ?? 0,
       bytes: finiteNumber(call.bytes) ?? 0,
       args_summary: summarizeToolArgs(call.action, call.args),
+      ...scrollDiagnostics(call),
     })),
   };
 }
@@ -834,6 +878,7 @@ async function runAiLevel(levelId, srv, run, sessionId) {
         }
         args = applySnapshotDeltaDefault(name, args, ENABLE_DELTA);
         args = applyPostActionDiffDefault(name, args, ENABLE_POST_ACTION_DIFF);
+        args = applyScrollProgressGrace(levelId, name, args);
         // Default tabId if omitted for tab-scoped actions
         if (name !== 'list_browser_tabs' && name !== 'attach_tab' && name !== 'wait_for_download' && args.tabId == null) {
           args.tabId = tabId;
@@ -871,6 +916,7 @@ async function runAiLevel(levelId, srv, run, sessionId) {
             ms: r.ms,
             bytes: r.bytes,
             args,
+            result: action === 'scroll' || action === 'batch' ? r.data : undefined,
           });
           resultPayload = r.ok ? { ok: true, data: r.data } : { ok: false, error: r.error };
           if (name === 'list_browser_tabs' && r.ok) {
@@ -953,6 +999,7 @@ async function runAiLevel(levelId, srv, run, sessionId) {
     completion_tokens: completionTokens,
     total_tokens: totalTokens,
     turns: diagnosticTurns,
+    scroll_progress_grace: ENABLE_SCROLL_PROGRESS_GRACE,
     fuse_first_observation: ENABLE_FUSE_FIRST_OBSERVATION,
     first_observation_pattern: classifyFirstObservationPattern(diagnosticTurns),
     ...tb.summary(),
@@ -1041,6 +1088,7 @@ async function main() {
     const allRuns = targetLevels.flatMap((level) => perLevelRuns[level.id]);
     const observationSummary = summarizeObservationRuns(allRuns);
     const output = {
+      scroll_progress_grace: ENABLE_SCROLL_PROGRESS_GRACE,
       env,
       totals: {
         levels_tested: summary.length,

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { runInNewContext } from 'node:vm';
 
 const tabs = new Map();
 let scriptOverride;
@@ -555,6 +556,128 @@ test('hidden scrolling yields without timers and keeps matching and stop conditi
   } finally {
     Object.assign(globalThis, saved);
   }
+});
+
+function hiddenScrollFixture(onObserve) {
+  const body = { innerText: 'Feed' };
+  const root = { scrollHeight: 1600, clientHeight: 800, scrollTop: 0 };
+  const state = { body, root, timers: [], active: new Set(), expired: 0, disconnects: 0, yields: 0 };
+  const scroll = runInNewContext(`(${__test.pageScrollUntil.toString()})`, {
+    document: {
+      hidden: true, body, scrollingElement: root,
+      querySelector: (selector) => selector === '#target' && state.target ? state.target : null,
+      querySelectorAll: () => [],
+    },
+    window: {
+      innerHeight: 800,
+      scrollTo({ top }) { root.scrollTop = top; },
+    },
+    MessageChannel: class extends MessageChannel {
+      constructor() { super(); state.yields++; }
+    },
+    MutationObserver: class {
+      constructor(callback) { this.callback = callback; }
+      observe(target, options) {
+        assert.equal(target, body);
+        assert.ok(options.childList && options.subtree && options.attributes);
+        onObserve?.(state, this.callback);
+      }
+      disconnect() { state.disconnects++; }
+    },
+    setTimeout(callback, delay) {
+      state.timers.push(delay);
+      const timer = setTimeout(() => { state.expired++; callback(); }, delay);
+      state.active.add(timer);
+      return timer;
+    },
+    clearTimeout(timer) { state.active.delete(timer); clearTimeout(timer); },
+  });
+  return { scroll, state };
+}
+
+test('scroll-until forwards an explicit grace budget without adding one by default', async () => {
+  const tab = { id: 43, active: false, windowId: 1, url: 'https://example.test/feed' };
+  tabs.set(tab.id, tab);
+  __test.sessions.set('scroll-grace', { currentTabId: tab.id, tabs: new Map([[tab.id, { borrowed: false }]]) });
+  scriptOverride = async ({ func, args }) => {
+    assert.equal(func.name, 'pageScrollUntil');
+    return [{ frameId: 0, result: args[0] }];
+  };
+  try {
+    const args = { tabId: tab.id, until_text: 'loaded' };
+    const baseline = await __test.executeCommand('scroll', args, 'scroll-grace');
+    assert.equal(Object.hasOwn(baseline, 'stall_grace_ms'), false);
+    const guided = await __test.executeCommand('scroll', { ...args, stall_grace_ms: 1000 }, 'scroll-grace');
+    assert.deepEqual(guided, { ...baseline, stall_grace_ms: 1000 });
+  } finally {
+    scriptOverride = null;
+    tabs.delete(tab.id);
+    __test.sessions.delete('scroll-grace');
+  }
+});
+
+test('hidden scroll keeps MessageChannel steps timer-free before a boundary stall and with zero grace', async () => {
+  const { scroll, state } = hiddenScrollFixture();
+  const moving = await scroll({ until_text: 'missing', delta_y: 100, max_scrolls: 3, stall_grace_ms: 1000 });
+  assert.equal(moving.stalled, false);
+  assert.equal(moving.scrollY, 300);
+  assert.equal(state.yields, 3);
+  const notAtEdge = await scroll({ until_text: 'missing', delta_y: 0, stall_grace_ms: 1000 });
+  assert.equal(notAtEdge.stalled, true);
+  assert.equal(notAtEdge.scrolls, 2);
+  const stopped = await scroll({ until_text: 'missing', stall_grace_ms: 0 });
+  assert.equal(stopped.stalled, true);
+  assert.equal(stopped.scrolls, 3);
+  assert.equal(state.disconnects, 0);
+  assert.deepEqual(state.timers, []);
+});
+
+test('hidden scroll catches a delayed target at the boundary and cancels the single grace timer', async () => {
+  const { scroll, state } = hiddenScrollFixture((feed, notify) => {
+    setTimeout(() => {
+      feed.target = { isConnected: true };
+      notify();
+    }, 180);
+  });
+  const result = await scroll({ until_selector: '#target', stall_grace_ms: 3000 });
+  assert.equal(result.matched, true);
+  assert.equal(result.stalled, false);
+  assert.equal(result.scrolls, 3);
+  assert.deepEqual(state.timers, [1500]);
+  assert.equal(state.expired, 0);
+  assert.equal(state.active.size, 0);
+  assert.equal(state.disconnects, 1);
+});
+
+test('hidden scroll resumes after height growth and observes a later text match', async () => {
+  const { scroll, state } = hiddenScrollFixture((feed, notify) => {
+    queueMicrotask(() => {
+      if (feed.disconnects === 0) feed.root.scrollHeight += 600;
+      else feed.body.innerText += ' loaded';
+      notify();
+    });
+  });
+  const result = await scroll({ until_text: 'loaded', stall_grace_ms: 1000 });
+  assert.equal(result.matched, true);
+  assert.equal(result.scrollY, 1400);
+  assert.equal(result.scrolls, 6);
+  assert.equal(state.disconnects, 2);
+  assert.equal(state.active.size, 0);
+  assert.deepEqual(state.timers, [1000, 1000]);
+});
+
+test('hidden scroll ignores unrelated mutations and stops at the original grace deadline', async () => {
+  const { scroll, state } = hiddenScrollFixture((feed, notify) => queueMicrotask(notify));
+  const start = performance.now();
+  const result = await scroll({ until_text: 'missing', stall_grace_ms: 50 });
+  assert.ok(performance.now() - start < 1000);
+  assert.equal(result.matched, false);
+  assert.equal(result.stalled, true);
+  assert.equal(result.scrolls, 3);
+  assert.deepEqual(state.timers, [50]);
+  assert.equal(state.expired, 1);
+  assert.equal(state.active.size, 0);
+  assert.equal(state.disconnects, 1);
 });
 
 test('observe_changes keeps labeled interactive additions and filters icon noise', async () => {

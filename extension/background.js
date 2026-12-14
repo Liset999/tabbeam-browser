@@ -2402,6 +2402,7 @@ async function executeCommand(action, args, sessionName) {
             selector: targetSelector,
             max_scrolls: args.max_scrolls,
             interval_ms: args.interval_ms,
+            ...(args.stall_grace_ms !== undefined ? { stall_grace_ms: args.stall_grace_ms } : {}),
             to: scrollTo,
             delta_y: args.delta_y,
           }],

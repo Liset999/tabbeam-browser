@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyPostActionDiffDefault,
+  applyScrollProgressGrace,
   applySnapshotDeltaDefault,
   classifyFirstObservationPattern,
   buildDiagnosticTurn,
@@ -66,6 +67,75 @@ test('fuse-first-observation prompt guidance is opt-in and conditional', async (
   } finally {
     process.argv.length = previousLength;
   }
+});
+
+test('scroll progress grace is opt-in and only applies to L4 scroll-until calls and steps', async () => {
+  const level = 'L4_async_lazy';
+  const direct = { until_selector: '#target', max_scrolls: 12 };
+  const batch = { steps: [
+    { action: 'scroll', args: direct, capture: true },
+    { action: 'scroll', args: { to: 'bottom' } },
+    { action: 'wait', args: { text: 'ready' } },
+    { action: 'scroll', args: { until_text: 'loaded' } },
+  ] };
+  assert.equal(applyScrollProgressGrace(level, 'scroll', direct), direct);
+  assert.equal(applyScrollProgressGrace(level, 'batch', batch), batch);
+  const previousLength = process.argv.length;
+  process.argv.push('--scroll-progress-grace');
+  try {
+    const runner = await import('../scripts/challenge/run_ai.mjs?scrollProgressGrace');
+    const apply = runner.applyScrollProgressGrace;
+    assert.equal(runner.levelPrompt(level, 1), levelPrompt(level, 1));
+    assert.deepEqual(apply(level, 'scroll', direct), { ...direct, stall_grace_ms: 1000 });
+    assert.equal(apply(level, 'scroll', batch.steps[1].args), batch.steps[1].args);
+    assert.equal(apply('L1_long_form', 'batch', batch), batch);
+    assert.equal(apply('L1_long_form', 'scroll', direct), direct);
+    const updated = apply(level, 'batch', batch);
+    assert.deepEqual(updated.steps[0], { action: 'scroll', capture: true, args: { ...direct, stall_grace_ms: 1000 } });
+    assert.deepEqual(updated.steps.slice(1, 3), batch.steps.slice(1, 3));
+    assert.deepEqual(updated.steps[3].args, { until_text: 'loaded', stall_grace_ms: 1000 });
+    assert.equal(direct.stall_grace_ms, undefined);
+    assert.equal(batch.steps[3].args.stall_grace_ms, undefined);
+  } finally {
+    process.argv.length = previousLength;
+  }
+});
+
+test('scroll diagnostics whitelist direct, captured, last and return_mode=all results by step index', () => {
+  const sensitive = {
+    selector: '#SENTINEL_SELECTOR', url: 'https://SENTINEL_URL.invalid', tabId: 'SENTINEL_TAB',
+    code: 'SENTINEL_CODE', text: 'SENTINEL_TEXT', observation: { body: 'SENTINEL_BODY' },
+  };
+  const args = { until_selector: sensitive.selector, stall_grace_ms: 1000 };
+  const matched = { success: true, matched: true, stalled: false, scrolls: 5 };
+  const stalled = { success: false, matched: false, stalled: true, scrolls: 3 };
+  const steps = [
+    { action: 'scroll', args, capture: true },
+    { action: 'evaluate', args: { code: sensitive.code }, capture: true },
+    { action: 'scroll', args: { until_text: sensitive.text } },
+  ];
+  const captured = [
+    { index: 1, action: 'evaluate', data: sensitive },
+    { index: 0, action: 'scroll', data: { ...sensitive, ...matched } },
+  ];
+  const trace = buildDiagnosticTurn(1, {}, [
+    { action: 'scroll', args, result: { ...sensitive, ...matched } },
+    { action: 'batch', args: { steps }, result: { captured, last: { ...sensitive, ...stalled } } },
+    { action: 'batch', args: { steps, return_mode: 'all' }, result: { steps: [
+      ...captured, { index: 2, action: 'scroll', data: { ...sensitive, ...stalled } },
+    ] } },
+    { action: 'scroll', args: {}, result: { success: sensitive.text, matched: sensitive.url, scrolls: sensitive.tabId } },
+  ]);
+  const [direct, batch, all, malformed] = trace.tool_calls;
+  assert.deepEqual(direct.result_summary, { ...matched, stall_grace_ms: 1000 });
+  assert.equal(batch.args_summary.steps[0].args_summary.stall_grace_ms, 1000);
+  assert.deepEqual(batch.result_summary.steps, [
+    { index: 0, action: 'scroll', ...matched, stall_grace_ms: 1000 },
+    { index: 2, action: 'scroll', ...stalled, stall_grace_ms: 0 },
+  ]);
+  assert.deepEqual(all.result_summary, batch.result_summary);
+  assert.equal(malformed.result_summary.scrolls, null);
+  assert.doesNotMatch(JSON.stringify(trace), /SENTINEL/);
 });
 
 test('first observation pattern classifier separates fused, split, and single observations', () => {
