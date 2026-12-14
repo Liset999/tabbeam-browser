@@ -29,6 +29,8 @@ const ENABLE_NO_DIFF_PROMPT = process.argv.includes('--no-diff-prompt');
 const ENABLE_PRUNE_HISTORY = process.argv.includes('--prune-history');
 const ENABLE_DELTA = process.argv.includes('--delta') && !ENABLE_POST_ACTION_DIFF;
 const ENABLE_FUSE_FIRST_OBSERVATION = ENABLE_BATCH && argv.includes('--fuse-first-observation');
+const ENABLE_ACTION_AWARE_WAIT_TIMEOUT = argv.includes('--action-aware-wait-timeout');
+const DIALOG_TIMEOUT_MS = 4500;
 const OUT = opt('--out', path.resolve('docs/assets/challenge-ai-tabbeam-deepseek-v1.4.6.json'));
 const FILTER = opt('--levels', '')
   ? new Set(opt('--levels', '').split(',').map((s) => s.trim()).filter(Boolean))
@@ -574,6 +576,33 @@ export function summarizeToolArgs(action, args = {}) {
   }
 }
 
+export function computeWaitClientTimeoutMs(action, args = {}, defaultTimeoutMs = 12000, enabled = ENABLE_ACTION_AWARE_WAIT_TIMEOUT) {
+  if (!enabled || action !== 'wait' || defaultTimeoutMs === DIALOG_TIMEOUT_MS) return defaultTimeoutMs;
+  const requested = args.timeout_ms;
+  const timeout = typeof requested === 'number' || typeof requested === 'string' ? Number(requested) : NaN;
+  const normalized = Number.isFinite(timeout) && timeout !== 0 ? Math.min(60000, Math.max(200, timeout)) : 10000;
+  return Math.min(75000, Math.max(12000, normalized + 15000));
+}
+
+export function summarizeToolResult(action, result) {
+  if (action === 'wait') {
+    return {
+      timedOut: result?.timedOut === true,
+      matched: enumValue(result?.matched, ['selector', 'text', 'text_gone', 'settle']) ?? (result?.settled === true ? 'settle' : 'none'),
+      ...(Number.isFinite(result?.waited_ms) ? { waited_ms: result.waited_ms } : {}),
+    };
+  }
+  if (action === 'scroll') {
+    return {
+      success: result?.success === true,
+      matched: result?.matched === true,
+      stalled: result?.stalled === true,
+      ...(Number.isFinite(result?.scrolls) ? { scrolls: result.scrolls } : {}),
+    };
+  }
+  return undefined;
+}
+
 export function buildDiagnosticTurn(turn, llm = {}, toolCalls = []) {
   return {
     turn,
@@ -588,6 +617,9 @@ export function buildDiagnosticTurn(turn, llm = {}, toolCalls = []) {
       ms: finiteNumber(call.ms) ?? 0,
       bytes: finiteNumber(call.bytes) ?? 0,
       args_summary: summarizeToolArgs(call.action, call.args),
+      ...(call.action === 'wait' && Number.isFinite(call.client_timeout_ms) ? { client_timeout_ms: call.client_timeout_ms } : {}),
+      ...(call.result != null && (call.action === 'wait' || call.action === 'scroll')
+        ? { result_summary: summarizeToolResult(call.action, call.result) } : {}),
     })),
   };
 }
@@ -699,7 +731,7 @@ function trimToolResult(data, maxChars = 6000) {
 }
 
 async function runAiLevel(levelId, srv, run, sessionId) {
-  const toolTimeout = levelId === 'L8b_js_dialog' ? 4500 : 12000;
+  const toolTimeout = levelId === 'L8b_js_dialog' ? DIALOG_TIMEOUT_MS : 12000;
   const tb = new TabbeamSession(sessionId, { defaultTimeoutMs: toolTimeout, cursor: CURSOR });
   const url = srv.levelUrl(levelId, run.runId);
   const exp = run.expected[levelId];
@@ -863,7 +895,8 @@ async function runAiLevel(levelId, srv, run, sessionId) {
           resultPayload = { ok: false, error: 'Policy block: direct fetch()/shadow bypass is forbidden; interact with page UI.' };
           turnCalls.push({ call_index: callIndex, action, ok: false, ms: 0, bytes: Buffer.byteLength(JSON.stringify(resultPayload)), args });
         } else {
-          const r = await tb.call(name, args, { timeoutMs: toolTimeout });
+          const timeoutMs = computeWaitClientTimeoutMs(name, args, toolTimeout);
+          const r = await tb.call(name, args, { timeoutMs });
           turnCalls.push({
             call_index: callIndex,
             action,
@@ -871,6 +904,8 @@ async function runAiLevel(levelId, srv, run, sessionId) {
             ms: r.ms,
             bytes: r.bytes,
             args,
+            ...(action === 'wait' ? { client_timeout_ms: timeoutMs, result: r.data ?? r.json } : {}),
+            ...(action === 'scroll' ? { result: r.data } : {}),
           });
           resultPayload = r.ok ? { ok: true, data: r.data } : { ok: false, error: r.error };
           if (name === 'list_browser_tabs' && r.ok) {
@@ -954,6 +989,7 @@ async function runAiLevel(levelId, srv, run, sessionId) {
     total_tokens: totalTokens,
     turns: diagnosticTurns,
     fuse_first_observation: ENABLE_FUSE_FIRST_OBSERVATION,
+    action_aware_wait_timeout: ENABLE_ACTION_AWARE_WAIT_TIMEOUT,
     first_observation_pattern: classifyFirstObservationPattern(diagnosticTurns),
     ...tb.summary(),
     server_attempts: grade?.attempts ?? 0,
@@ -981,6 +1017,7 @@ async function main() {
     no_diff_prompt: ENABLE_NO_DIFF_PROMPT,
     prune_history: ENABLE_PRUNE_HISTORY,
     fuse_first_observation: ENABLE_FUSE_FIRST_OBSERVATION,
+    action_aware_wait_timeout: ENABLE_ACTION_AWARE_WAIT_TIMEOUT,
     cursor: CURSOR,
     foreground: process.env.TABBEAM_CHALLENGE_FOREGROUND === '1',
     navigate: { wait_until: 'domcontentloaded', wait_for: 'body' },
@@ -1041,6 +1078,7 @@ async function main() {
     const allRuns = targetLevels.flatMap((level) => perLevelRuns[level.id]);
     const observationSummary = summarizeObservationRuns(allRuns);
     const output = {
+      action_aware_wait_timeout: ENABLE_ACTION_AWARE_WAIT_TIMEOUT,
       env,
       totals: {
         levels_tested: summary.length,

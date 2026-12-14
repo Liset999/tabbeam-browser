@@ -5,9 +5,11 @@ import {
   applySnapshotDeltaDefault,
   classifyFirstObservationPattern,
   buildDiagnosticTurn,
+  computeWaitClientTimeoutMs,
   levelPrompt,
   pruneStaleObservations,
   summarizeToolArgs,
+  summarizeToolResult,
   summarizeObservationRuns,
 } from '../scripts/challenge/run_ai.mjs';
 
@@ -66,6 +68,62 @@ test('fuse-first-observation prompt guidance is opt-in and conditional', async (
   } finally {
     process.argv.length = previousLength;
   }
+});
+
+test('action-aware wait timeout is opt-in and preserves non-wait and dialog budgets', async () => {
+  assert.equal(computeWaitClientTimeoutMs('wait'), 12000);
+  assert.equal(computeWaitClientTimeoutMs('wait', { timeout_ms: 60000 }), 12000);
+  assert.equal(computeWaitClientTimeoutMs('wait', {}, 4500), 4500);
+  const previousLength = process.argv.length;
+  process.argv.push('--action-aware-wait-timeout');
+  try {
+    const runner = await import('../scripts/challenge/run_ai.mjs?actionAwareWait');
+    const budget = runner.computeWaitClientTimeoutMs;
+    assert.equal(budget('wait'), 25000);
+    for (const [timeout, expected] of [
+      [10000, 25000], [12000, 27000], [60000, 75000], [90000, 75000], [50, 15200],
+      [0, 25000], [null, 25000], ['invalid', 25000], [Infinity, 25000],
+    ]) {
+      assert.equal(budget('wait', { timeout_ms: timeout }), expected, String(timeout));
+    }
+    assert.equal(budget('wait', { timeout_ms: 60000 }, 4500), 4500);
+    assert.equal(budget('click', {}, 4500), 4500);
+    for (const action of ['scroll', 'wait_for_download', 'batch', 'evaluate']) {
+      assert.equal(budget(action, { timeout_ms: 60000 }), 12000);
+    }
+  } finally {
+    process.argv.length = previousLength;
+  }
+});
+
+test('wait and scroll traces retain only safe result fields and the actual wait deadline', () => {
+  const sensitive = {
+    selector: '#SENTINEL_SELECTOR', text: 'SENTINEL_TEXT', url: 'https://SENTINEL_URL.invalid',
+    tabId: 'SENTINEL_TAB', code: 'SENTINEL_CODE', observation: { body: 'SENTINEL_BODY' },
+  };
+  const wait = { timedOut: false, matched: 'selector', waited_ms: 123 };
+  const scroll = { success: true, matched: false, stalled: true, scrolls: 4 };
+  const trace = buildDiagnosticTurn(1, {}, [
+    { call_index: 0, action: 'wait', ok: true, result: { ...sensitive, ...wait }, client_timeout_ms: 27000 },
+    { call_index: 1, action: 'scroll', ok: true, result: { ...sensitive, ...scroll }, client_timeout_ms: 12000 },
+    { call_index: 2, action: 'wait', ok: false, result: { timedOut: true, matched: sensitive.selector, waited_ms: sensitive.text }, client_timeout_ms: 12000 },
+    { call_index: 3, action: 'evaluate', ok: true, result: sensitive },
+  ]);
+  const calls = trace.tool_calls;
+  assert.deepEqual(calls[0].result_summary, wait);
+  assert.equal(calls[0].client_timeout_ms, 27000);
+  assert.deepEqual(calls[1].result_summary, scroll);
+  assert.equal(calls[1].client_timeout_ms, undefined);
+  assert.deepEqual(calls[2].result_summary, { timedOut: true, matched: 'none' });
+  assert.equal(calls[2].client_timeout_ms, 12000);
+  assert.equal(calls[3].result_summary, undefined);
+  assert.doesNotMatch(JSON.stringify(trace), /SENTINEL/);
+  for (const matched of ['text', 'text_gone']) {
+    assert.equal(summarizeToolResult('wait', { matched }).matched, matched);
+  }
+  assert.deepEqual(summarizeToolResult('wait', { settled: true, waited_ms: 0 }), { timedOut: false, matched: 'settle', waited_ms: 0 });
+  assert.deepEqual(summarizeToolResult('scroll', { success: true, matched: true, stalled: false, scrolls: 0 }),
+    { success: true, matched: true, stalled: false, scrolls: 0 });
 });
 
 test('first observation pattern classifier separates fused, split, and single observations', () => {
