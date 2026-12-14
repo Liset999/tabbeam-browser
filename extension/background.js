@@ -842,6 +842,11 @@ async function withForegroundForInput(tabId, fn) {
     }
   }
 }
+function waitPollInterval(elapsedMs, textGone = false) {
+  if (textGone || elapsedMs < 300) return 75;
+  if (elapsedMs < 900) return 150;
+  return 250;
+}
 async function waitAcrossFrames(tabId, args) {
   const timeout = Math.min(60000, Math.max(200, Number(args.timeout_ms) || 10000));
   const waitBudgetMs = Math.min(70000, timeout + 5000);
@@ -875,9 +880,15 @@ async function waitAcrossFrames(tabId, args) {
       return { timedOut: false, ...firstHit.result, ...(firstHit.frameId ? { frameId: firstHit.frameId } : {}) };
     }
   }
-  const deadline = Date.now() + timeout;
+  const started = Date.now();
+  const deadline = started + timeout;
   while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 75));
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    const elapsed = Date.now() - started;
+    const interval = waitPollInterval(elapsed, Boolean(args.text_gone));
+    await new Promise((resolve) => setTimeout(resolve, Math.min(interval, Math.max(0, deadline - Date.now()))));
+    if (Date.now() >= deadline) break;
     const frameChecks = await runInFrames(tabId, pageCheckWaitOnce, [args], 'ISOLATED', {
       timeoutMs: 5000,
     });
@@ -3188,6 +3199,8 @@ export const __test = {
   executeCommand,
   wakeBackgroundTab,
   pageWaitForDomSettle,
+  waitPollInterval,
+  waitAcrossFrames,
   sessions,
   tabQueues,
   snapshotCursors,
