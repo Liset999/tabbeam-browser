@@ -4,6 +4,7 @@ import {
   applyPostActionDiffDefault,
   applyScrollProgressGrace,
   applySnapshotDeltaDefault,
+  SCROLL_PROGRESS_GRACE_MODE,
   classifyFirstObservationPattern,
   buildDiagnosticTurn,
   levelPrompt,
@@ -69,7 +70,7 @@ test('fuse-first-observation prompt guidance is opt-in and conditional', async (
   }
 });
 
-test('scroll progress grace is opt-in and only applies to L4 scroll-until calls and steps', async () => {
+test('scroll progress grace distinguishes native defaults, disabled on all levels and forced on L4', async () => {
   const level = 'L4_async_lazy';
   const direct = { until_selector: '#target', max_scrolls: 12 };
   const batch = { steps: [
@@ -80,11 +81,34 @@ test('scroll progress grace is opt-in and only applies to L4 scroll-until calls 
   ] };
   assert.equal(applyScrollProgressGrace(level, 'scroll', direct), direct);
   assert.equal(applyScrollProgressGrace(level, 'batch', batch), batch);
+  assert.equal(SCROLL_PROGRESS_GRACE_MODE, 'default');
+  assert.deepEqual(applyScrollProgressGrace(level, 'scroll', { ...direct, stall_grace_ms: 0 }), direct);
+  const checkTrace = (apply, levelId, expected) => {
+    const single = apply(levelId, 'scroll', direct);
+    const multi = apply(levelId, 'batch', batch);
+    assert.deepEqual(multi.steps.slice(1, 3), batch.steps.slice(1, 3));
+    for (const args of [single, multi.steps[0].args, multi.steps[3].args]) {
+      assert.equal(Object.hasOwn(args, 'stall_grace_ms'), expected !== null);
+      assert.equal(args.stall_grace_ms ?? null, expected);
+    }
+    const trace = buildDiagnosticTurn(1, {}, [
+      { action: 'scroll', args: single }, { action: 'batch', args: multi },
+    ]);
+    const [singleCall, batchCall] = trace.tool_calls;
+    assert.equal(singleCall.args_summary.stall_grace_ms, expected);
+    assert.equal(singleCall.result_summary.stall_grace_ms, expected);
+    assert.equal(batchCall.args_summary.steps[3].args_summary.stall_grace_ms, expected);
+    assert.deepEqual(batchCall.result_summary.steps.map((step) => step.stall_grace_ms), [expected, null, expected]);
+    assert.doesNotMatch(JSON.stringify(trace), /#target|loaded/);
+  };
+  checkTrace(applyScrollProgressGrace, level, null);
   const previousLength = process.argv.length;
   process.argv.push('--scroll-progress-grace');
   try {
     const runner = await import('../scripts/challenge/run_ai.mjs?scrollProgressGrace');
     const apply = runner.applyScrollProgressGrace;
+    assert.equal(runner.SCROLL_PROGRESS_GRACE_MODE, 'forced');
+    checkTrace(apply, level, 1000);
     assert.equal(runner.levelPrompt(level, 1), levelPrompt(level, 1));
     assert.deepEqual(apply(level, 'scroll', direct), { ...direct, stall_grace_ms: 1000 });
     assert.equal(apply(level, 'scroll', batch.steps[1].args), batch.steps[1].args);
@@ -96,6 +120,12 @@ test('scroll progress grace is opt-in and only applies to L4 scroll-until calls 
     assert.deepEqual(updated.steps[3].args, { until_text: 'loaded', stall_grace_ms: 1000 });
     assert.equal(direct.stall_grace_ms, undefined);
     assert.equal(batch.steps[3].args.stall_grace_ms, undefined);
+    process.argv[previousLength] = '--no-scroll-progress-grace';
+    const disabled = await import('../scripts/challenge/run_ai.mjs?noScrollProgressGrace');
+    assert.equal(disabled.SCROLL_PROGRESS_GRACE_MODE, 'disabled');
+    assert.equal(disabled.levelPrompt(level, 1), levelPrompt(level, 1));
+    checkTrace(disabled.applyScrollProgressGrace, level, 0);
+    checkTrace(disabled.applyScrollProgressGrace, 'L1_long_form', 0);
   } finally {
     process.argv.length = previousLength;
   }
@@ -131,7 +161,7 @@ test('scroll diagnostics whitelist direct, captured, last and return_mode=all re
   assert.equal(batch.args_summary.steps[0].args_summary.stall_grace_ms, 1000);
   assert.deepEqual(batch.result_summary.steps, [
     { index: 0, action: 'scroll', ...matched, stall_grace_ms: 1000 },
-    { index: 2, action: 'scroll', ...stalled, stall_grace_ms: 0 },
+    { index: 2, action: 'scroll', ...stalled, stall_grace_ms: null },
   ]);
   assert.deepEqual(all.result_summary, batch.result_summary);
   assert.equal(malformed.result_summary.scrolls, null);

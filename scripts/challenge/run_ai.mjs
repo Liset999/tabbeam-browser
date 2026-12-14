@@ -29,7 +29,11 @@ const ENABLE_NO_DIFF_PROMPT = process.argv.includes('--no-diff-prompt');
 const ENABLE_PRUNE_HISTORY = process.argv.includes('--prune-history');
 const ENABLE_DELTA = process.argv.includes('--delta') && !ENABLE_POST_ACTION_DIFF;
 const ENABLE_FUSE_FIRST_OBSERVATION = ENABLE_BATCH && argv.includes('--fuse-first-observation');
-const ENABLE_SCROLL_PROGRESS_GRACE = argv.includes('--scroll-progress-grace');
+if (argv.includes('--no-scroll-progress-grace') && argv.includes('--scroll-progress-grace')) {
+  throw new Error('Use only one of --no-scroll-progress-grace and --scroll-progress-grace');
+}
+export const SCROLL_PROGRESS_GRACE_MODE = argv.includes('--no-scroll-progress-grace') ? 'disabled'
+  : argv.includes('--scroll-progress-grace') ? 'forced' : 'default';
 const OUT = opt('--out', path.resolve('docs/assets/challenge-ai-tabbeam-deepseek-v1.4.6.json'));
 const FILTER = opt('--levels', '')
   ? new Set(opt('--levels', '').split(',').map((s) => s.trim()).filter(Boolean))
@@ -373,17 +377,23 @@ export function applySnapshotDeltaDefault(name, args, enabled) {
   return args;
 }
 
-export function applyScrollProgressGrace(levelId, action, args, enabled = ENABLE_SCROLL_PROGRESS_GRACE) {
-  if (!enabled || levelId !== 'L4_async_lazy') return args;
+export function applyScrollProgressGrace(levelId, action, args, mode = SCROLL_PROGRESS_GRACE_MODE) {
+  if (mode === 'forced' && levelId !== 'L4_async_lazy') return args;
   if (action === 'scroll' && (args?.until_selector || args?.until_text)) {
-    return { ...args, stall_grace_ms: 1000 };
+    if (mode === 'default') {
+      if (!Object.hasOwn(args, 'stall_grace_ms')) return args;
+      const { stall_grace_ms, ...rest } = args;
+      return rest;
+    }
+    return { ...args, stall_grace_ms: mode === 'disabled' ? 0 : 1000 };
   }
   if (action === 'batch' && Array.isArray(args?.steps)) {
-    return { ...args, steps: args.steps.map((step) => {
+    const steps = args.steps.map((step) => {
       if (step?.action !== 'scroll') return step;
-      const updated = applyScrollProgressGrace(levelId, step.action, step.args, enabled);
+      const updated = applyScrollProgressGrace(levelId, step.action, step.args, mode);
       return updated === step.args ? step : { ...step, args: updated };
-    }) };
+    });
+    return steps.some((step, index) => step !== args.steps[index]) ? { ...args, steps } : args;
   }
   return args;
 }
@@ -572,7 +582,7 @@ export function summarizeToolArgs(action, args = {}) {
         direction: enumValue(input.to, ['top', 'bottom']) || (hasValue(input.to) ? 'selector' : finiteNumber(input.delta_y) !== null ? 'delta' : null),
         has_until_selector: hasValue(input.until_selector), has_until_text: hasValue(input.until_text),
         max_scrolls: finiteNumber(input.max_scrolls), steps: finiteNumber(input.steps),
-        stall_grace_ms: finiteNumber(input.stall_grace_ms) ?? 0,
+        stall_grace_ms: finiteNumber(input.stall_grace_ms),
       };
     case 'hover':
       return { has_selector: hasValue(input.selector), has_wait_for_selector: hasValue(input.wait_for_selector), wait_for_selector_timeout_ms: finiteNumber(input.wait_for_selector_timeout_ms) };
@@ -597,7 +607,7 @@ function summarizeScrollResult(result, args) {
     matched: typeof result?.matched === 'boolean' ? result.matched : null,
     stalled: typeof result?.stalled === 'boolean' ? result.stalled : null,
     scrolls: Number.isFinite(result?.scrolls) ? result.scrolls : null,
-    stall_grace_ms: finiteNumber(args?.stall_grace_ms) ?? 0,
+    stall_grace_ms: finiteNumber(args?.stall_grace_ms),
   };
 }
 
@@ -999,7 +1009,8 @@ async function runAiLevel(levelId, srv, run, sessionId) {
     completion_tokens: completionTokens,
     total_tokens: totalTokens,
     turns: diagnosticTurns,
-    scroll_progress_grace: ENABLE_SCROLL_PROGRESS_GRACE,
+    scroll_progress_grace: SCROLL_PROGRESS_GRACE_MODE !== 'disabled',
+    scroll_progress_grace_mode: SCROLL_PROGRESS_GRACE_MODE,
     fuse_first_observation: ENABLE_FUSE_FIRST_OBSERVATION,
     first_observation_pattern: classifyFirstObservationPattern(diagnosticTurns),
     ...tb.summary(),
@@ -1027,6 +1038,7 @@ async function main() {
     post_action_diff: ENABLE_POST_ACTION_DIFF,
     no_diff_prompt: ENABLE_NO_DIFF_PROMPT,
     prune_history: ENABLE_PRUNE_HISTORY,
+    scroll_progress_grace_mode: SCROLL_PROGRESS_GRACE_MODE,
     fuse_first_observation: ENABLE_FUSE_FIRST_OBSERVATION,
     cursor: CURSOR,
     foreground: process.env.TABBEAM_CHALLENGE_FOREGROUND === '1',
@@ -1088,7 +1100,8 @@ async function main() {
     const allRuns = targetLevels.flatMap((level) => perLevelRuns[level.id]);
     const observationSummary = summarizeObservationRuns(allRuns);
     const output = {
-      scroll_progress_grace: ENABLE_SCROLL_PROGRESS_GRACE,
+      scroll_progress_grace: SCROLL_PROGRESS_GRACE_MODE !== 'disabled',
+      scroll_progress_grace_mode: SCROLL_PROGRESS_GRACE_MODE,
       env,
       totals: {
         levels_tested: summary.length,

@@ -2714,7 +2714,7 @@ export function pageScrollUntil(opts = {}) {
   const maxScrolls = Math.min(30, Math.max(1, Number.isFinite(rawMax) ? Math.round(rawMax) : 10));
   const rawInterval = Number(opts?.interval_ms);
   const intervalMs = Math.min(1000, Math.max(0, Number.isFinite(rawInterval) ? Math.round(rawInterval) : 150));
-  const stallGraceMs = Math.min(1500, Math.max(0, Number(opts?.stall_grace_ms) || 0));
+  const stallGraceMs = Math.min(1500, Math.max(0, Number(opts?.stall_grace_ms ?? 1000) || 0));
   const to = typeof opts?.to === 'string' ? opts.to.trim() : '';
   const rawDelta = opts?.delta_y !== undefined && opts?.delta_y !== null ? Number(opts.delta_y) : null;
   const deltaY = Number.isFinite(rawDelta) ? rawDelta : 600;
@@ -2953,19 +2953,25 @@ export function pageScrollUntil(opts = {}) {
     if (!atEdge) return 'stalled';
     const root = container || document.body || document.documentElement;
     if (!root || typeof MutationObserver !== 'function') return 'stalled';
-    return new Promise((resolve) => {
+    let observer;
+    let timer;
+    return new Promise((resolve, reject) => {
       const check = (expired) => {
-        const current = readPosAndHeight();
-        const moved = current.height !== before.height || current.top !== before.top;
-        const matched = matches();
-        if (!matched && !moved && !expired) return;
-        observer.disconnect();
-        clearTimeout(timer);
-        resolve(matched ? 'matched' : moved ? 'progress' : 'stalled');
+        try {
+          if (matches()) return resolve('matched');
+          const current = readPosAndHeight();
+          if (current.height !== before.height || current.top !== before.top) return resolve('progress');
+          if (expired) resolve('stalled');
+        } catch (error) {
+          reject(error);
+        }
       };
-      const observer = new MutationObserver(() => check(false));
+      observer = new MutationObserver(() => check(false));
       observer.observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
-      const timer = setTimeout(() => check(true), stallGraceMs);
+      timer = setTimeout(() => check(true), stallGraceMs);
+    }).finally(() => {
+      clearTimeout(timer);
+      observer?.disconnect();
     });
   };
   const stepScroll = () => {

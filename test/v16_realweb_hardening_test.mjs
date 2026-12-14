@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { runScrollGraceRound } from '../scripts/challenge/run_scroll_grace_realweb.mjs';
 
 const tabs = new Map();
 let scriptOverride;
@@ -558,13 +559,13 @@ test('hidden scrolling yields without timers and keeps matching and stop conditi
   }
 });
 
-function hiddenScrollFixture(onObserve) {
+function hiddenScrollFixture(onObserve, hidden = true) {
   const body = { innerText: 'Feed' };
   const root = { scrollHeight: 1600, clientHeight: 800, scrollTop: 0 };
   const state = { body, root, timers: [], active: new Set(), expired: 0, disconnects: 0, yields: 0 };
   const scroll = runInNewContext(`(${__test.pageScrollUntil.toString()})`, {
     document: {
-      hidden: true, body, scrollingElement: root,
+      hidden, body, scrollingElement: root,
       querySelector: (selector) => selector === '#target' && state.target ? state.target : null,
       querySelectorAll: () => [],
     },
@@ -618,7 +619,7 @@ test('scroll-until forwards an explicit grace budget without adding one by defau
 
 test('hidden scroll keeps MessageChannel steps timer-free before a boundary stall and with zero grace', async () => {
   const { scroll, state } = hiddenScrollFixture();
-  const moving = await scroll({ until_text: 'missing', delta_y: 100, max_scrolls: 3, stall_grace_ms: 1000 });
+  const moving = await scroll({ until_text: 'missing', delta_y: 100, max_scrolls: 3 });
   assert.equal(moving.stalled, false);
   assert.equal(moving.scrollY, 300);
   assert.equal(state.yields, 3);
@@ -628,22 +629,32 @@ test('hidden scroll keeps MessageChannel steps timer-free before a boundary stal
   const stopped = await scroll({ until_text: 'missing', stall_grace_ms: 0 });
   assert.equal(stopped.stalled, true);
   assert.equal(stopped.scrolls, 3);
+  assert.equal((await scroll({ until_text: 'missing', stall_grace_ms: -1 })).stalled, true);
   assert.equal(state.disconnects, 0);
   assert.deepEqual(state.timers, []);
 });
 
-test('hidden scroll catches a delayed target at the boundary and cancels the single grace timer', async () => {
+test('visible scroll never adds a grace wait at the boundary', async () => {
+  const { scroll, state } = hiddenScrollFixture(null, false);
+  const result = await scroll({ until_text: 'missing', interval_ms: 0 });
+  assert.equal(result.stalled, true);
+  assert.equal(result.scrolls, 3);
+  assert.deepEqual(state.timers, []);
+  assert.equal(state.disconnects, 0);
+});
+
+test('hidden scroll catches a delayed target with the default 1000ms grace and cancels the timer', async () => {
   const { scroll, state } = hiddenScrollFixture((feed, notify) => {
     setTimeout(() => {
       feed.target = { isConnected: true };
       notify();
     }, 180);
   });
-  const result = await scroll({ until_selector: '#target', stall_grace_ms: 3000 });
+  const result = await scroll({ until_selector: '#target' });
   assert.equal(result.matched, true);
   assert.equal(result.stalled, false);
   assert.equal(result.scrolls, 3);
-  assert.deepEqual(state.timers, [1500]);
+  assert.deepEqual(state.timers, [1000]);
   assert.equal(state.expired, 0);
   assert.equal(state.active.size, 0);
   assert.equal(state.disconnects, 1);
@@ -657,13 +668,24 @@ test('hidden scroll resumes after height growth and observes a later text match'
       notify();
     });
   });
-  const result = await scroll({ until_text: 'loaded', stall_grace_ms: 1000 });
+  const result = await scroll({ until_text: 'loaded', stall_grace_ms: null });
   assert.equal(result.matched, true);
   assert.equal(result.scrollY, 1400);
   assert.equal(result.scrolls, 6);
   assert.equal(state.disconnects, 2);
   assert.equal(state.active.size, 0);
   assert.deepEqual(state.timers, [1000, 1000]);
+});
+
+test('hidden scroll clamps grace and cleans up when a mutation check throws', async () => {
+  const { scroll, state } = hiddenScrollFixture((feed, notify) => {
+    Object.defineProperty(feed.body, 'innerText', { get() { throw new Error('detached feed'); } });
+    queueMicrotask(notify);
+  });
+  await assert.rejects(scroll({ until_text: 'missing', stall_grace_ms: 3000 }), /detached feed/);
+  assert.deepEqual(state.timers, [1500]);
+  assert.equal(state.active.size, 0);
+  assert.equal(state.disconnects, 1);
 });
 
 test('hidden scroll ignores unrelated mutations and stops at the original grace deadline', async () => {
@@ -678,6 +700,57 @@ test('hidden scroll ignores unrelated mutations and stops at the original grace 
   assert.equal(state.expired, 1);
   assert.equal(state.active.size, 0);
   assert.equal(state.disconnects, 1);
+});
+
+test('realweb rounds verify hidden state, omit grace and check only their own tab after cleanup', async () => {
+  const config = { url: 'https://example.test/', maxScrolls: 12, timeoutMs: 10000 };
+  const selectors = new Set();
+  for (const scenario of ['miss', 'visible', 'timeout', 'leak']) {
+    const actions = [];
+    let probe;
+    const session = {
+      async call(action, args, options) {
+        actions.push(action);
+        if (action === 'navigate') {
+          assert.deepEqual(args, { url: config.url, newTab: true, background: true });
+          return { ok: true, data: { createdNewTab: true, tabId: 51 } };
+        }
+        if (action === 'list_browser_tabs') {
+          const inventory = [{ tabId: 77, url: config.url }];
+          if (scenario === 'leak') inventory.push({ tabId: 51 });
+          return { ok: true, data: { tabs: inventory, truncated: false } };
+        }
+        assert.equal(args.tabId, 51);
+        if (action === 'evaluate') {
+          probe = args.code;
+          const visibilityState = scenario === 'visible' ? 'visible' : 'hidden';
+          return { ok: true, data: { value: { readyState: 'complete', visibilityState, absent: true } } };
+        }
+        if (action === 'scroll') {
+          assert.ok(probe.includes(args.until_selector));
+          selectors.add(args.until_selector);
+          assert.equal(Object.hasOwn(args, 'stall_grace_ms'), false);
+          assert.equal(args.max_scrolls, 12);
+          assert.equal(args.timeout_ms, 10000);
+          assert.equal(options.timeoutMs, 10000);
+          if (scenario === 'timeout') return { ok: false, json: { timedOut: true }, ms: 10000 };
+          return { ok: true, ms: 1050, data: { success: false, matched: false, stalled: true, scrolls: 3, error: 'scroll_until_not_found' } };
+        }
+        return { ok: true };
+      },
+      async cleanup() {
+        actions.push('cleanup');
+        return { ok: true, data: { closedTabIds: [], remainingTabIds: [] } };
+      },
+    };
+    const result = await runScrollGraceRound(session, config);
+    assert.deepEqual(actions.slice(-3), ['close_tab', 'cleanup', 'list_browser_tabs']);
+    assert.equal(actions.includes('scroll'), scenario !== 'visible');
+    assert.equal(result.cleanup_verified, scenario !== 'leak');
+    assert.equal(result.client_timeout, scenario === 'timeout');
+    assert.equal(result.error, scenario === 'visible' ? 'page_not_hidden' : scenario === 'timeout' ? 'client_timeout' : 'scroll_until_not_found');
+  }
+  assert.equal(selectors.size, 3);
 });
 
 test('observe_changes keeps labeled interactive additions and filters icon noise', async () => {
