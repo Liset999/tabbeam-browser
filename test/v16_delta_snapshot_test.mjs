@@ -92,6 +92,28 @@ test('first-observation v2 is opt-in, conditional and preserves the L12 frame in
   }
 });
 
+test('bounded batches are opt-in and change only the L1 form task, not global guidance', async () => {
+  const level = 'L1_long_form';
+  const baseline = levelPrompt(level, 1);
+  assert.doesNotMatch(baseline, /Work in stages|6 steps per batch/);
+  const previousLength = process.argv.length;
+  process.argv.push('--l1-bounded-batch');
+  try {
+    const runner = await import('../scripts/challenge/run_ai.mjs?l1BoundedBatch');
+    const prompt = runner.levelPrompt(level, 1);
+    assert.equal(prompt.split('\n\nTask ')[0], baseline.split('\n\nTask ')[0]);
+    assert.match(prompt, /maximum of 6 steps per batch/);
+    assert.match(prompt, /Do not put the entire form and multiple clicks in one batch/);
+    assert.match(prompt, /1\) Fill the visible fields.*2\) Select enterprise.*check need_invoice.*3\) Read the newly visible fields, then fill them/);
+    assert.match(prompt, /4\) Submit first.*DRAFT-ERR.*read the validation error.*5\) Correct coupon_code.*submit again/);
+    for (const { id } of LEVELS) {
+      if (id !== level) assert.equal(runner.levelPrompt(id, 1), levelPrompt(id, 1), id);
+    }
+  } finally {
+    process.argv.length = previousLength;
+  }
+});
+
 test('scroll progress grace distinguishes native defaults, disabled on all levels and forced on L4', async () => {
   const level = 'L4_async_lazy';
   const direct = { until_selector: '#target', max_scrolls: 12 };

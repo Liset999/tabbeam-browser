@@ -29,6 +29,7 @@ const ENABLE_NO_DIFF_PROMPT = process.argv.includes('--no-diff-prompt');
 const ENABLE_PRUNE_HISTORY = process.argv.includes('--prune-history');
 const ENABLE_DELTA = process.argv.includes('--delta') && !ENABLE_POST_ACTION_DIFF;
 const ENABLE_FUSE_FIRST_OBSERVATION = ENABLE_BATCH && argv.includes('--fuse-first-observation');
+const ENABLE_L1_BOUNDED_BATCH = argv.includes('--l1-bounded-batch');
 if (argv.includes('--no-scroll-progress-grace') && argv.includes('--scroll-progress-grace')) {
   throw new Error('Use only one of --no-scroll-progress-grace and --scroll-progress-grace');
 }
@@ -693,7 +694,9 @@ export function levelPrompt(levelId, tabId, extra = {}) {
     : '';
   const base = `You are operating tabId=${tabId} via Tabbeam browser tools. Complete the challenge described on the page until you see a "PASS:" status message (or confirm it is impossible with the available tools). Do NOT fabricate success; actually interact with the page and submit through its UI. Tabbeam v1.5 opens your fixture with navigate(wait_until="domcontentloaded", wait_for="body"). ${grouping} Prefer compact snapshot or scoped read_page for ordinary DOM, avoid screenshots. Use wait(selector/text) for readiness, scroll(until_selector) for lazy lists, and click's opened_tabs receipt for new tabs.${firstObservation}`;
   const extras = {
-    L1_long_form: 'Read the full profile brief on the page. Fill every field (including conditional enterprise and invoice fields that appear after selecting enterprise / checking need_invoice). Submit once with the initial coupon code DRAFT-ERR first so the server records the validation error, then read the error message, update coupon_code accordingly, and submit again.',
+    L1_long_form: ENABLE_L1_BOUNDED_BATCH
+      ? 'Read the full profile brief on the page. Work in stages, with a maximum of 6 steps per batch. Do not put the entire form and multiple clicks in one batch. 1) Fill the visible fields first, leaving account_type and need_invoice for step 2. 2) Select enterprise for account_type and check need_invoice to reveal the conditional fields. 3) Read the newly visible fields, then fill them. 4) Submit first with coupon_code DRAFT-ERR and read the validation error. 5) Correct coupon_code as instructed by the error and submit again.'
+      : 'Read the full profile brief on the page. Fill every field (including conditional enterprise and invoice fields that appear after selecting enterprise / checking need_invoice). Submit once with the initial coupon code DRAFT-ERR first so the server records the validation error, then read the error message, update coupon_code accordingly, and submit again.',
     L2_controlled_input: 'Fill all 4 controlled fields (#ctrl-title, #ctrl-code, #ctrl-priority, #ctrl-notes) so that real input/change events update internal state, then click #l2-submit.',
     L3a_shadow_dom: 'Read the secret shown on the page, enter it into #shadow-secret inside #shadow-host Shadow DOM, and click #shadow-submit. Use standard browser tools (do not submit via fetch directly).',
     L3b_iframe_same_origin: 'Read the code shown on the page, enter it into #frame-code inside iframe#same-origin-frame, and click #frame-submit. Do not bypass the form by calling fetch directly.',
@@ -1012,6 +1015,7 @@ async function runAiLevel(levelId, srv, run, sessionId) {
     scroll_progress_grace: SCROLL_PROGRESS_GRACE_MODE !== 'disabled',
     scroll_progress_grace_mode: SCROLL_PROGRESS_GRACE_MODE,
     fuse_first_observation: ENABLE_FUSE_FIRST_OBSERVATION,
+    l1_bounded_batch: ENABLE_L1_BOUNDED_BATCH,
     first_observation_pattern: classifyFirstObservationPattern(diagnosticTurns),
     ...tb.summary(),
     server_attempts: grade?.attempts ?? 0,
@@ -1040,6 +1044,7 @@ async function main() {
     prune_history: ENABLE_PRUNE_HISTORY,
     scroll_progress_grace_mode: SCROLL_PROGRESS_GRACE_MODE,
     fuse_first_observation: ENABLE_FUSE_FIRST_OBSERVATION,
+    l1_bounded_batch: ENABLE_L1_BOUNDED_BATCH,
     cursor: CURSOR,
     foreground: process.env.TABBEAM_CHALLENGE_FOREGROUND === '1',
     navigate: { wait_until: 'domcontentloaded', wait_for: 'body' },
