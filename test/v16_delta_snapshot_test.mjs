@@ -4,8 +4,10 @@ import {
   applyPostActionDiffDefault,
   applySnapshotDeltaDefault,
   classifyFirstObservationPattern,
+  buildDiagnosticTurn,
   levelPrompt,
   pruneStaleObservations,
+  summarizeToolArgs,
   summarizeObservationRuns,
 } from '../scripts/challenge/run_ai.mjs';
 
@@ -97,6 +99,86 @@ test('observation totals count every level run and use nearest-rank wall time p9
     sum_turns: 60, sum_wall_ms: 210, p95_wall_ms: 19,
   });
   assert.equal(summarizeObservationRuns([]).p95_wall_ms, null);
+});
+
+test('diagnostic turns preserve turn and tool ordering for first-observation classification', () => {
+  const first = buildDiagnosticTurn(1, {
+    llm_ms: 31, prompt_tokens: 100, completion_tokens: 20, total_tokens: 120,
+  }, [
+    { call_index: 0, action: 'snapshot', ok: true, ms: 12, bytes: 345, args: { interactive: true } },
+    { call_index: 1, action: 'read_page', ok: true, ms: 14, bytes: 678, args: { mode: 'text' } },
+  ]);
+  const second = buildDiagnosticTurn(2, {
+    llm_ms: 45, prompt_tokens: 200, completion_tokens: 30, total_tokens: 230,
+  }, [
+    { call_index: 2, action: 'click', ok: true, ms: 16, bytes: 78, args: { selector: '#go' } },
+  ]);
+  const trace = [first, second];
+  assert.deepEqual(trace.map((turn) => turn.turn), [1, 2]);
+  assert.deepEqual(Object.keys(first), ['turn', 'llm_ms', 'prompt_tokens', 'completion_tokens', 'total_tokens', 'tool_calls']);
+  assert.deepEqual(Object.keys(first.tool_calls[0]), ['call_index', 'action', 'ok', 'ms', 'bytes', 'args_summary']);
+  assert.deepEqual(first.tool_calls.map(({ call_index, action }) => [call_index, action]), [[0, 'snapshot'], [1, 'read_page']]);
+  assert.equal(classifyFirstObservationPattern(trace), 'other');
+  assert.equal(classifyFirstObservationPattern([buildDiagnosticTurn(1, {}, [{
+    call_index: 0, action: 'batch', ok: true, ms: 20, bytes: 100,
+    args: { steps: [
+      { action: 'snapshot', capture: true, args: { interactive: true } },
+      { action: 'read_page', capture: true, args: { mode: 'text' } },
+    ] },
+  }])]), 'fused_batch');
+  assert.equal(classifyFirstObservationPattern([
+    buildDiagnosticTurn(1, {}, [{ call_index: 0, action: 'snapshot', ok: true, args: {} }]),
+    buildDiagnosticTurn(2, {}, [{ call_index: 1, action: 'read_page', ok: true, args: {} }]),
+  ]), 'separate_turns');
+  assert.equal(classifyFirstObservationPattern([buildDiagnosticTurn(1, {}, [{ call_index: 0, action: 'click', ok: true, args: {} }])]), 'none');
+});
+
+test('tool argument summaries recursively whitelist batch options and redact sensitive sentinels', () => {
+  const sentinels = [
+    'SENSITIVE_SELECTOR_19', 'SENSITIVE_TEXT_23', 'SENSITIVE_VALUE_29',
+    'https://private.invalid/secret?token=URL_SENTINEL_31', 'TAB_ID_SENTINEL_37',
+    'SOURCE_SENTINEL_41', 'RETURN_SENTINEL_43', 'RAW_SELECTOR_SENTINEL_47',
+  ];
+  const source = 'const result = await fetch("SOURCE_SENTINEL_41");\nrequestAnimationFrame(() => document.querySelector("#x").scrollIntoView());\nnew MutationObserver(() => {}).observe(node, {});\nsetTimeout(() => {}, 1);\nfor (let i = 0; i < 1; i++) {}';
+  const args = {
+    selector: sentinels[0], text: sentinels[1], value: sentinels[2], url: sentinels[3], tabId: sentinels[4],
+    steps: [
+      { action: 'snapshot', capture: true, args: { interactive: true, viewport_only: false, max_nodes: 180, selector: sentinels[0] } },
+      { action: 'read_page', capture: true, args: { mode: 'text', text: sentinels[1] } },
+      { action: 'fill', capture: false, args: { selector: sentinels[0], value: sentinels[2] } },
+    ],
+    include_snapshot: true,
+  };
+  const summary = summarizeToolArgs('batch', args);
+  assert.deepEqual(summary.steps.map(({ action, capture }) => [action, capture]), [
+    ['snapshot', true], ['read_page', true], ['fill', false],
+  ]);
+  assert.equal(summary.steps[0].args_summary.interactive, true);
+  assert.equal(summary.steps[0].args_summary.max_nodes, 180);
+  assert.equal(summary.steps[2].args_summary.value_char_count, sentinels[2].length);
+
+  const trace = [buildDiagnosticTurn(1, {
+    llm_ms: 22, prompt_tokens: 10, completion_tokens: 5, total_tokens: 15,
+  }, [
+    { call_index: 0, action: 'batch', ok: true, ms: 30, bytes: 90, args },
+    { call_index: 1, action: 'evaluate', ok: false, ms: 8, bytes: 50, args: { code: source, selector: sentinels[0], tabId: sentinels[4] } },
+    { call_index: 2, action: 'run_script', ok: true, ms: 12, bytes: 70, args: { code: `${source}\nreturn "RETURN_SENTINEL_43"`, value: sentinels[2] } },
+    { call_index: 3, action: 'other', ok: false, ms: 1, bytes: 20, args: { text: 'RAW_SELECTOR_SENTINEL_47', url: sentinels[3] } },
+  ])];
+  const serialized = JSON.stringify(trace);
+  for (const sentinel of sentinels) assert.equal(serialized.includes(sentinel), false, sentinel);
+  assert.equal(serialized.includes(source), false);
+  assert.equal(serialized.includes('RETURN_SENTINEL_43'), false);
+  const evaluate = trace[0].tool_calls[1].args_summary;
+  assert.equal(evaluate.char_count, source.length);
+  assert.equal(evaluate.line_count, 5);
+  assert.equal(evaluate.has_await, true);
+  assert.equal(evaluate.has_timer, true);
+  assert.equal(evaluate.has_raf, true);
+  assert.equal(evaluate.has_mutation_observer, true);
+  assert.equal(evaluate.has_dom_query, true);
+  assert.equal(evaluate.has_scroll, true);
+  assert.equal(evaluate.has_loop, true);
 });
 
 function lines(phase) {

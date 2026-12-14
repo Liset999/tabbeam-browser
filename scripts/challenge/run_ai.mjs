@@ -423,23 +423,173 @@ export function pruneStaleObservations(messages) {
 }
 
 const FIRST_OBSERVATION_PATTERNS = ['fused_batch', 'separate_turns', 'snapshot_only', 'read_page_only', 'none', 'other'];
+const DIAGNOSTIC_ACTIONS = new Set([
+  'navigate', 'snapshot', 'read_page', 'find', 'fill', 'click', 'hover', 'drag', 'wait_for_download',
+  'handle_dialog', 'wait', 'scroll', 'evaluate', 'upload', 'list_browser_tabs', 'attach_tab', 'send_keys', 'batch', 'run_script',
+]);
 
 export function classifyFirstObservationPattern(turns = []) {
-  const actions = (call) => call.action === 'batch' ? call.steps || [] : [call.action];
+  const getCalls = (turn) => Array.isArray(turn) ? turn : turn?.tool_calls || [];
+  const actions = (call) => call.action === 'batch'
+    ? call.steps || call.args_summary?.steps?.map((step) => step.action) || []
+    : [call.action];
   const isRead = (action) => action === 'snapshot' || action === 'read_page';
-  const firstTurn = turns[0] || [];
-  if (firstTurn.some((call) => call.action === 'batch' && call.steps?.includes('snapshot') && call.steps.includes('read_page'))) {
+  const firstTurn = getCalls(turns[0]);
+  if (firstTurn.some((call) => call.action === 'batch' && (
+    call.steps?.includes('snapshot') && call.steps.includes('read_page')
+    || call.args_summary?.steps?.some((step) => step.action === 'snapshot')
+      && call.args_summary.steps.some((step) => step.action === 'read_page')
+  ))) {
     return 'fused_batch';
   }
   const initial = firstTurn.flatMap(actions);
   const reads = new Set(initial.filter(isRead));
-  if (!reads.size) return turns.some((turn) => turn.some((call) => actions(call).some(isRead))) ? 'other' : 'none';
+  if (!reads.size) return turns.some((turn) => getCalls(turn).some((call) => actions(call).some(isRead))) ? 'other' : 'none';
   if (reads.size > 1) return 'other';
   const first = initial.find(isRead);
-  const next = turns[1]?.[0];
+  const next = getCalls(turns[1])[0];
   const following = next && actions(next)[0];
   if (initial.at(-1) === first && isRead(following) && following !== first) return 'separate_turns';
   return first === 'snapshot' ? 'snapshot_only' : 'read_page_only';
+}
+
+const enumValue = (value, allowed) => (allowed.includes(value) ? value : null);
+const hasValue = (value) => value !== undefined && value !== null && value !== '';
+const finiteNumber = (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
+
+function sourceFeatures(source) {
+  const code = typeof source === 'string' ? source : '';
+  return {
+    char_count: code.length,
+    line_count: code ? code.split(/\r\n|\r|\n/).length : 0,
+    has_await: /\bawait\b/.test(code),
+    has_timer: /\bsetTimeout\s*\(|\bsetInterval\s*\(/.test(code),
+    has_raf: /\brequestAnimationFrame\s*\(/.test(code),
+    has_mutation_observer: /\bMutationObserver\b/.test(code),
+    has_dom_query: /\b(?:querySelector(?:All)?|getElementById|getElementsBy(?:ClassName|TagName))\s*\(/.test(code),
+    has_scroll: /\b(?:scrollTo|scrollBy|scrollIntoView)\s*\(/.test(code),
+    has_loop: /\b(?:for|while)\s*(?:\(|\b)|\bdo\s*\{/.test(code),
+  };
+}
+
+export function summarizeToolArgs(action, args = {}) {
+  const input = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
+  if (action === 'evaluate' || action === 'run_script') return sourceFeatures(input.code ?? input.expression ?? '');
+  if (action === 'batch') {
+    return {
+      include_snapshot: Boolean(input.include_snapshot),
+      ...(typeof input.include_snapshot === 'object' && input.include_snapshot !== null
+        ? { include_snapshot_options: summarizeToolArgs('snapshot', input.include_snapshot) }
+        : {}),
+      stop_on_error: typeof input.stop_on_error === 'boolean' ? input.stop_on_error : null,
+      return_mode: enumValue(input.return_mode, ['last', 'all']),
+      compact: typeof input.compact === 'boolean' ? input.compact : null,
+      steps: (Array.isArray(input.steps) ? input.steps : []).map((step) => ({
+        action: enumValue(step?.action, ['navigate', 'snapshot', 'read_page', 'wait', 'click', 'fill', 'fill_form', 'scroll', 'hover', 'drag', 'upload', 'evaluate', 'run_script', 'handle_dialog', 'wait_for_download', 'send_keys']),
+        capture: typeof step?.capture === 'boolean' ? step.capture : null,
+        args_summary: summarizeToolArgs(step?.action, step?.args),
+      })),
+    };
+  }
+  switch (action) {
+    case 'navigate':
+      return {
+        new_tab: typeof input.newTab === 'boolean' ? input.newTab : null,
+        background: typeof input.background === 'boolean' ? input.background : null,
+        wait_until: enumValue(input.wait_until, ['load', 'domcontentloaded', 'commit', 'networkidle']),
+        has_wait_for: hasValue(input.wait_for),
+        has_wait_for_selector: hasValue(input.wait_for_selector),
+        has_wait_for_text: hasValue(input.wait_for_text),
+      };
+    case 'snapshot':
+      return {
+        interactive: typeof input.interactive === 'boolean' ? input.interactive : null,
+        viewport_only: typeof input.viewport_only === 'boolean' ? input.viewport_only : null,
+        delta: typeof input.delta === 'boolean' ? input.delta : enumValue(input.delta, ['auto']),
+        format: enumValue(input.format, ['compact', 'tree', 'structured']),
+        max_nodes: finiteNumber(input.max_nodes),
+        has_selector: hasValue(input.selector),
+        has_ref: hasValue(input.ref),
+      };
+    case 'read_page':
+      return { mode: enumValue(input.mode, ['text', 'structured']), max_chars: finiteNumber(input.max_chars) };
+    case 'find': {
+      const query = typeof input.query === 'string' ? input.query : '';
+      const queryKind = /^role=/i.test(query) || /^loc=role:/i.test(query)
+        ? 'role'
+        : /^text=/i.test(query) ? 'text'
+          : query.startsWith('#') ? 'id'
+            : query.startsWith('@e') ? 'ref'
+              : query ? 'selector_or_text' : null;
+      return { query_kind: queryKind, has_query: Boolean(query), limit: finiteNumber(input.limit) };
+    }
+    case 'list_browser_tabs':
+      return { has_query: hasValue(input.query), has_url_filter: hasValue(input.url_contains), limit: finiteNumber(input.limit) };
+    case 'attach_tab':
+      return { has_tab_id: hasValue(input.tabId) };
+    case 'wait':
+      return {
+        has_selector: hasValue(input.selector), has_text: hasValue(input.text), has_text_gone: hasValue(input.text_gone),
+        has_settle_ms: finiteNumber(input.settle_ms) > 0, timeout_ms: finiteNumber(input.timeout_ms),
+      };
+    case 'click':
+      return {
+        has_selector: hasValue(input.selector), has_coordinates: finiteNumber(input.x) !== null && finiteNumber(input.y) !== null,
+        force: Boolean(input.force), observe_changes: Boolean(input.observe_changes),
+        dialog: enumValue(input.dialog, ['accept', 'dismiss']),
+      };
+    case 'fill':
+      return {
+        has_selector: hasValue(input.selector), value_char_count: typeof input.value === 'string' ? input.value.length : null,
+        type: Boolean(input.type), press_enter: Boolean(input.press_enter), observe_changes: Boolean(input.observe_changes),
+      };
+    case 'fill_form':
+      return {
+        field_count: Array.isArray(input.fields) ? input.fields.length : Array.isArray(input.elements) ? input.elements.length : 0,
+        fields: (Array.isArray(input.fields) ? input.fields : Array.isArray(input.elements) ? input.elements : []).map((field) => ({
+          type: Boolean(field?.type), value_char_count: typeof field?.value === 'string' ? field.value.length : null,
+        })),
+        submit: Boolean(input.submit), observe_changes: Boolean(input.observe_changes),
+      };
+    case 'scroll':
+      return {
+        direction: enumValue(input.to, ['top', 'bottom']) || (hasValue(input.to) ? 'selector' : finiteNumber(input.delta_y) !== null ? 'delta' : null),
+        has_until_selector: hasValue(input.until_selector), has_until_text: hasValue(input.until_text),
+        max_scrolls: finiteNumber(input.max_scrolls), steps: finiteNumber(input.steps),
+      };
+    case 'hover':
+      return { has_selector: hasValue(input.selector), has_wait_for_selector: hasValue(input.wait_for_selector), wait_for_selector_timeout_ms: finiteNumber(input.wait_for_selector_timeout_ms) };
+    case 'drag':
+      return { has_source: hasValue(input.source), has_target: hasValue(input.target), has_delta_x: finiteNumber(input.delta_x) !== null, has_delta_y: finiteNumber(input.delta_y) !== null };
+    case 'upload':
+      return { has_selector: hasValue(input.selector), file_count: Array.isArray(input.files) ? input.files.length : 0 };
+    case 'wait_for_download':
+      return { read_text: Boolean(input.read_text), timeout_ms: finiteNumber(input.timeout_ms), has_url_filter: hasValue(input.url_includes) };
+    case 'handle_dialog':
+      return { action: enumValue(input.action, ['accept', 'dismiss']), has_prompt_text: hasValue(input.prompt_text) };
+    case 'send_keys':
+      return { has_keys: hasValue(input.keys), has_text: hasValue(input.text), key_count: typeof input.keys === 'string' ? input.keys.length : null, text_char_count: typeof input.text === 'string' ? input.text.length : null };
+    default:
+      return {};
+  }
+}
+
+export function buildDiagnosticTurn(turn, llm = {}, toolCalls = []) {
+  return {
+    turn,
+    llm_ms: finiteNumber(llm.llm_ms) ?? 0,
+    prompt_tokens: finiteNumber(llm.prompt_tokens) ?? 0,
+    completion_tokens: finiteNumber(llm.completion_tokens) ?? 0,
+    total_tokens: finiteNumber(llm.total_tokens) ?? 0,
+    tool_calls: toolCalls.map((call) => ({
+      call_index: call.call_index,
+      action: call.action,
+      ok: Boolean(call.ok),
+      ms: finiteNumber(call.ms) ?? 0,
+      bytes: finiteNumber(call.bytes) ?? 0,
+      args_summary: summarizeToolArgs(call.action, call.args),
+    })),
+  };
 }
 
 function countObservationPatterns(runs) {
@@ -568,7 +718,8 @@ async function runAiLevel(levelId, srv, run, sessionId) {
   let stopReason = 'unknown';
   let finalText = '';
   let llmError = null;
-  const toolTurns = [];
+  const diagnosticTurns = [];
+  let nextCallIndex = 0;
   const attachedExtraTabs = new Set();
   const allowedTabs = new Set();
   const detailUrl = srv.levelUrl('L7_new_tab_detail', run.runId);
@@ -631,12 +782,14 @@ async function runAiLevel(levelId, srv, run, sessionId) {
     for (let turn = 1; turn <= maxTurns; turn++) {
       if (ENABLE_PRUNE_HISTORY) messages = pruneStaleObservations(messages);
       llmTurns = turn;
+      const llmRequestStartedAt = performance.now();
       let resp;
       try {
         resp = await callDeepSeek(messages);
       } catch (err) {
         llmError = String(err?.message || err);
         stopReason = 'llm_error';
+        diagnosticTurns.push(buildDiagnosticTurn(turn, { llm_ms: performance.now() - llmRequestStartedAt }));
         break;
       }
       llmMs += resp.ms;
@@ -644,10 +797,18 @@ async function runAiLevel(levelId, srv, run, sessionId) {
       promptTokens += Number(usage.prompt_tokens || 0);
       completionTokens += Number(usage.completion_tokens || 0);
       totalTokens += Number(usage.total_tokens || 0);
+      const llmTurn = {
+        llm_ms: resp.ms,
+        prompt_tokens: usage.prompt_tokens,
+        completion_tokens: usage.completion_tokens,
+        total_tokens: usage.total_tokens,
+      };
+      const turnCalls = [];
 
       const choice = resp.json?.choices?.[0];
       const msg = choice?.message;
       if (!msg) {
+        diagnosticTurns.push(buildDiagnosticTurn(turn, llmTurn));
         stopReason = 'empty_choice';
         break;
       }
@@ -655,15 +816,16 @@ async function runAiLevel(levelId, srv, run, sessionId) {
 
       const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
       if (toolCalls.length === 0) {
+        diagnosticTurns.push(buildDiagnosticTurn(turn, llmTurn));
         finalText = String(msg.content || '').trim().slice(0, 350);
         stopReason = 'completed';
         break;
       }
 
-      const turnCalls = [];
-      toolTurns.push(turnCalls);
       for (const tc of toolCalls) {
+        const callIndex = nextCallIndex++;
         const name = tc.function?.name;
+        const action = DIAGNOSTIC_ACTIONS.has(name) ? name : 'other';
         let args = {};
         try {
           args = tc.function?.arguments ? JSON.parse(tc.function.arguments) : {};
@@ -677,7 +839,9 @@ async function runAiLevel(levelId, srv, run, sessionId) {
           args.tabId = tabId;
         }
         if (!scopeTool(name, args)) {
-          messages.push({ role: 'tool', tool_call_id: tc.id, content: 'Use only this fixture and available tools. List or attach tabs outside batch.' });
+          const content = 'Use only this fixture and available tools. List or attach tabs outside batch.';
+          turnCalls.push({ call_index: callIndex, action, ok: false, ms: 0, bytes: Buffer.byteLength(content), args });
+          messages.push({ role: 'tool', tool_call_id: tc.id, content });
           continue;
         }
 
@@ -697,12 +861,17 @@ async function runAiLevel(levelId, srv, run, sessionId) {
           /\/api\/submit\/|\/api\/l11\/download|attachShadow|__tabbeam/.test(rawEvalCode)
         ) {
           resultPayload = { ok: false, error: 'Policy block: direct fetch()/shadow bypass is forbidden; interact with page UI.' };
+          turnCalls.push({ call_index: callIndex, action, ok: false, ms: 0, bytes: Buffer.byteLength(JSON.stringify(resultPayload)), args });
         } else {
           const r = await tb.call(name, args, { timeoutMs: toolTimeout });
-          const steps = name === 'batch' && !r.ok
-            ? r.data?.steps?.map((step) => step.action) ?? r.steps.slice(0, r.completed)
-            : r.steps;
-          turnCalls.push({ action: r.action, steps });
+          turnCalls.push({
+            call_index: callIndex,
+            action,
+            ok: r.ok,
+            ms: r.ms,
+            bytes: r.bytes,
+            args,
+          });
           resultPayload = r.ok ? { ok: true, data: r.data } : { ok: false, error: r.error };
           if (name === 'list_browser_tabs' && r.ok) {
             for (const tab of r.data.tabs) {
@@ -747,6 +916,7 @@ async function runAiLevel(levelId, srv, run, sessionId) {
           content: trimToolResult(resultPayload),
         });
       }
+      diagnosticTurns.push(buildDiagnosticTurn(turn, llmTurn, turnCalls));
 
       // Early exit if server already graded this level as passed!
       if (run.grades[levelId]?.passed) {
@@ -782,8 +952,9 @@ async function runAiLevel(levelId, srv, run, sessionId) {
     prompt_tokens: promptTokens,
     completion_tokens: completionTokens,
     total_tokens: totalTokens,
+    turns: diagnosticTurns,
     fuse_first_observation: ENABLE_FUSE_FIRST_OBSERVATION,
-    first_observation_pattern: classifyFirstObservationPattern(toolTurns),
+    first_observation_pattern: classifyFirstObservationPattern(diagnosticTurns),
     ...tb.summary(),
     server_attempts: grade?.attempts ?? 0,
     server_rejected: grade?.rejectedAttempts ?? 0,
