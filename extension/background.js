@@ -214,6 +214,52 @@ async function ensureTabExists(tabId) {
     throw new Error(`Tab ${tabId} no longer exists.`);
   }
 }
+async function ensureIncognitoAccess() {
+  const checker = chrome.extension?.isAllowedIncognitoAccess;
+  const allowed = typeof checker === 'function' ? await checker.call(chrome.extension) : false;
+  if (!allowed) {
+    throw new Error('incognito_not_allowed: Enable "Allow in Incognito" for Tabbeam Browser in chrome://extensions');
+  }
+}
+async function getIncognitoWindow(windowId) {
+  if (!Number.isInteger(windowId) || !chrome.windows?.get) return null;
+  try {
+    const window = await chrome.windows.get(windowId, { populate: true });
+    return window?.incognito ? window : null;
+  } catch {
+    try {
+      const window = await chrome.windows.get(windowId);
+      return window?.incognito ? window : null;
+    } catch {
+      return null;
+    }
+  }
+}
+async function findSessionIncognitoTarget(state) {
+  if (Number.isInteger(state.incognitoWindowId)) {
+    const window = await getIncognitoWindow(state.incognitoWindowId);
+    if (window) {
+      const tabs = Array.isArray(window.tabs) ? window.tabs : [];
+      const tab = tabs.find((candidate) => candidate?.incognito && Number.isInteger(candidate.id));
+      if (tab) return { tab, window };
+      return { tab: null, window };
+    }
+    state.incognitoWindowId = null;
+  }
+  for (const tabId of state.tabs.keys()) {
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      if (!tab?.incognito) continue;
+      state.incognitoWindowId = tab.windowId;
+      const window = await getIncognitoWindow(tab.windowId);
+      return { tab, window };
+    } catch {}
+  }
+  return null;
+}
+function normalizeWindowState(state) {
+  return ['normal', 'minimized', 'maximized', 'fullscreen'].includes(state) ? state : 'normal';
+}
 function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
   const { expectNavigation = false, prevUrl = '', targetUrl = '', waitUntil = 'complete' } = opts;
   const readyState = waitUntil === 'domcontentloaded' ? 'domcontentloaded' : 'complete';
@@ -1276,10 +1322,63 @@ async function executeCommand(action, args, sessionName) {
     case 'navigate': {
       const url = args.url;
       if (!url) throw new Error('Missing url');
+      const incognito = args.incognito === true;
+      if (incognito) await ensureIncognitoAccess();
       const openNew = args.newTab !== false && (args.newTab === true || (!Number.isInteger(args.tabId) && st.currentTabId == null));
       let createdNewTab = false;
       let tab;
-      if (Number.isInteger(args.tabId)) {
+      if (incognito) {
+        let target = null;
+        let targetWindow = null;
+        if (Number.isInteger(args.tabId)) {
+          target = await ensureTabExists(args.tabId);
+          if (!target.incognito) {
+            throw new Error('incognito_tab_required: tabId must refer to an incognito tab when incognito=true');
+          }
+          targetWindow = await getIncognitoWindow(target.windowId);
+        } else if (!openNew) {
+          const found = await findSessionIncognitoTarget(st);
+          target = found?.tab || null;
+          targetWindow = found?.window || null;
+        }
+        if (target && (!openNew || Number.isInteger(args.tabId))) {
+          const waiter = waitForTabComplete(target.id, 15000, { expectNavigation: true, prevUrl: target.url || '', targetUrl: url, waitUntil: args.wait_until });
+          waiter.catch(() => {});
+          const stopDialogProbe = await startNavigationDialogProbe(target.id);
+          const update = { url };
+          if (args.background === false) update.active = true;
+          try {
+            tab = await Promise.race([chrome.tabs.update(target.id, update), waiter]);
+            if (!tab.tabbeamDialogBlocked) tab = await waiter;
+          } finally {
+            await stopDialogProbe();
+          }
+          st.incognitoWindowId = target.windowId;
+        } else {
+          const found = await findSessionIncognitoTarget(st);
+          targetWindow = found?.window || null;
+          if (targetWindow?.id == null) {
+            targetWindow = await chrome.windows.create({ url, incognito: true, focused: args.background === false });
+            st.incognitoWindowId = targetWindow.id;
+            tab = Array.isArray(targetWindow.tabs) ? (targetWindow.tabs.find((candidate) => candidate?.incognito) || targetWindow.tabs[0]) : null;
+          } else {
+            tab = await chrome.tabs.create({ windowId: targetWindow.id, url, active: args.background === false });
+          }
+          if (!tab?.id) throw new Error('incognito_window_create_failed: Chrome did not return an incognito tab');
+          createdNewTab = true;
+          st.tabs.set(tab.id, { borrowed: false, mark: null, workId: st.workId });
+          if (sessions.get(sessionName) !== st) sessions.set(sessionName, st);
+          await saveSessions();
+          const waiter = waitForTabComplete(tab.id, 15000, { targetUrl: url, waitUntil: args.wait_until });
+          waiter.catch(() => {});
+          const stopDialogProbe = await startNavigationDialogProbe(tab.id);
+          try {
+            tab = await waiter;
+          } finally {
+            await stopDialogProbe();
+          }
+        }
+      } else if (Number.isInteger(args.tabId)) {
         const existing = await ensureTabExists(args.tabId);
         const waiter = waitForTabComplete(args.tabId, 15000, { expectNavigation: true, prevUrl: existing.url || '', targetUrl: url, waitUntil: args.wait_until });
         waiter.catch(() => {});
@@ -1332,7 +1431,7 @@ async function executeCommand(action, args, sessionName) {
         }
       }
       st.currentTabId = tab.id;
-      const result = { success: true, url: tab.url || url, title: tab.title || '', tabId: tab.id, workId: st.workId, createdNewTab, wait_until: args.wait_until === 'domcontentloaded' ? 'domcontentloaded' : 'complete' };
+      const result = { success: true, url: tab.url || url, title: tab.title || '', tabId: tab.id, workId: st.workId, createdNewTab, incognito: Boolean(tab.incognito || incognito), wait_until: args.wait_until === 'domcontentloaded' ? 'domcontentloaded' : 'complete' };
       if (tab.downloadTriggered || tab.tabClosedForDownload) {
         result.download_triggered = true;
         result.tabClosedForDownload = true;
@@ -1380,6 +1479,24 @@ async function executeCommand(action, args, sessionName) {
     case 'list_browser_tabs': {
       const queryOpts = args?.current_window_only ? { lastFocusedWindow: true } : {};
       let all = await chrome.tabs.query(queryOpts);
+      const windowById = new Map();
+      if (chrome.windows?.getAll) {
+        try {
+          const windows = await chrome.windows.getAll();
+          for (const window of windows || []) {
+            if (Number.isInteger(window?.id)) windowById.set(window.id, window);
+          }
+        } catch {}
+      }
+      if (chrome.windows?.get) {
+        for (const tab of all) {
+          if (!Number.isInteger(tab?.windowId) || windowById.has(tab.windowId)) continue;
+          try {
+            const window = await chrome.windows.get(tab.windowId);
+            if (window) windowById.set(tab.windowId, window);
+          } catch {}
+        }
+      }
       const q = String(args?.query || '').trim().toLowerCase();
       const urlSub = String(args?.url_contains || '').trim().toLowerCase();
       const titleSub = String(args?.title_contains || '').trim().toLowerCase();
@@ -1411,6 +1528,8 @@ async function executeCommand(action, args, sessionName) {
           url: t.url || '',
           title: t.title || '',
           active: Boolean(t.active),
+          incognito: Boolean(t.incognito),
+          windowState: normalizeWindowState(windowById.get(t.windowId)?.state),
         })),
       };
     }
@@ -2382,29 +2501,49 @@ async function executeCommand(action, args, sessionName) {
       const evalTimeout = Number(args.timeout_ms) > 0 ? Math.min(60000, Number(args.timeout_ms)) : 10000;
       const frameId = parseFrameArg(args.frame) ?? 0;
       const dialogSpec = normalizeDialogOption(args);
-      return await withOptionalDialogHandler(tabId, dialogSpec, async () => {
-        const res = await runInPage(tabId, pageEval, [code], 'MAIN', { timeoutMs: evalTimeout, frameId });
-        if (res?.cspBlocked) {
-          const wasAttached = attachedDebuggers.has(tabId);
-          try {
-            const out = await cdpSend(tabId, 'Runtime.evaluate', {
-              expression: `(${pageEval})(${JSON.stringify(code)})`,
-              awaitPromise: true, returnByValue: true, userGesture: true,
-            }, evalTimeout);
-            if (out?.exceptionDetails) {
-              throw new Error(out.exceptionDetails.exception?.description || out.exceptionDetails.text || 'Evaluate failed');
+      try {
+        return await withOptionalDialogHandler(tabId, dialogSpec, async () => {
+          const res = await runInPage(tabId, pageEval, [code], 'MAIN', { timeoutMs: evalTimeout, frameId });
+          if (res?.cspBlocked) {
+            const wasAttached = attachedDebuggers.has(tabId);
+            try {
+              const out = await cdpSend(tabId, 'Runtime.evaluate', {
+                expression: `(${pageEval})(${JSON.stringify(code)})`,
+                awaitPromise: true, returnByValue: true, userGesture: true,
+              }, evalTimeout);
+              if (out?.exceptionDetails) {
+                throw new Error(out.exceptionDetails.exception?.description || out.exceptionDetails.text || 'Evaluate failed');
+              }
+              const evaluated = out?.result?.value;
+              if (!evaluated?.ok) throw new Error(evaluated?.error || 'Evaluate failed');
+              const value = evaluated.value;
+              return { type: typeof value, value, via: 'cdp' };
+            } finally {
+              if (!wasAttached && !networkCaptures.get(tabId)?.active && !dialogSpec) await detachDebugger(tabId);
             }
-            const evaluated = out?.result?.value;
-            if (!evaluated?.ok) throw new Error(evaluated?.error || 'Evaluate failed');
-            const value = evaluated.value;
-            return { type: typeof value, value, via: 'cdp' };
-          } finally {
-            if (!wasAttached && !networkCaptures.get(tabId)?.active && !dialogSpec) await detachDebugger(tabId);
+          }
+          if (!res?.ok) throw new Error(res?.error || 'Evaluate failed');
+          return { type: typeof res.value, value: res.value };
+        });
+      } catch (error) {
+        const message = error?.message || String(error);
+        if (/timed out after \d+ms/i.test(message)) {
+          try {
+            const targetTab = await chrome.tabs.get(tabId);
+            let hidden = targetTab?.active === false;
+            if (!hidden && chrome.windows?.get && Number.isInteger(targetTab?.windowId)) {
+              const targetWindow = await chrome.windows.get(targetTab.windowId);
+              hidden = targetWindow?.state === 'minimized';
+            }
+            if (hidden && !message.includes('tab is in background/hidden')) {
+              throw new Error(`${message} (tab is in background/hidden; Chrome throttles setTimeout/async loops — use batch + native wait/click or wake_tab)`);
+            }
+          } catch (diagnosticError) {
+            if (diagnosticError?.message?.includes('tab is in background/hidden')) throw diagnosticError;
           }
         }
-        if (!res?.ok) throw new Error(res?.error || 'Evaluate failed');
-        return { type: typeof res.value, value: res.value };
-      });
+        throw error;
+      }
     }
     case 'fetch_with_cookies': {
       const tabId = getTargetTabId(sessionName, args);

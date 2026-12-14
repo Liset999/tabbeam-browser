@@ -116,6 +116,7 @@ const TOOLS = [
         url: { type: 'string' },
         newTab: { type: 'boolean' },
         background: { type: 'boolean' },
+        incognito: { type: 'boolean', description: 'Open or reuse a tab in an incognito window. Requires Allow in Incognito for Tabbeam Browser.' },
         tabId: { type: 'number' },
         group_title: { type: 'string' },
         wait_until: { type: 'string', enum: ['domcontentloaded', 'complete'] },
