@@ -29,6 +29,26 @@ Tabbeam Browser 把 MCP Agent 直接接到你正在用的 Google Chrome Profile 
 
 ---
 
+## v1.5.0 架构升级与实测摘要
+
+v1.5.0 将 MCP 工具、守护进程模块和动作安全策略收敛为可渐进启用的架构。
+
+- **渐进式 MCP 工具暴露**：默认 `slim` 工具集暴露 26 个工具，也可选择 `core`、`slim`、`full` 三档。未激活的 Scenario Module 实现不注入模块工具 Schema；需要脚本能力时显式设置 `TABBEAM_MCP_CAPS=script`，按需启用 `run_script`。
+- **守护进程侧 Scenario Module 协议**：模块运行在零权限 `node:vm` 沙箱中，扩展会用实时标签页 URL 核验精确 Origin，命令受能力白名单约束，连续失败后自动进入 `degraded` 并回退 core。内置 5 个官方模块 `form-ops`、`frontend-qa`、`scroll-collector`、`webmcp-bridge`、`api-spy`，并提供 `tabbeam module distill` 轨迹蒸馏编译器。
+- **三档动作安全策略闸门**：`TABBEAM_ACTION_POLICY` 支持 `read-only`、`confirm-destructive`、`allow`，对 HTTP 原子命令、`batch`、`run_script` 和模块 bridge 的入口统一生效。
+- **真实浏览器深水区加固**：后台标签滚动使用 MessageChannel 反限流，并在触底后通过单次 MutationObserver 提供 1000ms 宽限，不抢焦点且无调试黄条；`wake_tab` 与 `navigate(wake_background)` 支持后台或锁屏页的 CDP 解冻水合；`/reload` 提供 3 秒零闪断重连缓冲；`evaluate` 支持顶层 `await`，严格 CSP 路径单次经 CDP 执行；新增原生 `role=` 定位器、`fetch_with_cookies`、`observe_changes` 写后状态证据（含写前自动基线）、最小化窗口快速返回且有界超时的 `screenshot`，以及带 `createdNewTab` 的 `navigate` 回执。
+
+### v1.5.0 实测摘要
+
+以下结果来自独立验收，条件保持在各条中明确说明。
+
+- 单元测试：`npm test` **178/178 全绿**。
+- 单日常 Chrome 10-Agent 并发隔离压测：**10/10 通过**，耗时 **2.044s**，**0 串台、0 泄漏**，守护进程常驻内存约 **50.7 MB**。
+- 17 关 AI 驱动 6 轮交错 A/B：模型为 `qy-ai/qy-deepseek-flash`，参数为 `--cursor on --post-action-diff`，使用默认组合栈。结果 **51/51（100%）通过**，**0 泄漏、0 超时、0 max_turns**；3 轮均值 **291.0k tokens / 69.7 轮**，单轮最低 **266,172 tokens**，默认单轮烟雾为 **67 轮**。相对关闭优化组，tokens **-34.32%**、轮数 **-37.43%**、p95 耗时 **-24.51%**。
+- macOS 真锁屏黑屏态（`CGSSessionScreenIsLocked=true`）真实外网验证：`vercel.com`、`github.com/trending`、`bilibili.com` **3/3 通过**；`wake_background` 成功激活 visible，并完成快照、顶层 `await`、截屏（**199–849ms**）与后台滚动退出，**0 泄漏**。
+
+---
+
 ## 实测对比
 
 同一台 macOS arm64（Apple M1 Pro、Chrome 158、Node 22、同一 Chrome Profile），在本地服务上完成三组控制变量实测，每轮结束核验标签页归零：
@@ -221,11 +241,12 @@ tabbeam-browser bench                  # 运行本机延迟与载荷基准测试
 ## 工具与配置
 
 <details>
-<summary>查看全部 34 个 MCP 工具</summary>
+<summary>查看 MCP 工具与按需能力</summary>
 
 - **导航与标签管理**：`browser_status`, `navigate`, `find_tab`, `list_tabs`, `list_browser_tabs`, `attach_tab`, `mark_tab`, `close_tab`, `close_session`, `finish_browser_work`
-- **读取、交互与编排**：`snapshot`, `find`, `read_page`, `wait`, `click`, `handle_dialog`, `fill`, `fill_form`, `evaluate`, `batch`, `screenshot`, `motion_observe`, `motion_test`
-- **按需调试器与文件**：`hover`, `drag`, `scroll`, `mouse_click`, `send_keys`, `wait_for_download`, `upload`, `save_as_pdf`, `network`, `cdp`, `detach_debugger`
+- **读取、交互与编排**：`snapshot`, `find`, `read_page`, `wait`, `click`, `handle_dialog`, `fill`, `fill_form`, `evaluate`, `fetch_with_cookies`, `batch`, `run_script`
+- **按需调试器与文件**：`hover`, `drag`, `scroll`, `mouse_click`, `send_keys`, `wait_for_download`, `upload`, `save_as_pdf`, `network`, `cdp`, `detach_debugger`, `screenshot`, `motion_observe`, `motion_test`
+- **Scenario Module 管理**：`modules_list`, `modules_search`, `modules_activate`, `modules_deactivate`；模块工具仅在激活后注入
 
 </details>
 
@@ -237,7 +258,9 @@ tabbeam-browser bench                  # 运行本机延迟与载荷基准测试
 | `TABBEAM_BROWSER_API_TOKEN` | *(空)* | 可选本地调用 Bearer Token |
 | `TABBEAM_BROWSER_DATA_DIR` | `~/.config/tabbeam-browser` | 配对文件与同步扩展目录 |
 | `TABBEAM_BROWSER_OUTPUT_DIR` | `<tmpdir>/tabbeam-browser` | 默认截图与 PDF 输出目录（`0700`/`0600` 权限） |
-| `TABBEAM_MCP_TOOLSET` | `full` | 设为 `slim` 只暴露高频核心 MCP 工具 |
+| `TABBEAM_MCP_TOOLSET` | `slim` | `core`、`slim`、`full` 三档工具集；默认 slim 暴露 26 个工具 |
+| `TABBEAM_MCP_CAPS` | *(空)* | 逗号分隔的按需能力；设置 `script` 后启用 `run_script` |
+| `TABBEAM_ACTION_POLICY` | `allow` | 动作策略闸门：`read-only`、`confirm-destructive`、`allow` |
 
 同时兼容旧变量名 `LANBO_BRIDGE_*`，同名 `TABBEAM_BROWSER_*` 优先。
 

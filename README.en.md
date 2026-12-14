@@ -28,6 +28,26 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for architecture and troubleshoot
 
 ---
 
+## v1.5.0 Architecture and Measured Results
+
+v1.5.0 brings MCP tools, daemon-side modules, and action safety under a progressively enabled architecture.
+
+- **Progressive MCP tool exposure**: the default `slim` toolset exposes 26 tools, with `core`, `slim`, and `full` tiers available. Inactive Scenario Module implementations inject zero module-tool schemas; set `TABBEAM_MCP_CAPS=script` explicitly when `run_script` is needed.
+- **Daemon-side Scenario Module protocol**: modules run in a zero-permission `node:vm` sandbox. The extension verifies the live tab URL against an exact Origin, commands are constrained by a capability allowlist, and repeated failures automatically move a module to `degraded` with a core fallback. Five official modules are included: `form-ops`, `frontend-qa`, `scroll-collector`, `webmcp-bridge`, and `api-spy`. `tabbeam module distill` compiles successful trajectories into modules.
+- **Three-tier action safety gate**: `TABBEAM_ACTION_POLICY` supports `read-only`, `confirm-destructive`, and `allow`, and applies consistently to HTTP atomic commands, `batch`, `run_script`, and module bridges.
+- **Hardening for real-browser edge cases**: background scrolling uses MessageChannel scheduling and a single 1000 ms MutationObserver grace window at the boundary, without stealing focus or showing a debugging banner; `wake_tab` and `navigate(wake_background)` hydrate frozen background or locked-screen pages through CDP; `/reload` buffers reconnects for 3 seconds without a visible disconnect; `evaluate` supports top-level `await` with a single CDP execution path for strict CSP; native `role=` locators, `fetch_with_cookies`, post-write `observe_changes` evidence with an automatic pre-write baseline, fast bounded-timeout screenshots for minimized windows, and `navigate` receipts with `createdNewTab` are included.
+
+### v1.5.0 measured summary
+
+These results come from separate acceptance runs, with conditions stated for each result.
+
+- Unit tests: `npm test` **178/178 passed**.
+- One-day Chrome 10-agent concurrent isolation stress test: **10/10 passed** in **2.044s**, with **0 cross-session collisions, 0 leaks**, and approximately **50.7 MB** daemon resident memory.
+- 17-level AI challenge, six interleaved A/B rounds: `qy-ai/qy-deepseek-flash`, `--cursor on --post-action-diff`, default optimization stack. **51/51 (100%) passed**, with **0 leaks, 0 timeouts, and 0 max_turns**. The three-round mean was **291.0k tokens / 69.7 turns**, the lowest single round used **266,172 tokens**, and the default one-round smoke run used **67 turns**. Compared with the optimization-disabled group, tokens were **-34.32%**, turns **-37.43%**, and p95 time **-24.51%**.
+- Real external-network validation while macOS was locked and black-screened (`CGSSessionScreenIsLocked=true`): `vercel.com`, `github.com/trending`, and `bilibili.com` **3/3 passed**. `wake_background` activated the pages as visible and completed snapshots, top-level `await`, screenshots (**199–849 ms**), and background-scroll exit with **0 leaks**.
+
+---
+
 ## Benchmarks
 
 Three controlled benchmark suites on the same macOS arm64 host (Apple M1 Pro, Chrome 158, Node 22, shared Chrome profile), verifying zero leaked tabs after every run:
@@ -203,11 +223,12 @@ Use `"command": "cmd", "args": ["/c", "npx", "-y", "tabbeam-browser", "mcp"]`.
 ## Tools & Config
 
 <details>
-<summary>All 34 MCP tools</summary>
+<summary>MCP tools and on-demand capabilities</summary>
 
 - **Navigation & Lifecycle**: `browser_status`, `navigate`, `find_tab`, `list_tabs`, `list_browser_tabs`, `attach_tab`, `mark_tab`, `close_tab`, `close_session`, `finish_browser_work`
-- **Reading, Interaction & Flows**: `snapshot`, `find`, `read_page`, `wait`, `click`, `handle_dialog`, `fill`, `fill_form`, `evaluate`, `batch`, `screenshot`, `motion_observe`, `motion_test`
-- **On-Demand Debugger & Files**: `hover`, `drag`, `scroll`, `mouse_click`, `send_keys`, `wait_for_download`, `upload`, `save_as_pdf`, `network`, `cdp`, `detach_debugger`
+- **Reading, Interaction & Flows**: `snapshot`, `find`, `read_page`, `wait`, `click`, `handle_dialog`, `fill`, `fill_form`, `evaluate`, `fetch_with_cookies`, `batch`, `run_script`
+- **On-Demand Debugger & Files**: `hover`, `drag`, `scroll`, `mouse_click`, `send_keys`, `wait_for_download`, `upload`, `save_as_pdf`, `network`, `cdp`, `detach_debugger`, `screenshot`, `motion_observe`, `motion_test`
+- **Scenario Module management**: `modules_list`, `modules_search`, `modules_activate`, `modules_deactivate`; module tools are injected only after activation
 
 </details>
 
@@ -219,7 +240,9 @@ Use `"command": "cmd", "args": ["/c", "npx", "-y", "tabbeam-browser", "mcp"]`.
 | `TABBEAM_BROWSER_API_TOKEN` | *(empty)* | Optional Bearer token for `/status` & `/command` |
 | `TABBEAM_BROWSER_DATA_DIR` | `~/.config/tabbeam-browser` | Pairing file and synced extension directory |
 | `TABBEAM_BROWSER_OUTPUT_DIR` | `<tmpdir>/tabbeam-browser` | Default screenshot/PDF output directory (`0700`/`0600`) |
-| `TABBEAM_MCP_TOOLSET` | `full` | Set `slim` to expose only high-frequency core tools |
+| `TABBEAM_MCP_TOOLSET` | `slim` | `core`, `slim`, and `full` tiers; slim exposes 26 tools by default |
+| `TABBEAM_MCP_CAPS` | *(empty)* | Comma-separated optional capabilities; set `script` to enable `run_script` |
+| `TABBEAM_ACTION_POLICY` | `allow` | Action gate: `read-only`, `confirm-destructive`, or `allow` |
 
 Legacy `LANBO_BRIDGE_*` names remain supported (`TABBEAM_BROWSER_*` takes precedence).
 

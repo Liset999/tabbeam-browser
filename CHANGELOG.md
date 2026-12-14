@@ -1,22 +1,33 @@
-## 1.5.0 - 2026-12-13
-
-- Added slim progressive MCP tool exposure and lazy Scenario Module protocol v1 with origin, capability, timeout, and degraded-state enforcement.
-- Added module CLI management and frontend-qa/form-ops examples.
-- Added `scroll` `until_selector` / `until_text` loop support, automatic `opened_tabs` reporting on `click`, `hover` focus emulation + immediate debugger detach, native `role=` / `loc=role:` Shadow DOM accessible locators, and `fetch_with_cookies` in page MAIN world.
-- Added daemon-side isolated `run_script` VM runner (`daemon/script-runner.mjs`) with `page.*` and `browser.*` helpers, step limit (40), timeout protection, and output truncation (scoped to `TABBEAM_MCP_CAPS=script` and `full` so default `core`/`slim` stay clean).
-- Hardened `run_script` (`script_illegal_api` diagnostics + 2-strike MCP session circuit breaker `script_circuit_open`), fixed HTTP `/command` `module:` origin verification via live `list_tabs`, hardened `contenteditable` CDP/DOM readback verification & `readOnly`/`disabled` guards, added `scroll(until)` container `selector` + 2-strike stall detection (`scroll_until_not_found`), added cross-window `chrome.tabs.onCreated` popup capture on `click`, and upgraded WebMCP probing for Chrome 160 `getTools()`.
-- Added official scenario modules `scroll-collector` (single-round-trip in-page async scroll & deduplicated virtual list collector with 2-strike stall stop, default 30ms interval) and `webmcp-bridge` (Chrome 160 WebMCP `discover_tools` / `call_tool`), and extended `run_script` `browser.*` helpers (`tabs`, `open`, `close`, `batch`) while keeping `script_illegal_api` protection.
-
 # Changelog
 
-## Unreleased
+## 1.5.0 - 2026-12-14
 
-- `pageSnapshot` and `findDeep` skip closed Shadow DOM probes for SVG and ineligible HTML tags while retaining open roots and custom elements.
-- `click`, `fill`, and `fill_form` with `observe_changes: true` now capture a missing baseline before the first write so its receipt can report new controls immediately.
-- Added opt-in background-tab wake/hydration after navigation and bounded command buffering while an extension reconnects during `/reload`.
-- Screenshot requests fail quickly for minimized windows and use bounded CDP capture with debugger cleanup; navigation results report whether a new tab was created.
-- Run activated Scenario Module implementations inside a restricted `node:vm` context with import/require rejection, command/log-only host bridges, and manifest-bounded tool timeouts; reject wildcard host Origins while retaining exact and loopback dynamic-port rules.
-- Add hover submenu waits and snapshots, mutation-based DOM settle waits, final-path-only download results, and fast navigation reporting when a JavaScript dialog blocks loading.
+### Added
+
+- Added progressive MCP tool exposure with `core`, `slim`, and `full` tiers. The default `slim` tier exposes 26 tools, while inactive Scenario Module implementations contribute no module-tool schemas. `run_script` is opt-in through `TABBEAM_MCP_CAPS=script`.
+- Added the daemon-side Scenario Module protocol with zero-permission `node:vm` execution, exact live-tab Origin verification, capability allowlists, bounded timeouts, automatic `degraded` state, and core fallback.
+- Added the five official modules `form-ops`, `frontend-qa`, `scroll-collector`, `webmcp-bridge`, and `api-spy`, plus the `tabbeam module distill` trajectory compiler.
+- Added `fetch_with_cookies`, native `role=` / `loc=role:` locators, `scroll` target loops with selector or text matching, automatic `opened_tabs` receipts, hover focus emulation, and Chrome 160 WebMCP probing.
+
+### Changed
+
+- Promoted first-observation fusion and L1 bounded batches to the default AI challenge stack, while retaining positive switches and adding negative switches. `--no-batch` disables both optimizations. (c54677e)
+- Added `TABBEAM_ACTION_POLICY` with `read-only`, `confirm-destructive`, and `allow` modes across HTTP atomic commands, `batch`, `run_script`, and module bridges.
+- Added daemon-side `run_script` helpers for `page.*` and `browser.*`, with a 40-step limit, timeout and output bounds, explicit capability gating, and session circuit-breaker recovery.
+- Added bounded reconnect buffering during `/reload`, background-tab wake and hydration after navigation, fast navigation receipts with `createdNewTab`, and minimized-window screenshot handling with bounded CDP capture.
+
+### Fixed
+
+- Added top-level `await` support to `evaluate` without replaying runtime evaluation errors, including the strict-CSP CDP path. (7deea3e)
+- Added a single 1000 ms MutationObserver grace window when hidden-page scrolling reaches a boundary, while preserving timer-free MessageChannel progress and avoiding focus changes. (c7cc194)
+- Added `scripts/challenge/summarize_ab.mjs` to validate paired challenge receipts, summarize A/B results, and redact failure details. (f0c1a4d)
+- Hardened contenteditable readback and read-only/disabled guards, first-write observation baselines, popup capture, container-scroll stall detection, and WebMCP `getTools()` probing.
+
+### Security
+
+- Enforced exact or approved loopback-dynamic module Origins and rejected wildcard host Origins.
+- Restricted Scenario Module bridges to declared capabilities and command/log host bridges inside the sandbox.
+- Applied the action policy gate consistently at HTTP, batch, script, and module entry points. Pairing tokens remain local with restrictive file permissions, and network capture redacts common authentication and secret fields.
 
 ## 1.4.8 - 2026-12-12
 
