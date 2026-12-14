@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { pageResolveClick, pageResolveFill } from '../extension/lib/page-helpers.js';
+import { pageResolveClick, pageResolveFill, pageLocateRect } from '../extension/lib/page-helpers.js';
 
 test('Item 71 page helpers contain the native pointer and mouse click chain', () => {
   const source = Function.prototype.toString.call(pageResolveClick);
@@ -29,6 +29,59 @@ test('click helper dispatches pointer and mouse phases before click', () => {
     assert.equal(pageResolveClick('#menu', { force: true }).success, true);
     assert.deepEqual(events, ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
   } finally { Object.assign(globalThis, saved); }
+});
+
+test('CSS resolution skips a hidden first match and clicks the visible match', () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  const win = { PointerEvent: class { constructor(type) { this.type = type; } }, MouseEvent: class { constructor(type) { this.type = type; } }, getComputedStyle: (el) => el.style };
+  const clicked = [];
+  const make = (width, height, name) => ({
+    tagName: 'BUTTON', isConnected: true, ownerDocument: { defaultView: win }, style: { display: 'block', visibility: 'visible' },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width, height }), dispatchEvent() {}, click: () => clicked.push(name),
+    getAttribute: () => null, hasAttribute: () => false, closest: () => null, focus() {}, textContent: name,
+  });
+  const hidden = make(0, 0, 'hidden');
+  const visible = make(26, 26, 'visible');
+  globalThis.window = win;
+  globalThis.document = { querySelectorAll: () => [hidden, visible], querySelector: () => hidden };
+  try {
+    assert.equal(pageResolveClick('button.more-btn', { force: true }).success, true);
+    assert.deepEqual(clicked, ['visible']);
+  } finally { Object.assign(globalThis, saved); }
+});
+
+test('hover helper emits external relatedTarget events on the submenu container', () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  const events = [];
+  class EventMock { constructor(type, init) { this.type = type; Object.assign(this, init); } }
+  const win = { PointerEvent: EventMock, MouseEvent: EventMock, innerWidth: 800, innerHeight: 600, getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }) };
+  const body = {};
+  const parent = { isConnected: true, dispatchEvent: (e) => events.push(['parent', e.type, e.relatedTarget]) };
+  const target = {
+    tagName: 'DIV', isConnected: true, parentElement: parent, ownerDocument: { defaultView: win },
+    getBoundingClientRect: () => ({ left: 10, top: 20, width: 30, height: 10 }),
+    scrollIntoView() {}, closest: () => parent, dispatchEvent: (e) => events.push(['target', e.type, e.relatedTarget]),
+    getAttribute: () => null, innerText: 'Download',
+  };
+  globalThis.window = win;
+  globalThis.document = { body, querySelectorAll: () => [target], querySelector: () => target };
+  try {
+    const result = pageLocateRect('.download', { emit: true });
+    assert.equal(result.found, true);
+    assert.ok(events.some(([, type, related]) => type === 'pointerover' && related === body));
+    assert.ok(events.some(([who, type]) => who === 'parent' && type === 'mouseenter'));
+  } finally { Object.assign(globalThis, saved); }
+});
+
+test('background keeps hover activation through observation and exposes coordinate click changes', () => {
+  const source = fs.readFileSync(new URL('../extension/background.js', import.meta.url), 'utf8');
+  const hover = source.slice(source.indexOf("case 'hover':"), source.indexOf("case 'scroll':", source.indexOf("case 'hover':")));
+  const click = source.slice(source.indexOf("case 'click':"), source.indexOf("case 'fill':", source.indexOf("case 'click':")));
+  assert.match(hover, /Page\.setWebLifecycleState/);
+  assert.ok(hover.indexOf('finishPageChangeObservation') < hover.indexOf('detachDebugger'));
+  assert.match(hover, /Emulation\.setFocusEmulationEnabled/);
+  assert.match(click, /changeToken/);
+  assert.match(click, /state_changes/);
 });
 
 test('Item 71 helper source includes independent mutation observation and stable ref allocation', () => {

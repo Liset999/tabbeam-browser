@@ -965,6 +965,17 @@ export function pageResolveClick(selector, options = {}) {
     } catch {}
     return null;
   };
+  const pickVisibleCss = (rootNode, sel) => {
+    let matches = [];
+    try { matches = Array.from(rootNode?.querySelectorAll?.(sel) || []); } catch {}
+    if (!matches.length) return null;
+    const visible = (el) => {
+      const rect = el.getBoundingClientRect?.();
+      const style = (el.ownerDocument?.defaultView || window).getComputedStyle?.(el);
+      return Boolean(rect && rect.width > 0 && rect.height > 0 && style?.display !== 'none' && style?.visibility !== 'hidden');
+    };
+    return matches.find(visible) || matches[0];
+  };
   const findDeep = (rootNode, sel) => {
     if (!rootNode || !sel) return null;
     const refMatch = /^#e(\d+)$/.exec(String(sel).trim());
@@ -1095,7 +1106,7 @@ export function pageResolveClick(selector, options = {}) {
     }
     if (typeof rootNode.querySelector === 'function') {
       try {
-        const direct = rootNode.querySelector(sel);
+        const direct = pickVisibleCss(rootNode, sel) || rootNode.querySelector(sel);
         if (direct) return direct;
       } catch {}
     }
@@ -1112,7 +1123,7 @@ export function pageResolveClick(selector, options = {}) {
     for (let i = 0; i < queue.length; i++) {
       const sr = queue[i];
       try {
-        const hit = sr.querySelector(sel);
+        const hit = pickVisibleCss(sr, sel) || sr.querySelector(sel);
         if (hit) return hit;
       } catch {}
       const nested = sr.querySelectorAll('*');
@@ -1263,6 +1274,17 @@ export function pageResolveFill(selector, value, options = {}) {
     } catch {}
     return null;
   };
+  const pickVisibleCss = (rootNode, sel) => {
+    let matches = [];
+    try { matches = Array.from(rootNode?.querySelectorAll?.(sel) || []); } catch {}
+    if (!matches.length) return null;
+    const visible = (el) => {
+      const rect = el.getBoundingClientRect?.();
+      const style = (el.ownerDocument?.defaultView || window).getComputedStyle?.(el);
+      return Boolean(rect && rect.width > 0 && rect.height > 0 && style?.display !== 'none' && style?.visibility !== 'hidden');
+    };
+    return matches.find(visible) || matches[0];
+  };
   const findDeep = (rootNode, sel) => {
     if (!rootNode || !sel) return null;
     const refMatch = /^#e(\d+)$/.exec(String(sel).trim());
@@ -1393,7 +1415,7 @@ export function pageResolveFill(selector, value, options = {}) {
     }
     if (typeof rootNode.querySelector === 'function') {
       try {
-        const direct = rootNode.querySelector(sel);
+        const direct = pickVisibleCss(rootNode, sel) || rootNode.querySelector(sel);
         if (direct) return direct;
       } catch {}
     }
@@ -1410,7 +1432,7 @@ export function pageResolveFill(selector, value, options = {}) {
     for (let i = 0; i < queue.length; i++) {
       const sr = queue[i];
       try {
-        const hit = sr.querySelector(sel);
+        const hit = pickVisibleCss(sr, sel) || sr.querySelector(sel);
         if (hit) return hit;
       } catch {}
       const nested = sr.querySelectorAll('*');
@@ -1819,6 +1841,17 @@ export function pageLocateRect(selector, hover = null) {
     } catch {}
     return null;
   };
+  const pickVisibleCss = (rootNode, sel) => {
+    let matches = [];
+    try { matches = Array.from(rootNode?.querySelectorAll?.(sel) || []); } catch {}
+    if (!matches.length) return null;
+    const visible = (el) => {
+      const rect = el.getBoundingClientRect?.();
+      const style = (el.ownerDocument?.defaultView || window).getComputedStyle?.(el);
+      return Boolean(rect && rect.width > 0 && rect.height > 0 && style?.display !== 'none' && style?.visibility !== 'hidden');
+    };
+    return matches.find(visible) || matches[0];
+  };
   const findDeep = (rootNode, sel) => {
     if (!rootNode || !sel) return null;
     if (sel.includes('>>>')) {
@@ -1941,7 +1974,7 @@ export function pageLocateRect(selector, hover = null) {
     }
     if (typeof rootNode.querySelector === 'function') {
       try {
-        const direct = rootNode.querySelector(sel);
+        const direct = pickVisibleCss(rootNode, sel) || rootNode.querySelector(sel);
         if (direct) return direct;
       } catch {}
     }
@@ -1958,7 +1991,7 @@ export function pageLocateRect(selector, hover = null) {
     for (let i = 0; i < queue.length; i++) {
       const sr = queue[i];
       try {
-        const hit = sr.querySelector(sel);
+        const hit = pickVisibleCss(sr, sel) || sr.querySelector(sel);
         if (hit) return hit;
       } catch {}
       const nested = sr.querySelectorAll('*');
@@ -1984,18 +2017,19 @@ export function pageLocateRect(selector, hover = null) {
   const r = el.getBoundingClientRect();
   if (hover) {
     const win = el.ownerDocument?.defaultView || window;
-    const parent = el.parentElement;
     const init = {
       view: win, clientX: hover.coordinate ? hover.x : r.left + r.width / 2,
       clientY: hover.coordinate ? hover.y : r.top + r.height / 2, buttons: 0,
+      relatedTarget: el.ownerDocument?.body || document.body || null,
     };
+    const eventTargets = [el, el.closest?.('li, [role="menuitem"], [data-menu-id]')].filter((node, index, all) => node?.isConnected && all.indexOf(node) === index);
     const enter = (EventType, prefix, attrs) => {
       if (typeof EventType !== 'function') return;
-      el.dispatchEvent(new EventType(prefix + 'over', {
-        ...init, ...attrs, bubbles: true, composed: true, cancelable: true,
-      }));
-      for (const node of [el, parent]) {
-        if (node?.isConnected) node.dispatchEvent(new EventType(prefix + 'enter', { ...init, ...attrs, bubbles: false }));
+      for (const node of eventTargets) {
+        node.dispatchEvent(new EventType(prefix + 'over', {
+          ...init, ...attrs, bubbles: true, composed: true, cancelable: true,
+        }));
+        node.dispatchEvent(new EventType(prefix + 'enter', { ...init, ...attrs, bubbles: false }));
       }
     };
     enter(win.PointerEvent, 'pointer', { pointerId: 1, pointerType: 'mouse', isPrimary: true });

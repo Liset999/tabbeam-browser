@@ -1825,10 +1825,11 @@ async function executeCommand(action, args, sessionName) {
       const tabId = getTargetTabId(sessionName, args);
       const tab = await ensureTabExists(tabId);
       let changeToken = null;
+      let changeObserverStarted = null;
       if (args.observe_changes === true) {
         await ensureWriteBaseline(tabId, sessionName);
         changeToken = 'click-' + Date.now() + '-' + Math.random().toString(36).slice(2);
-        await beginPageChangeObservation(tabId, changeToken);
+        changeObserverStarted = await beginPageChangeObservation(tabId, changeToken);
       }
       const beforeTabs = await chrome.tabs.query({}).catch(() => []);
       const beforeTabIds = new Set(beforeTabs.map((t) => t?.id).filter((id) => id != null));
@@ -1917,7 +1918,7 @@ async function executeCommand(action, args, sessionName) {
       }
       if (args.observe_changes === true && clickOutcome.success !== false) {
         const observed = changeToken ? await finishPageChangeObservation(tabId, changeToken, args.settle_ms, args.debounce_ms) : null;
-        clickOutcome.state_changes = observed?.added_elements?.length || observed?.added_count
+        clickOutcome.state_changes = changeObserverStarted?.observing
           ? observed
           : await observeWriteChanges(tabId, sessionName);
       }
@@ -2412,27 +2413,30 @@ async function executeCommand(action, args, sessionName) {
         rect = target.res;
         if (!rect?.found) throw new Error(rect?.error || `Element not found: ${selector}`);
       }
-      if (changeToken) await beginPageChangeObservation(tabId, changeToken);
-      if (!coordinateHover) {
-        const emitted = await runOnTargetElement(tabId, selector, pageLocateRect, [{ emit: true }], { frame: args.frame, timeoutMs: 5000 });
-        if (emitted?.res?.found) rect = emitted.res;
-      }
       await maybeRenderAiCursor(tabId, args, sessionName, 'Hovering...', { x: rect.x, y: rect.y });
       const wasAttached = attachedDebuggers.has(tabId);
+      let observedChanges = null;
       try {
         await ensureDebugger(tabId, 5000);
         await cdpSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
+        await cdpSend(tabId, 'Page.setWebLifecycleState', { state: 'active' }).catch(() => {});
+        if (changeToken) await beginPageChangeObservation(tabId, changeToken);
+        if (!coordinateHover) {
+          const emitted = await runOnTargetElement(tabId, selector, pageLocateRect, [{ emit: true }], { frame: args.frame, timeoutMs: 5000 });
+          if (emitted?.res?.found) rect = emitted.res;
+        }
         await cdpSend(tabId, 'Input.dispatchMouseEvent', {
           type: 'mouseMoved',
           x: rect.x,
           y: rect.y,
         });
-        await new Promise((resolve) => setTimeout(resolve, Math.max(120, Number(args.settle_ms) || 0)));
+        if (changeToken) observedChanges = await finishPageChangeObservation(tabId, changeToken, args.settle_ms, args.debounce_ms);
+        else await new Promise((resolve) => setTimeout(resolve, 120));
       } finally {
         if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
       }
       const result = { success: true, ...(selector ? { selector } : { coordinate: true }), x: rect.x, y: rect.y };
-      if (changeToken) result.state_changes = await finishPageChangeObservation(tabId, changeToken, args.settle_ms, args.debounce_ms);
+      if (changeToken) result.state_changes = observedChanges || { unchanged: true, added_count: 0, added_elements: [], settled_ms: 0 };
       if (args.wait_for_selector) {
         result.wait_for_selector = await waitAcrossFrames(tabId, {
           selector: String(args.wait_for_selector),
