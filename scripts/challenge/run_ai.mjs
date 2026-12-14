@@ -28,6 +28,7 @@ const ENABLE_POST_ACTION_DIFF = process.argv.includes('--post-action-diff');
 const ENABLE_NO_DIFF_PROMPT = process.argv.includes('--no-diff-prompt');
 const ENABLE_PRUNE_HISTORY = process.argv.includes('--prune-history');
 const ENABLE_DELTA = process.argv.includes('--delta') && !ENABLE_POST_ACTION_DIFF;
+const ENABLE_FUSE_FIRST_OBSERVATION = ENABLE_BATCH && argv.includes('--fuse-first-observation');
 const OUT = opt('--out', path.resolve('docs/assets/challenge-ai-tabbeam-deepseek-v1.4.6.json'));
 const FILTER = opt('--levels', '')
   ? new Set(opt('--levels', '').split(',').map((s) => s.trim()).filter(Boolean))
@@ -421,6 +422,32 @@ export function pruneStaleObservations(messages) {
   });
 }
 
+const FIRST_OBSERVATION_PATTERNS = ['fused_batch', 'separate_turns', 'snapshot_only', 'read_page_only', 'none', 'other'];
+
+export function classifyFirstObservationPattern(turns = []) {
+  const actions = (call) => call.action === 'batch' ? call.steps || [] : [call.action];
+  const isRead = (action) => action === 'snapshot' || action === 'read_page';
+  const firstTurn = turns[0] || [];
+  if (firstTurn.some((call) => call.action === 'batch' && call.steps?.includes('snapshot') && call.steps.includes('read_page'))) {
+    return 'fused_batch';
+  }
+  const initial = firstTurn.flatMap(actions);
+  const reads = new Set(initial.filter(isRead));
+  if (!reads.size) return turns.some((turn) => turn.some((call) => actions(call).some(isRead))) ? 'other' : 'none';
+  if (reads.size > 1) return 'other';
+  const first = initial.find(isRead);
+  const next = turns[1]?.[0];
+  const following = next && actions(next)[0];
+  if (initial.at(-1) === first && isRead(following) && following !== first) return 'separate_turns';
+  return first === 'snapshot' ? 'snapshot_only' : 'read_page_only';
+}
+
+function countObservationPatterns(runs) {
+  const counts = Object.fromEntries(FIRST_OBSERVATION_PATTERNS.map((pattern) => [pattern, 0]));
+  for (const run of runs) counts[run.first_observation_pattern]++;
+  return counts;
+}
+
 function chromeVersion() {
   try {
     return execFileSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--version'], {
@@ -439,11 +466,28 @@ function median(arr) {
   return s.length % 2 ? +s[mid].toFixed(1) : +((s[mid - 1] + s[mid]) / 2).toFixed(1);
 }
 
-function levelPrompt(levelId, tabId, extra = {}) {
+export function summarizeObservationRuns(runs) {
+  const wallTimes = runs.map((run) => run.wall_ms).sort((left, right) => left - right);
+  const sum = (key) => runs.reduce((total, run) => total + run[key], 0);
+  return {
+    first_observation_pattern_counts: countObservationPatterns(runs),
+    sum_prompt_tokens: sum('prompt_tokens'),
+    sum_completion_tokens: sum('completion_tokens'),
+    sum_total_tokens: sum('total_tokens'),
+    sum_turns: sum('llm_turns'),
+    sum_wall_ms: +sum('wall_ms').toFixed(1),
+    p95_wall_ms: wallTimes[Math.ceil(wallTimes.length * 0.95) - 1] ?? null,
+  };
+}
+
+export function levelPrompt(levelId, tabId, extra = {}) {
   const grouping = ENABLE_BATCH
     ? 'Combine consecutive same-page actions via fill_form or batch. Use include_snapshot=true on batch when you need the resulting DOM, and capture=true on intermediate read steps.'
     : 'Use the individual tools available.';
-  const base = `You are operating tabId=${tabId} via Tabbeam browser tools. Complete the challenge described on the page until you see a "PASS:" status message (or confirm it is impossible with the available tools). Do NOT fabricate success; actually interact with the page and submit through its UI. Tabbeam v1.5 opens your fixture with navigate(wait_until="domcontentloaded", wait_for="body"). ${grouping} Prefer compact snapshot or scoped read_page for ordinary DOM, avoid screenshots. Use wait(selector/text) for readiness, scroll(until_selector) for lazy lists, and click's opened_tabs receipt for new tabs.`;
+  const firstObservation = ENABLE_FUSE_FIRST_OBSERVATION
+    ? ' Only if the initial task needs both actionable @e refs and full page text, use one batch with snapshot and read_page (capture: true on both steps). If you need only one, call that tool alone.'
+    : '';
+  const base = `You are operating tabId=${tabId} via Tabbeam browser tools. Complete the challenge described on the page until you see a "PASS:" status message (or confirm it is impossible with the available tools). Do NOT fabricate success; actually interact with the page and submit through its UI. Tabbeam v1.5 opens your fixture with navigate(wait_until="domcontentloaded", wait_for="body"). ${grouping} Prefer compact snapshot or scoped read_page for ordinary DOM, avoid screenshots. Use wait(selector/text) for readiness, scroll(until_selector) for lazy lists, and click's opened_tabs receipt for new tabs.${firstObservation}`;
   const extras = {
     L1_long_form: 'Read the full profile brief on the page. Fill every field (including conditional enterprise and invoice fields that appear after selecting enterprise / checking need_invoice). Submit once with the initial coupon code DRAFT-ERR first so the server records the validation error, then read the error message, update coupon_code accordingly, and submit again.',
     L2_controlled_input: 'Fill all 4 controlled fields (#ctrl-title, #ctrl-code, #ctrl-priority, #ctrl-notes) so that real input/change events update internal state, then click #l2-submit.',
@@ -524,6 +568,7 @@ async function runAiLevel(levelId, srv, run, sessionId) {
   let stopReason = 'unknown';
   let finalText = '';
   let llmError = null;
+  const toolTurns = [];
   const attachedExtraTabs = new Set();
   const allowedTabs = new Set();
   const detailUrl = srv.levelUrl('L7_new_tab_detail', run.runId);
@@ -615,6 +660,8 @@ async function runAiLevel(levelId, srv, run, sessionId) {
         break;
       }
 
+      const turnCalls = [];
+      toolTurns.push(turnCalls);
       for (const tc of toolCalls) {
         const name = tc.function?.name;
         let args = {};
@@ -652,6 +699,10 @@ async function runAiLevel(levelId, srv, run, sessionId) {
           resultPayload = { ok: false, error: 'Policy block: direct fetch()/shadow bypass is forbidden; interact with page UI.' };
         } else {
           const r = await tb.call(name, args, { timeoutMs: toolTimeout });
+          const steps = name === 'batch' && !r.ok
+            ? r.data?.steps?.map((step) => step.action) ?? r.steps.slice(0, r.completed)
+            : r.steps;
+          turnCalls.push({ action: r.action, steps });
           resultPayload = r.ok ? { ok: true, data: r.data } : { ok: false, error: r.error };
           if (name === 'list_browser_tabs' && r.ok) {
             for (const tab of r.data.tabs) {
@@ -731,6 +782,8 @@ async function runAiLevel(levelId, srv, run, sessionId) {
     prompt_tokens: promptTokens,
     completion_tokens: completionTokens,
     total_tokens: totalTokens,
+    fuse_first_observation: ENABLE_FUSE_FIRST_OBSERVATION,
+    first_observation_pattern: classifyFirstObservationPattern(toolTurns),
     ...tb.summary(),
     server_attempts: grade?.attempts ?? 0,
     server_rejected: grade?.rejectedAttempts ?? 0,
@@ -756,6 +809,7 @@ async function main() {
     post_action_diff: ENABLE_POST_ACTION_DIFF,
     no_diff_prompt: ENABLE_NO_DIFF_PROMPT,
     prune_history: ENABLE_PRUNE_HISTORY,
+    fuse_first_observation: ENABLE_FUSE_FIRST_OBSERVATION,
     cursor: CURSOR,
     foreground: process.env.TABBEAM_CHALLENGE_FOREGROUND === '1',
     navigate: { wait_until: 'domcontentloaded', wait_for: 'body' },
@@ -779,7 +833,7 @@ async function main() {
           const tag = res.passed ? 'PASS' : 'FAIL';
           const reason = res.passed ? '' : ` | stop=${res.stop_reason} err=${res.server_error || res.llm_error || res.failed_calls?.[0]?.error || res.final_text.slice(0, 80)}`;
           console.log(
-            `  [${tag}] ${lvl.id.padEnd(24)} ${String(res.wall_ms).padStart(7)} ms | turns=${String(res.llm_turns).padStart(2)} | calls=${String(res.call_count).padStart(2)} | tok=${String(res.total_tokens).padStart(6)}${reason}`
+            `  [${tag}] ${lvl.id.padEnd(24)} ${String(res.wall_ms).padStart(7)} ms | turns=${String(res.llm_turns).padStart(2)} | calls=${String(res.call_count).padStart(2)} | tok=${String(res.total_tokens).padStart(6)} | fuse=${res.fuse_first_observation} first=${res.first_observation_pattern}${reason}`
           );
         }
       });
@@ -802,6 +856,8 @@ async function main() {
         median_llm_turns: median(arr.map((x) => x.llm_turns)),
         median_calls: median(arr.map((x) => x.call_count)),
         median_total_tokens: median(arr.map((x) => x.total_tokens)),
+        fuse_first_observation: ENABLE_FUSE_FIRST_OBSERVATION,
+        first_observation_pattern_counts: countObservationPatterns(arr),
         median_tool_bytes: median(arr.map((x) => x.response_bytes)),
         sample_stop_reason: arr[0]?.stop_reason || null,
         sample_server_error: arr.find((x) => !x.passed)?.server_error || null,
@@ -811,6 +867,8 @@ async function main() {
     });
 
     const totalPassedAllRounds = summary.filter((s) => s.rounds === ROUNDS && s.pass_count === ROUNDS).length;
+    const allRuns = targetLevels.flatMap((level) => perLevelRuns[level.id]);
+    const observationSummary = summarizeObservationRuns(allRuns);
     const output = {
       env,
       totals: {
@@ -818,6 +876,8 @@ async function main() {
         levels_passed_all_rounds: totalPassedAllRounds,
         levels_any_pass: summary.filter((s) => s.pass_count > 0).length,
         sum_total_tokens_r1: targetLevels.reduce((acc, l) => acc + (perLevelRuns[l.id][0]?.total_tokens || 0), 0),
+        fuse_first_observation: ENABLE_FUSE_FIRST_OBSERVATION,
+        ...observationSummary,
       },
       cleanup_check: cleanup,
       round_metrics: rounds,
@@ -828,6 +888,7 @@ async function main() {
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     fs.writeFileSync(OUT, JSON.stringify(output, null, 2) + '\n');
     console.log(`\nAI Summary: ${totalPassedAllRounds}/${summary.length} passed | total_tokens(r1)=${output.totals.sum_total_tokens_r1} | cleanup=${JSON.stringify(cleanup)}`);
+    console.log(`First observation: fuse=${ENABLE_FUSE_FIRST_OBSERVATION} ${JSON.stringify(observationSummary)}`);
     console.log(`Saved: ${OUT}`);
   }
 }

@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyPostActionDiffDefault, applySnapshotDeltaDefault, pruneStaleObservations } from '../scripts/challenge/run_ai.mjs';
+import {
+  applyPostActionDiffDefault,
+  applySnapshotDeltaDefault,
+  classifyFirstObservationPattern,
+  levelPrompt,
+  pruneStaleObservations,
+  summarizeObservationRuns,
+} from '../scripts/challenge/run_ai.mjs';
 
 const tabs = new Map();
 let scriptOverride;
@@ -39,6 +46,58 @@ globalThis.document = { documentElement: {}, body: {}, querySelector: () => null
 globalThis.window = { __tabbeamRefs: new Map() };
 
 const { __test } = await import('../extension/background.js');
+
+test('fuse-first-observation prompt guidance is opt-in and conditional', async () => {
+  const disabled = levelPrompt('L1_long_form', 1);
+  assert.doesNotMatch(disabled, /one batch with snapshot and read_page/);
+  const previousLength = process.argv.length;
+  process.argv.push('--fuse-first-observation');
+  try {
+    const runner = await import('../scripts/challenge/run_ai.mjs?fuse');
+    const enabled = runner.levelPrompt('L1_long_form', 1);
+    assert.match(enabled, /Only if .*both actionable @e refs and full page text/);
+    assert.match(enabled, /one batch with snapshot and read_page \(capture: true on both steps\)/);
+    assert.match(enabled, /only one, call that tool alone/);
+    process.argv.push('--no-batch');
+    const noBatch = await import('../scripts/challenge/run_ai.mjs?noBatch');
+    assert.doesNotMatch(noBatch.levelPrompt('L1_long_form', 1), /one batch with snapshot and read_page/);
+  } finally {
+    process.argv.length = previousLength;
+  }
+});
+
+test('first observation pattern classifier separates fused, split, and single observations', () => {
+  const snapshot = { action: 'snapshot' };
+  const read = { action: 'read_page' };
+  const click = { action: 'click' };
+  const batch = (...steps) => ({ action: 'batch', steps });
+  const fused = batch('snapshot', 'read_page');
+  assert.equal(classifyFirstObservationPattern([[fused]]), 'fused_batch');
+  assert.equal(classifyFirstObservationPattern([[snapshot], [read]]), 'separate_turns');
+  assert.equal(classifyFirstObservationPattern([[read], [snapshot]]), 'separate_turns');
+  assert.equal(classifyFirstObservationPattern([[snapshot], [batch('click')], [read]]), 'snapshot_only');
+  assert.equal(classifyFirstObservationPattern([[read], [click]]), 'read_page_only');
+  assert.equal(classifyFirstObservationPattern([[snapshot, read]]), 'other');
+  assert.equal(classifyFirstObservationPattern([[batch('read_page'), batch('snapshot')]]), 'other');
+  assert.equal(classifyFirstObservationPattern([[click], [fused]]), 'other');
+  assert.equal(classifyFirstObservationPattern([[click]]), 'none');
+  assert.equal(classifyFirstObservationPattern([]), 'none');
+});
+
+test('observation totals count every level run and use nearest-rank wall time p95', () => {
+  const runs = Array.from({ length: 20 }, (_, index) => ({
+    first_observation_pattern: index % 2 ? 'separate_turns' : 'fused_batch',
+    prompt_tokens: 10, completion_tokens: 2, total_tokens: 12, llm_turns: 3, wall_ms: 20 - index,
+  }));
+  assert.deepEqual(summarizeObservationRuns(runs), {
+    first_observation_pattern_counts: {
+      fused_batch: 10, separate_turns: 10, snapshot_only: 0, read_page_only: 0, none: 0, other: 0,
+    },
+    sum_prompt_tokens: 200, sum_completion_tokens: 40, sum_total_tokens: 240,
+    sum_turns: 60, sum_wall_ms: 210, p95_wall_ms: 19,
+  });
+  assert.equal(summarizeObservationRuns([]).p95_wall_ms, null);
+});
 
 function lines(phase) {
   if (phase === 3) return Array.from({ length: 10 }, (_, index) => `@e${index + 1} [button] Replaced ${index + 1}`).join('\n');
