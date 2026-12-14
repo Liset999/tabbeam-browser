@@ -1,12 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import {
   applyPostActionDiffDefault,
   applyScrollProgressGrace,
   applySnapshotDeltaDefault,
-  ENABLE_FUSE_FIRST_OBSERVATION,
   SCROLL_PROGRESS_GRACE_MODE,
   classifyFirstObservationPattern,
   buildDiagnosticTurn,
@@ -54,39 +51,23 @@ globalThis.window = { __tabbeamRefs: new Map() };
 
 const { __test } = await import('../extension/background.js');
 
-test('conditional first-observation fusion defaults on and respects opt-out and no-batch', async () => {
-  const guidance = ' Only if the initial task needs both actionable @e refs and full page text, use one batch with snapshot and read_page (capture: true on both steps). If you need only one, call that tool alone.';
-  const baseline = levelPrompt('L1_long_form', 1);
-  assert.equal(ENABLE_FUSE_FIRST_OBSERVATION, true);
-  assert.ok(baseline.includes(guidance));
+test('fuse-first-observation prompt guidance is opt-in and conditional', async () => {
+  const disabled = levelPrompt('L1_long_form', 1);
+  assert.doesNotMatch(disabled, /one batch with snapshot and read_page/);
   const previousLength = process.argv.length;
+  process.argv.push('--fuse-first-observation');
   try {
-    for (const [flags, enabled] of [
-      [['--no-fuse-first-observation'], false],
-      [['--fuse-first-observation'], true],
-      [['--no-batch'], false],
-      [['--no-batch', '--fuse-first-observation'], false],
-    ]) {
-      process.argv.length = previousLength;
-      process.argv.push(...flags);
-      const runner = await import(`../scripts/challenge/run_ai.mjs?${flags.join('&')}`);
-      const prompt = runner.levelPrompt('L1_long_form', 1);
-      assert.equal(runner.ENABLE_FUSE_FIRST_OBSERVATION, enabled, flags.join(' '));
-      assert.equal(prompt.includes(guidance), enabled, flags.join(' '));
-      if (!flags.includes('--no-batch')) assert.equal(prompt, enabled ? baseline : baseline.replace(guidance, ''));
-    }
+    const runner = await import('../scripts/challenge/run_ai.mjs?fuse');
+    const enabled = runner.levelPrompt('L1_long_form', 1);
+    assert.match(enabled, /Only if .*both actionable @e refs and full page text/);
+    assert.match(enabled, /one batch with snapshot and read_page \(capture: true on both steps\)/);
+    assert.match(enabled, /only one, call that tool alone/);
+    process.argv.push('--no-batch');
+    const noBatch = await import('../scripts/challenge/run_ai.mjs?noBatch');
+    assert.doesNotMatch(noBatch.levelPrompt('L1_long_form', 1), /one batch with snapshot and read_page/);
   } finally {
     process.argv.length = previousLength;
   }
-});
-
-test('conflicting first-observation switches fail before challenge startup', () => {
-  const runner = fileURLToPath(new URL('../scripts/challenge/run_ai.mjs', import.meta.url));
-  const result = spawnSync(process.execPath, [runner, '--fuse-first-observation', '--no-fuse-first-observation'], {
-    encoding: 'utf8', env: { ...process.env, TABBEAM_BROWSER_URL: 'invalid:' },
-  });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /Use only one of --fuse-first-observation and --no-fuse-first-observation/);
 });
 
 test('scroll progress grace distinguishes native defaults, disabled on all levels and forced on L4', async () => {
