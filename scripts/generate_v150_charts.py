@@ -98,9 +98,9 @@ def render_ablation(lang="zh"):
         else "Tabbeam Browser v1.5.0 — 17-Level AI Benchmark & Combined-Stack Ablation"
     )
     main_sub = (
-        "模型: qy-ai/qy-deepseek-flash · 6 轮交错对照 A1→B1→B2→A2→A3→B3 · 9/9 晋级门槛全过 · 0 泄漏"
+        "模型: DeepSeek-V4.1-Flash-1017 · 6 轮交错对照 A1→B1→B2→A2→A3→B3 · 9/9 晋级门槛全过 · 0 泄漏"
         if is_zh
-        else "Model: qy-ai/qy-deepseek-flash · 6-round interleaved A/B (A1→B1→B2→A2→A3→B3) · 9/9 gates passed · 0 leaks"
+        else "Model: DeepSeek-V4.1-Flash-1017 · 6-round interleaved A/B (A1→B1→B2→A2→A3→B3) · 9/9 gates passed · 0 leaks"
     )
     fig.text(0.04, 0.945, main_title, fontsize=17.5, fontweight="bold", color=TEXT)
     fig.text(0.04, 0.912, main_sub, fontsize=10.5, color=TEXT_MUTED)
@@ -117,7 +117,7 @@ def render_ablation(lang="zh"):
         "Browser MCP (16/17)",
         "Playwright (16/17)",
         "ego-browser (16/17)",
-        ("Tabbeam v1.5.0 均值 (51/51)" if is_zh else "Tabbeam v1.5.0 Avg (51/51)"),
+        ("Tabbeam v1.5.0 3轮均值 (17/17)" if is_zh else "Tabbeam v1.5.0 3-run Avg (17/17)"),
         ("Tabbeam v1.5.0 最佳 B1 (17/17)" if is_zh else "Tabbeam v1.5.0 Best B1 (17/17)"),
     ]
     vals_a = [512.4, 424.3, 414.3, 312.7, 291.0, 266.2]
@@ -136,7 +136,7 @@ def render_ablation(lang="zh"):
         ax.text(v + 8, bar.get_y() + bar.get_height() / 2, f"{v:.1f}k", va="center", ha="left", fontsize=9.2, fontweight=weight, color=col)
     ax.text(
         0.98, 0.08,
-        ("唯一 51/51 全通 · 最低 Token" if is_zh else "Only 51/51 (100%) · Lowest Tokens"),
+        ("唯一连续 3 轮 17/17 全通 · 最低 Token" if is_zh else "Only 17/17 (3/3 runs) · Lowest Tokens"),
         transform=ax.transAxes,
         fontsize=8.6, fontweight="bold", color=BLUE_SOFT,
         ha="right", va="bottom",
@@ -149,7 +149,7 @@ def render_ablation(lang="zh"):
     style_ax(
         ax,
         "B. 6 轮交错组合栈 A/B 总览（B 相对 A 降幅）" if is_zh else "B. 6-Round Combined-Stack A/B (Arm B vs Arm A)",
-        "Arm A 关闭优化 (50/51) vs Arm B v1.5.0 默认栈 (51/51)" if is_zh else "Arm A opt-in off (50/51) vs Arm B v1.5.0 default (51/51)",
+        "Arm A 关闭优化 (50/51 关次) vs Arm B v1.5.0 默认栈 (17/17×3轮)" if is_zh else "Arm A opt-in off (50/51) vs Arm B v1.5.0 default (17/17 × 3 runs)",
     )
     metrics_b = [
         ("总 Tokens" if is_zh else "Total Tokens"),

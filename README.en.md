@@ -35,7 +35,7 @@ Everyday DOM reads and form fills run via `chrome.scripting` (**no yellow debugg
 
 ![Tabbeam Browser v1.5.0 Lightweight Footprint and Real-Web Hardening](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.0-overview.en.png)
 
-- **100% Pass & Lowest Tokens on the 17-Level AI Challenge**: Across 6 interleaved A/B rounds (`qy-ai/qy-deepseek-flash`, `--cursor on --post-action-diff`), the `v1.5.0` default stack achieved **51/51 (100%)**, **0 leaks, 0 timeouts, 0 `max_turns`**, averaging **291.0k tokens / 69.7 turns** per 17-level run (best run **266.2k tokens**, zero-flag default smoke **67 turns**). Versus the opt-out baseline: **-34.32% tokens**, **-37.43% turns**, **-24.51% p95 latency**, passing 9/9 promotion gates.
+- **17/17 Across 3 Consecutive Runs & Lowest Tokens**: Across 6 interleaved A/B rounds (`DeepSeek-V4.1-Flash-1017`, `--cursor on --post-action-diff`, 3 runs × 17 levels per arm), the `v1.5.0` default stack achieved **17/17 on all 3/3 runs (51/51 level-runs)** with **0 leaks, 0 timeouts, 0 `max_turns`**, averaging **291.0k tokens / 69.7 turns** per 17-level run (best run **266.2k tokens**, zero-flag default smoke **67 turns**). Versus the opt-out baseline: **-34.32% tokens**, **-37.43% turns**, **-24.51% p95 latency**, passing 9/9 promotion gates.
 - **14×–26× Lighter Footprint + 10-Agent Isolation**: 10 concurrent agents sharing one daily Chrome profile completed **10/10 in 2.044s** with **0 cross-session pollution**, **0 leaks**, and **50.7 MB** daemon RSS (1 process).
 - **Real-Web Hardening & macOS Lock-Screen Resilience**: `bilibili.com` hidden-tab `scroll` dropped from `1,673ms → 29ms` (**57.7× faster**); `github.com/trending` Shadow DOM `snapshot` (1,389 candidates) dropped from `2,749ms → 455ms` (**6.0× faster**). Under a real macOS locked screen (`CGSSessionScreenIsLocked=true`, where GUI automation is completely blocked), `vercel.com`, `github.com/trending`, and `bilibili.com` passed **3/3** (`199–849ms` screenshots, **0 leaks**).
 
@@ -50,7 +50,7 @@ Everyday DOM reads and form fills run via `chrome.scripting` (**no yellow debugg
 | No yellow debugger banner on DOM ops | **Clean** (on-demand CDP) | Separate window | Always attached | Separate window | Always attached |
 | Single-Chrome multi-agent isolation | **10/10 zero cross-talk** | Multiple instances | Shared state | Heavy windows | Single session |
 | macOS locked-screen / background execution | **3/3 real sites pass** | Headless / login gap | Throttled | Foreground-bound | Throttled |
-| 17-Level AI Pass & Tokens (DeepSeek) | **51/51 (291.0k avg / 266.2k best)** | 16/17 (414.3k) | 16/17 (512.4k) | 16/17 (312.7k) | 16/17 (424.3k) |
+| 17-Level AI Pass & Tokens (DeepSeek) | **17/17 × 3 runs (291.0k avg / 266.2k best)** | 16/17 (414.3k) | 16/17 (512.4k) | 16/17 (312.7k) | 16/17 (424.3k) |
 
 ---
 
@@ -209,7 +209,7 @@ tabbeam-browser bench                     # Run local latency & payload benchmar
 
 | Tool | Scripted (3 runs) | Scripted Median Time | Scripted Payload | AI Pass | AI Total Tokens |
 |---|---:|---:|---:|---:|---:|
-| **Tabbeam Browser v1.5.0** | **17/17 (3/3 runs)** | **15,232.2 ms** | **45.0 KB (1.0×)** | **51/51 (100%)** | **291,000 avg / 266,172 best** |
+| **Tabbeam Browser v1.5.0** | **17/17 (3/3 runs)** | **15,232.2 ms** | **45.0 KB (1.0×)** | **17/17 (3/3 runs)** | **291,000 avg / 266,172 best** |
 | **ego-browser** | 17/17 | 18,036.2 ms | 452.9 KB (10.1×) | 16/17 | 312,698 |
 | **Playwright** | 16/17 | 9,954.1 ms | 247.4 KB (5.5×) | 16/17 | 414,309 |
 | **Chrome DevTools MCP** | 14/17 | 37,959.8 ms | 574.3 KB (12.8×) | 16/17 | 512,410 |
