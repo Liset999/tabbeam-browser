@@ -1023,10 +1023,16 @@ function computeSnapshotDelta(tabId, snap, ariaMode, scrollY, enabled, forcedFul
     ...(snap.canvas_detected ? { canvas_detected: snap.canvas_detected } : {}),
   };
 }
+function refreshWriteSnapshot(tabId, sessionName) {
+  return executeCommand('snapshot', { tabId, delta: false, interactive: true, max_nodes: 400 }, sessionName);
+}
+async function ensureWriteBaseline(tabId, sessionName) {
+  if (!snapshotStates.has(tabId)) await refreshWriteSnapshot(tabId, sessionName).catch(() => null);
+}
 async function observeWriteChanges(tabId, sessionName) {
   const previous = snapshotStates.get(tabId);
   try {
-    const snap = await executeCommand('snapshot', { tabId, delta: false, max_nodes: 400, interactive: true }, sessionName);
+    await refreshWriteSnapshot(tabId, sessionName);
     const current = snapshotStates.get(tabId);
     if (!previous) return { baseline_initialized: true };
     if (!current) return { unchanged: true };
@@ -1780,6 +1786,7 @@ async function executeCommand(action, args, sessionName) {
       }
       const tabId = getTargetTabId(sessionName, args);
       const tab = await ensureTabExists(tabId);
+      if (args.observe_changes === true) await ensureWriteBaseline(tabId, sessionName);
       const beforeTabs = await chrome.tabs.query({}).catch(() => []);
       const beforeTabIds = new Set(beforeTabs.map((t) => t?.id).filter((id) => id != null));
       const createdTabs = new Map();
@@ -1900,6 +1907,7 @@ async function executeCommand(action, args, sessionName) {
       if (args.value === undefined) throw missingParameterError('Missing required parameter: value for fill');
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
+      if (args.observe_changes === true) await ensureWriteBaseline(tabId, sessionName);
       await maybeRenderAiCursor(tabId, args, sessionName, 'Filling...');
       const valStr = String(args.value ?? '');
       let fillOutcome;
@@ -2014,6 +2022,7 @@ async function executeCommand(action, args, sessionName) {
       await ensureTabExists(tabId);
       const rawFields = Array.isArray(args.fields) ? args.fields : (Array.isArray(args.elements) ? args.elements : []);
       if (!rawFields.length) throw new Error('fill_form requires a non-empty fields array');
+      if (args.observe_changes === true) await ensureWriteBaseline(tabId, sessionName);
       await maybeRenderAiCursor(tabId, args, sessionName, 'Filling...', { selector: rawFields[0]?.selector });
       const stopOnError = args.stop_on_error !== false;
       const canFastSingleCall = rawFields.every((f) => {

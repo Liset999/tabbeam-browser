@@ -1,7 +1,15 @@
 export function findDeep(rootNode, sel) {
+  const shadowHostTags = new Set([
+    'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'BODY', 'DIV', 'FOOTER', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+    'HEADER', 'MAIN', 'NAV', 'P', 'SECTION', 'SPAN',
+  ]);
   const getShadowRoot = (el) => {
     if (!el || el.nodeType !== 1) return null;
-    if (el.shadowRoot) return el.shadowRoot;
+    const openRoot = el.shadowRoot;
+    if (openRoot) return openRoot;
+    if (el.namespaceURI === 'http://www.w3.org/2000/svg') return null;
+    const tag = el.tagName || '';
+    if (!tag.includes('-') && !shadowHostTags.has(tag)) return null;
     try {
       if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
         return chrome.dom.openOrClosedShadowRoot(el) || null;
@@ -187,9 +195,17 @@ export function pageSnapshot(targetRef, ariaMode, scopeSelector, options = {}) {
   const collapseRepeats = Boolean(options?.collapseRepeats);
   const maxDepth = Number.isInteger(options?.depth) && options.depth >= 0 ? options.depth : null;
 
+  const shadowHostTags = new Set([
+    'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'BODY', 'DIV', 'FOOTER', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+    'HEADER', 'MAIN', 'NAV', 'P', 'SECTION', 'SPAN',
+  ]);
   const getShadowRoot = (el) => {
     if (!el || el.nodeType !== 1) return null;
-    if (el.shadowRoot) return el.shadowRoot;
+    const openRoot = el.shadowRoot;
+    if (openRoot) return openRoot;
+    if (el.namespaceURI === 'http://www.w3.org/2000/svg') return null;
+    const tag = el.tagName || '';
+    if (!tag.includes('-') && !shadowHostTags.has(tag)) return null;
     try {
       if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
         return chrome.dom.openOrClosedShadowRoot(el) || null;

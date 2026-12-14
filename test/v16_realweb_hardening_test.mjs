@@ -419,6 +419,60 @@ test('pageSnapshot uses native selector queries across nested Shadow DOM and ski
   }
 });
 
+test('serialized pageSnapshot and findDeep probe only eligible closed shadow hosts', () => {
+  const saved = { document: globalThis.document, window: globalThis.window, location: globalThis.location, Element: globalThis.Element };
+  const probes = new Set();
+  const closed = new Map();
+  class FakeElement {
+    constructor(tagName, textContent = '') {
+      this.nodeType = 1;
+      this.tagName = tagName;
+      this.textContent = textContent;
+      this.children = [];
+    }
+    querySelectorAll(selector) {
+      if (selector === '*') return this.children;
+      return this.children.filter((child) => child.tagName === 'BUTTON' && selector.includes('button'));
+    }
+    querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+    getAttribute() { return null; }
+    getClientRects() { return [1]; }
+  }
+  const root = (...children) => Object.assign(new FakeElement(), { nodeType: 11, children });
+  const body = new FakeElement('BODY');
+  const panel = new FakeElement('X-PANEL');
+  const div = new FakeElement('DIV');
+  const action = new FakeElement('BUTTON', 'Closed action');
+  closed.set(div, root(panel));
+  closed.set(panel, root(action));
+  const open = new FakeElement('X-OPEN');
+  open.shadowRoot = root(new FakeElement('BUTTON', 'Open action'));
+  body.children = [
+    ...['A', 'BUTTON', 'LI', 'TD'].map((tag) => new FakeElement(tag)),
+    ...['svg', 'path', 'x-shape'].map((tag) => Object.assign(new FakeElement(tag), { namespaceURI: 'http://www.w3.org/2000/svg' })),
+    div, open,
+  ];
+  const previousDom = chromeMock.dom;
+  chromeMock.dom = { openOrClosedShadowRoot(element) { probes.add(element.tagName); return closed.get(element); } };
+  globalThis.Element = FakeElement;
+  globalThis.document = { body, querySelectorAll: () => [] };
+  globalThis.window = { getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }) };
+  globalThis.location = { href: 'https://example.test/shadow' };
+  try {
+    const snapshot = new Function(`return (${__test.pageSnapshot})`)()(null, true, null);
+    assert.match(snapshot.tree_text, /Closed action/);
+    assert.match(snapshot.tree_text, /Open action/);
+    assert.deepEqual(probes, new Set(['BODY', 'DIV', 'X-PANEL']));
+    probes.clear();
+    const find = new Function(`return (${__test.findDeep})`)();
+    assert.equal(find(body, 'role=button[name="Closed action"]'), action);
+    assert.deepEqual(probes, new Set(['BODY', 'DIV', 'X-PANEL']));
+  } finally {
+    chromeMock.dom = previousDom;
+    Object.assign(globalThis, saved);
+  }
+});
+
 test('multi-frame snapshot always returns aggregated candidates_total', async () => {
   tabs.set(41, { id: 41, url: 'https://example.test/frames', title: 'Frames', active: true, windowId: 1 });
   __test.sessions.set('frame-candidates-test', { currentTabId: 41, groupId: null, workId: 'frames', tabs: new Map([[41, { borrowed: true }]]) });
@@ -532,6 +586,80 @@ test('observe_changes keeps labeled interactive additions and filters icon noise
     scriptOverride = null;
     __test.snapshotStates.delete(tab.id);
     __test.sessions.delete('observe-interactive-test');
+    tabs.delete(tab.id);
+  }
+});
+
+for (const [action, helper, args] of [
+  ['click', 'pageResolveClick', { selector: '#search' }],
+  ['fill', 'pageResolveFill', { selector: '#search', value: 'Wiki' }],
+  ['fill_form', 'pageFillFormLocal', { fields: [{ selector: '#search', value: 'Wiki' }] }],
+]) {
+  test(`${action} observes additions on the first write and reuses the baseline thereafter`, async () => {
+    const tab = { id: 43, url: 'https://example.test/search', title: 'Search', active: true, windowId: 1 };
+    const session = `first-write-${action}`;
+    tabs.set(tab.id, tab);
+    __test.sessions.set(session, { currentTabId: tab.id, tabs: new Map([[tab.id, { borrowed: true }]]) });
+    const events = [];
+    const rows = ['@e1 [textbox] Search'];
+    scriptOverride = async ({ func, args: injected }) => {
+      if (func.name === 'pageSnapshot') {
+        events.push(['snapshot', injected[3].interactive, injected[3].max_nodes]);
+        return [{ frameId: 0, result: { url: tab.url, title: tab.title, tree_text: rows.join('\n'), frames: [] } }];
+      }
+      if (func.name === helper) {
+        events.push(action);
+        if (rows.length === 1) rows.push('@e2 [option] Wikipedia');
+        return [{ frameId: 0, result: { success: true, ok: true, results: [{ ok: true }] } }];
+      }
+      return [{ frameId: 0, result: { scrollY: 0 } }];
+    };
+    try {
+      const write = () => __test.executeCommand(action, { ...args, tabId: tab.id, observe_changes: true, cursor: false }, session);
+      const snapshot = ['snapshot', true, 400];
+      const first = await write();
+      assert.deepEqual(events, [snapshot, action, snapshot]);
+      assert.deepEqual(first.state_changes.added, ['@e2 [option] Wikipedia']);
+      assert.equal(first.state_changes.baseline_initialized, undefined);
+      events.length = 0;
+      assert.deepEqual((await write()).state_changes, { unchanged: true });
+      assert.deepEqual(events, [action, snapshot]);
+    } finally {
+      scriptOverride = null;
+      __test.snapshotStates.delete(tab.id);
+      __test.sessions.delete(session);
+      tabs.delete(tab.id);
+    }
+  });
+}
+
+test('fill skips unrequested snapshots and still writes if the initial baseline fails', async () => {
+  const tab = { id: 44, url: 'https://example.test/search', title: 'Search', active: true, windowId: 1 };
+  const session = 'baseline-failure';
+  tabs.set(tab.id, tab);
+  __test.sessions.set(session, { currentTabId: tab.id, tabs: new Map([[tab.id, { borrowed: true }]]) });
+  let snapshots = 0;
+  let writes = 0;
+  scriptOverride = async ({ func }) => {
+    if (func.name === 'pageSnapshot') {
+      if (++snapshots === 1) throw new Error('Baseline unavailable');
+      return [{ frameId: 0, result: { url: tab.url, title: tab.title, tree_text: '@e1 [textbox] Search' } }];
+    }
+    if (func.name === 'pageResolveFill') writes++;
+    return [{ frameId: 0, result: { success: true } }];
+  };
+  try {
+    const args = { tabId: tab.id, selector: '#search', value: 'Wiki', cursor: false };
+    await __test.executeCommand('fill', args, session);
+    assert.equal(snapshots, 0);
+    const result = await __test.executeCommand('fill', { ...args, observe_changes: true }, session);
+    assert.equal(writes, 2);
+    assert.equal(snapshots, 2);
+    assert.deepEqual(result.state_changes, { baseline_initialized: true });
+  } finally {
+    scriptOverride = null;
+    __test.snapshotStates.delete(tab.id);
+    __test.sessions.delete(session);
     tabs.delete(tab.id);
   }
 });
