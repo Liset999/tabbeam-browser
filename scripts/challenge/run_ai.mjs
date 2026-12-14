@@ -28,7 +28,10 @@ const ENABLE_POST_ACTION_DIFF = process.argv.includes('--post-action-diff');
 const ENABLE_NO_DIFF_PROMPT = process.argv.includes('--no-diff-prompt');
 const ENABLE_PRUNE_HISTORY = process.argv.includes('--prune-history');
 const ENABLE_DELTA = process.argv.includes('--delta') && !ENABLE_POST_ACTION_DIFF;
-const ENABLE_FUSE_FIRST_OBSERVATION = ENABLE_BATCH && argv.includes('--fuse-first-observation');
+if (argv.includes('--fuse-first-observation') && argv.includes('--no-fuse-first-observation')) {
+  throw new Error('Use only one of --fuse-first-observation and --no-fuse-first-observation');
+}
+export const ENABLE_FUSE_FIRST_OBSERVATION = ENABLE_BATCH && !argv.includes('--no-fuse-first-observation');
 if (argv.includes('--no-scroll-progress-grace') && argv.includes('--scroll-progress-grace')) {
   throw new Error('Use only one of --no-scroll-progress-grace and --scroll-progress-grace');
 }
