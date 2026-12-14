@@ -1,0 +1,112 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to package and publish (e.g. v1.5.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Resolve release tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag: $TAG" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+          cache: npm
+
+      - name: Verify package.json and extension manifest match tag
+        env:
+          EXPECTED_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const expected = process.env.EXPECTED_VERSION;
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+            const ext = JSON.parse(fs.readFileSync("extension/manifest.json", "utf8")).version;
+            if (pkg !== expected || ext !== expected) {
+              console.error(`Version mismatch: tag=${expected}, package.json=${pkg}, extension=${ext}`);
+              process.exit(1);
+            }
+            console.log(`Verified version ${expected}`);
+          '
+
+      - name: Install dependencies and run tests
+        run: |
+          npm ci
+          npm test
+
+      - name: Build clean runtime release zip from npm pack
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          TGZ="tabbeam-browser-${VERSION}.tgz"
+          ZIP="tabbeam-browser-${TAG}.zip"
+          npm pack
+          rm -rf dist-zip
+          mkdir -p dist-zip/tabbeam-browser
+          tar -xzf "$TGZ" -C dist-zip/tabbeam-browser --strip-components=1
+          (cd dist-zip && zip -rq "../${ZIP}" tabbeam-browser)
+          ls -lh "$ZIP"
+
+      - name: Create or update GitHub Release with runtime zip
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          ZIP="tabbeam-browser-${TAG}.zip"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP" --clobber
+          else
+            gh release create "$TAG" "$ZIP" --title "Tabbeam Browser ${TAG}" --generate-notes
+          fi
+
+      - name: Publish to npm (OIDC Trusted Publishing or NPM_TOKEN)
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          if npm view "tabbeam-browser@${VERSION}" version >/dev/null 2>&1; then
+            echo "tabbeam-browser@${VERSION} is already published on npm; skipping."
+            exit 0
+          fi
+          if [ -n "$NPM_TOKEN" ]; then
+            export NODE_AUTH_TOKEN="$NPM_TOKEN"
+            npm publish --provenance --access public
+          else
+            rm -f "$NPM_CONFIG_USERCONFIG" ~/.npmrc
+            npm install -g npm@latest
+            npm publish --provenance --access public
+          fi
