@@ -1,8 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Tabbeam Browser",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Lightweight local browser bridge locked to this Chrome profile. Zero tab-group clutter, zero permission popups.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "permissions": [
     "tabs",
     "tabGroups",
@@ -21,6 +27,11 @@
   },
   "action": {
     "default_title": "Tabbeam Browser",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
   }
 }

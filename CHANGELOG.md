@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.1 - 2026-12-14
+
+### Changed
+
+- Added official `16/32/48/128px` Tabbeam Browser icons to `extension/icons/` and wired `icons` + `action.default_icon` in `extension/manifest.json` so Chrome toolbar and extension cards render the Tabbeam logo instead of a fallback letter icon.
+- Added the Tabbeam logo to `extension/popup.html` and polished the popup toggle labels (`AI 光标提示` / `操作提示音`).
+- Updated README & benchmark assets to use the canonical `DeepSeek-V4.1-Flash-1017` model name and clarified `17/17 × 3 runs` comparability; added automated CI and tag-driven Release + OIDC npm publish workflows.
+
 ## 1.5.0 - 2026-12-14
 
 ### Added
