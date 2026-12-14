@@ -29,6 +29,7 @@ const ENABLE_NO_DIFF_PROMPT = process.argv.includes('--no-diff-prompt');
 const ENABLE_PRUNE_HISTORY = process.argv.includes('--prune-history');
 const ENABLE_DELTA = process.argv.includes('--delta') && !ENABLE_POST_ACTION_DIFF;
 const ENABLE_FUSE_FIRST_OBSERVATION = ENABLE_BATCH && argv.includes('--fuse-first-observation');
+const ENABLE_NATIVE_WAIT_SCROLL_GUIDANCE = argv.includes('--native-wait-scroll-guidance');
 const OUT = opt('--out', path.resolve('docs/assets/challenge-ai-tabbeam-deepseek-v1.4.6.json'));
 const FILTER = opt('--levels', '')
   ? new Set(opt('--levels', '').split(',').map((s) => s.trim()).filter(Boolean))
@@ -361,11 +362,40 @@ const BATCH_AI_TOOLS = [
   },
 ];
 
-const AI_TOOLS = [
-  ...BASE_AI_TOOLS,
-  ...(ENABLE_BATCH ? BATCH_AI_TOOLS : []),
-  ...(WITH_SCRIPT ? [RUN_SCRIPT_AI_TOOL] : []),
-];
+const NATIVE_GUIDANCE = {
+  wait: 'Use wait for condition-based waiting.',
+  scroll: 'Use scroll(until_selector) for bounded lazy-load scrolling and check its returned matched result.',
+  evaluate: 'Use evaluate only for a single synchronous DOM read; do not use timers, await sleep, scrolling, polling, or retry loops to simulate waiting.',
+};
+
+export function buildAiTools(nativeWaitScrollGuidance = ENABLE_NATIVE_WAIT_SCROLL_GUIDANCE) {
+  const tools = [
+    ...BASE_AI_TOOLS,
+    ...(ENABLE_BATCH ? BATCH_AI_TOOLS : []),
+    ...(WITH_SCRIPT ? [RUN_SCRIPT_AI_TOOL] : []),
+  ];
+  if (!nativeWaitScrollGuidance) return tools;
+  return tools.map((tool) => {
+    const addition = NATIVE_GUIDANCE[tool.function.name];
+    return addition
+      ? { ...tool, function: { ...tool.function, description: `${tool.function.description} ${addition}` } }
+      : tool;
+  });
+}
+
+const AI_TOOLS = buildAiTools();
+
+export function buildChallengeReceipt(report, enabled = ENABLE_NATIVE_WAIT_SCROLL_GUIDANCE) {
+  const treatment = { native_wait_scroll_guidance: enabled };
+  return {
+    ...report,
+    ...treatment,
+    env: { ...report.env, ...treatment },
+    raw_runs: Object.fromEntries(Object.entries(report.raw_runs).map(([level, runs]) => [
+      level, runs.map((run) => ({ ...run, ...treatment })),
+    ])),
+  };
+}
 
 export function applySnapshotDeltaDefault(name, args, enabled) {
   if (enabled && name === 'snapshot' && args.delta == null) return { ...args, delta: 'auto' };
@@ -637,6 +667,7 @@ export function levelPrompt(levelId, tabId, extra = {}) {
   const firstObservation = ENABLE_FUSE_FIRST_OBSERVATION
     ? ' Only if the initial task needs both actionable @e refs and full page text, use one batch with snapshot and read_page (capture: true on both steps). If you need only one, call that tool alone.'
     : '';
+  const nativeWaitScrollGuidance = extra.nativeWaitScrollGuidance ?? ENABLE_NATIVE_WAIT_SCROLL_GUIDANCE;
   const base = `You are operating tabId=${tabId} via Tabbeam browser tools. Complete the challenge described on the page until you see a "PASS:" status message (or confirm it is impossible with the available tools). Do NOT fabricate success; actually interact with the page and submit through its UI. Tabbeam v1.5 opens your fixture with navigate(wait_until="domcontentloaded", wait_for="body"). ${grouping} Prefer compact snapshot or scoped read_page for ordinary DOM, avoid screenshots. Use wait(selector/text) for readiness, scroll(until_selector) for lazy lists, and click's opened_tabs receipt for new tabs.${firstObservation}`;
   const extras = {
     L1_long_form: 'Read the full profile brief on the page. Fill every field (including conditional enterprise and invoice fields that appear after selecting enterprise / checking need_invoice). Submit once with the initial coupon code DRAFT-ERR first so the server records the validation error, then read the error message, update coupon_code accordingly, and submit again.',
@@ -657,6 +688,9 @@ export function levelPrompt(levelId, tabId, extra = {}) {
     L12_closed_shadow_nested_iframe: 'Click #spa-nav-workspace to trigger the SPA route transition, read the vault token inside the nested cross-origin closed Shadow DOM, enter it into #l12-code, and click #l12-seal.',
     L13_frontend_replicate: 'Inspect #replicate-card: hover #replicate-card, click #l13-expand, and use evaluate(getComputedStyle(document.getElementById("replicate-card")) + document.getAnimations({subtree:true})) to measure exact design tokens (fontFamily, fontSize, fontWeight, borderRadius, backgroundColor, padding, gap), hover transition, WAAPI expand animation (duration, easing, overshoot rebound, child stagger delay). Fill #l13-form via fill_form and click #l13-submit.',
   };
+  if (nativeWaitScrollGuidance && levelId === 'L4_async_lazy') {
+    extras.L4_async_lazy += ` ${Object.values(NATIVE_GUIDANCE).join(' ')}`;
+  }
   return `${base}\n\nTask (${levelId}): ${extras[levelId] || 'Follow the instructions on the page.'}`;
 }
 
@@ -1040,7 +1074,7 @@ async function main() {
     const totalPassedAllRounds = summary.filter((s) => s.rounds === ROUNDS && s.pass_count === ROUNDS).length;
     const allRuns = targetLevels.flatMap((level) => perLevelRuns[level.id]);
     const observationSummary = summarizeObservationRuns(allRuns);
-    const output = {
+    const output = buildChallengeReceipt({
       env,
       totals: {
         levels_tested: summary.length,
@@ -1054,7 +1088,7 @@ async function main() {
       round_metrics: rounds,
       levels: summary,
       raw_runs: perLevelRuns,
-    };
+    });
 
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     fs.writeFileSync(OUT, JSON.stringify(output, null, 2) + '\n');

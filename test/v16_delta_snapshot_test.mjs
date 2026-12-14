@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   applyPostActionDiffDefault,
   applySnapshotDeltaDefault,
+  buildAiTools,
+  buildChallengeReceipt,
   classifyFirstObservationPattern,
   buildDiagnosticTurn,
   levelPrompt,
@@ -65,6 +67,50 @@ test('fuse-first-observation prompt guidance is opt-in and conditional', async (
     assert.doesNotMatch(noBatch.levelPrompt('L1_long_form', 1), /one batch with snapshot and read_page/);
   } finally {
     process.argv.length = previousLength;
+  }
+});
+
+test('native wait-scroll guidance changes only three tool descriptions and the L4 task', () => {
+  const original = buildAiTools();
+  const guided = buildAiTools(true);
+  const prompt = levelPrompt('L4_async_lazy', 10);
+  const guidedPrompt = levelPrompt('L4_async_lazy', 10, { nativeWaitScrollGuidance: true });
+  const rules = {
+    wait: /Use wait for condition-based waiting/,
+    scroll: /scroll\(until_selector\).*bounded lazy-load scrolling.*check its returned matched result/,
+    evaluate: /single synchronous DOM read.*do not use timers, await sleep, scrolling, polling, or retry loops/,
+  };
+  assert.ok(guidedPrompt.startsWith(prompt));
+  assert.equal(levelPrompt('L5_strict_csp', 10, { nativeWaitScrollGuidance: true }), levelPrompt('L5_strict_csp', 10));
+  for (const [name, rule] of Object.entries(rules)) {
+    const index = original.findIndex((tool) => tool.function.name === name);
+    const baseline = original[index].function.description;
+    assert.doesNotMatch(baseline, rule);
+    assert.doesNotMatch(prompt, rule);
+    assert.ok(guided[index].function.description.startsWith(baseline));
+    assert.match(guided[index].function.description, rule);
+    assert.match(guidedPrompt, rule);
+    guided[index].function.description = baseline;
+  }
+  assert.deepEqual(guided, original);
+});
+
+test('native wait-scroll CLI flag controls prompts, tools and every raw run in the receipt', async () => {
+  const report = { env: { rounds: 2 }, raw_runs: { L4_async_lazy: [{}, {}], L5_strict_csp: [{}] } };
+  const originalLength = process.argv.length;
+  process.argv.push('--native-wait-scroll-guidance');
+  try {
+    const enabled = await import('../scripts/challenge/run_ai.mjs?nativeWaitScroll');
+    assert.deepEqual(enabled.buildAiTools(), buildAiTools(true));
+    assert.equal(enabled.levelPrompt('L4_async_lazy', 10), levelPrompt('L4_async_lazy', 10, { nativeWaitScrollGuidance: true }));
+    for (const [receipt, expected] of [[buildChallengeReceipt(report), false], [enabled.buildChallengeReceipt(report), true]]) {
+      assert.equal(receipt.native_wait_scroll_guidance, expected);
+      assert.equal(receipt.env.native_wait_scroll_guidance, expected);
+      const runs = Object.values(receipt.raw_runs).flat();
+      assert.deepEqual(runs.map((run) => run.native_wait_scroll_guidance), [expected, expected, expected]);
+    }
+  } finally {
+    process.argv.length = originalLength;
   }
 });
 
