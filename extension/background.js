@@ -39,6 +39,7 @@ const snapshotBaselines = new Map(); // `${sessionName}:${tabId}:${key}` -> { ur
 const snapshotStates = new Map(); // tabId -> { snapshot_gen, lastUrl, lastLines, lastScrollY, lastDialogOpen, optionsKey }
 const snapshotCache = new Map();
 const recentDownloads = new Map();
+const consumedDownloadIds = new Set();
 const navigationDialogWaiters = new Map();
 const dialogOpenTabs = new Set();
 const busyTabs = new Map(); // tabId -> { depth, timer, shown }
@@ -218,8 +219,17 @@ function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
   const readyState = waitUntil === 'domcontentloaded' ? 'domcontentloaded' : 'complete';
   const stripHash = (u) => String(u || '').split('#')[0];
   const isBlank = (u) => !u || u === 'about:blank';
+  const navigationStartedAt = Date.now();
+  const downloadsAtStart = new Set(recentDownloads.keys());
+  const hasRecentDownload = () => [...recentDownloads.values()].some((item) => {
+    const started = item.startTime ? Date.parse(item.startTime) : Number(item.createdAtMs) || 0;
+    return !downloadsAtStart.has(item.id) && Number.isFinite(started) && started >= navigationStartedAt - 1000;
+  });
   return new Promise((resolve, reject) => {
     let sawLoading = !expectNavigation;
+    let probeTimer;
+    let probeBusy = false;
+    let finished = false;
     const onNavigationDialog = (dialog) => {
       cleanup();
       chrome.tabs.get(tabId).then(
@@ -229,20 +239,23 @@ function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
     };
     navigationDialogWaiters.set(tabId, onNavigationDialog);
     const cleanup = () => {
+      finished = true;
       clearTimeout(timer);
+      clearInterval(probeTimer);
       chrome.tabs.onUpdated.removeListener(updated);
       chrome.tabs.onRemoved.removeListener(removed);
       if (navigationDialogWaiters.get(tabId) === onNavigationDialog) navigationDialogWaiters.delete(tabId);
     };
     const isHashOnly = (url) => Boolean(prevUrl && url && url !== prevUrl && stripHash(url) === stripHash(prevUrl));
-    const settle = async (tab) => {
+    const settle = async (tab, probedState = null) => {
+      if (finished) return false;
       if (!tab || tab.pendingUrl || (readyState === 'complete' && tab.status !== 'complete')) return false;
       if (targetUrl && !isBlank(targetUrl) && isBlank(tab.url)) return false;
       if (!sawLoading && !isHashOnly(tab.url)) return false;
       if (readyState === 'domcontentloaded') {
-        const probe = await runInPage(tabId, () => document.readyState, [], 'ISOLATED', { timeoutMs: 1200, frameId: 0 }).catch(() => null);
-        const state = probe?.result ?? probe;
+        const state = probedState || await runInPage(tabId, () => document.readyState, [], 'ISOLATED', { timeoutMs: 1200, frameId: 0 }).catch(() => null);
         if (state === 'loading' || !state) return false;
+        if (isBlank(tab.url)) return false;
       }
       cleanup();
       resolve(tab);
@@ -256,6 +269,10 @@ function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
     const removed = (id) => {
       if (id === tabId) {
         cleanup();
+        if (hasRecentDownload()) {
+          resolve({ id: tabId, url: targetUrl || prevUrl || '', title: '', tabClosedForDownload: true, downloadTriggered: true });
+          return;
+        }
         reject(new Error('Tab closed during navigation.'));
       }
     };
@@ -272,6 +289,26 @@ function waitForTabComplete(tabId, timeoutMs = 15000, opts = {}) {
       cleanup();
       reject(error);
     });
+    if (readyState === 'domcontentloaded' && !finished) {
+      probeTimer = setInterval(async () => {
+        if (finished) return;
+        if (probeBusy) return;
+        probeBusy = true;
+        try {
+          const tab = await chrome.tabs.get(tabId);
+          const probe = await runInPage(tabId, () => document.readyState, [], 'ISOLATED', { timeoutMs: 1200, frameId: 0 }).catch(() => null);
+          const state = probe?.result ?? probe;
+          if (state && state !== 'loading') await settle(tab, state);
+        } catch (error) {
+          if (hasRecentDownload()) {
+            cleanup();
+            resolve({ id: tabId, url: targetUrl || prevUrl || '', title: '', tabClosedForDownload: true, downloadTriggered: true });
+          }
+        } finally {
+          probeBusy = false;
+        }
+      }, 150);
+    }
   });
 }
 async function startNavigationDialogProbe(tabId) {
@@ -1296,6 +1333,10 @@ async function executeCommand(action, args, sessionName) {
       }
       st.currentTabId = tab.id;
       const result = { success: true, url: tab.url || url, title: tab.title || '', tabId: tab.id, workId: st.workId, createdNewTab, wait_until: args.wait_until === 'domcontentloaded' ? 'domcontentloaded' : 'complete' };
+      if (tab.downloadTriggered || tab.tabClosedForDownload) {
+        result.download_triggered = true;
+        result.tabClosedForDownload = true;
+      }
       if (tab.tabbeamDialogBlocked) {
         result.dialog_blocked = tab.tabbeamDialogBlocked;
         result.navigation_warning = 'A JavaScript dialog is blocking page navigation; dismiss or accept it with handle_dialog.';
@@ -2258,7 +2299,8 @@ async function executeCommand(action, args, sessionName) {
       const deadline = Date.now() + timeoutMs;
       const sinceMs = args.include_existing === true
         ? 0
-        : (Number.isFinite(Number(args.since_ms)) ? Number(args.since_ms) : Date.now() - 15000);
+        : (Number.isFinite(Number(args.since_ms)) ? Number(args.since_ms) : Date.now() - 5000);
+      const includeSeen = args.include_seen === true;
       const nameFilter = String(args.filename_includes || args.filename || '').toLowerCase();
       const urlFilter = String(args.url_includes || '').toLowerCase();
       const isFinalFilename = (filename) => {
@@ -2268,6 +2310,7 @@ async function executeCommand(action, args, sessionName) {
       };
       const matchItem = (d) => {
         if (!d) return false;
+        if (!includeSeen && consumedDownloadIds.has(d.id)) return false;
         const startMs = d.startTime ? Date.parse(d.startTime) : (d.createdAtMs || 0);
         if (sinceMs > 0 && Number.isFinite(startMs) && startMs < sinceMs) return false;
         if (nameFilter && !String(d.filename || '').toLowerCase().includes(nameFilter)) return false;
@@ -2287,6 +2330,8 @@ async function executeCommand(action, args, sessionName) {
             throw new Error(`Download interrupted: ${hit.error || 'unknown'}`);
           }
           if (hit.state === 'complete') {
+            consumedDownloadIds.add(hit.id);
+            while (consumedDownloadIds.size > 200) consumedDownloadIds.delete(consumedDownloadIds.values().next().value);
             return {
               success: true,
               id: hit.id,
@@ -3261,6 +3306,7 @@ export const __test = {
   snapshotCache,
   snapshotCacheKey,
   recentDownloads,
+  consumedDownloadIds,
   networkCaptures,
   attachedDebuggers,
   debuggerAttachInFlight,

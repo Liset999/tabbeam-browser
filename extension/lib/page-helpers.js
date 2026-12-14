@@ -875,9 +875,10 @@ export function pageObserveChanges(id, phase) {
   if (phase !== 'start') return active.get(id)?.(phase) ?? null;
   if (typeof MutationObserver !== 'function') return null;
   const selector = [
-    '[role="menu"]', '[role="menuitem"]', '[role="menuitemcheckbox"]', '[role="menuitemradio"]',
+    '[role="menu"]', '[role="menuitemcheckbox"]', '[role="menuitemradio"]',
     '[role="dialog"]', '[role="listbox"]', '[role="option"]', '[role="button"]', '[role="textbox"]',
-    'button', 'a[href]', 'input', 'select', 'textarea', '[tabindex]', '[contenteditable="true"]',
+    '[role="menuitem"]', '[role="tab"]', '[role="checkbox"]', '[role="radio"]', '[role="switch"]',
+    'button', 'summary', 'a[href]', 'input', 'select', 'textarea', '[tabindex]', '[contenteditable="true"]',
   ].join(',');
   const visible = (el) => {
     if (!el.isConnected || !el.getClientRects().length ||
@@ -904,7 +905,7 @@ export function pageObserveChanges(id, phase) {
   });
   observer.observe(document, {
     childList: true, subtree: true, attributes: true,
-    attributeFilter: ['style', 'class', 'hidden', 'aria-expanded', 'aria-hidden', 'data-state'],
+    attributeFilter: ['style', 'class', 'hidden', 'aria-expanded', 'aria-hidden', 'data-state', 'open', 'aria-selected', 'data-open', 'popover'],
   });
   // Reclaim abandoned probes if the worker goes away before cleanup.
   const expiry = setTimeout(() => active.get(id)?.('cancel'), 15000);
@@ -931,7 +932,8 @@ export function pageObserveChanges(id, phase) {
     const collect = (el) => {
       if (existing.has(el) || !visible(el)) return;
       existing.add(el);
-      if (++count > 40) return;
+      if (count >= 40) return;
+      count++;
       let ref = window.__tabbeamRefIds.get(el);
       if (!ref || (refs.has(ref) && refs.get(ref) !== el)) {
         do { ref = '@e' + window.__tabbeamRefSeq++; } while (refs.has(ref));
@@ -2792,17 +2794,35 @@ export function pageScrollByDelta(deltaY, steps = 1, intervalMs = 35) {
       window.dispatchEvent(new Event('scroll'));
     }
   };
+  const yieldFrame = () => new Promise((resolve) => {
+    if (typeof MessageChannel === 'function') {
+      try {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => {
+          channel.port1.close();
+          channel.port2.close();
+          resolve();
+        };
+        channel.port2.postMessage(0);
+        return;
+      } catch {}
+    }
+    Promise.resolve().then(resolve);
+  });
   return (async () => {
     let dispatched = 0;
+    const backgroundFastYield = document.hidden === true && intervalMs < 500;
     for (let i = 0; i < steps; i += 1) {
       const stepDelta = i === steps - 1 ? deltaY - dispatched : deltaY / steps;
       dispatched += stepDelta;
       applyStep(stepDelta);
-      if (i < steps - 1 && intervalMs > 0) {
-        await new Promise((r) => setTimeout(r, intervalMs));
+      if (i < steps - 1) {
+        if (backgroundFastYield) await yieldFrame();
+        else if (intervalMs > 0) await new Promise((r) => setTimeout(r, intervalMs));
       }
     }
-    await new Promise((r) => setTimeout(r, 60));
+    if (backgroundFastYield) await yieldFrame();
+    else await new Promise((r) => setTimeout(r, 60));
     const scrollY = container
       ? Math.round(container.scrollTop)
       : Math.round(window.scrollY || document.documentElement.scrollTop || 0);

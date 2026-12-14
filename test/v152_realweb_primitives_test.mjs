@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { pageResolveClick, pageResolveFill, pageLocateRect } from '../extension/lib/page-helpers.js';
+import { pageResolveClick, pageResolveFill, pageLocateRect, pageScrollByDelta } from '../extension/lib/page-helpers.js';
 
 test('Item 71 page helpers contain the native pointer and mouse click chain', () => {
   const source = Function.prototype.toString.call(pageResolveClick);
@@ -121,4 +121,61 @@ test('batch uses return_all and an independent max_total_ms budget', () => {
   assert.match(source, /args\.return_all === true/);
   assert.match(source, /requestedBudget/);
   assert.match(source, /timed_out_budget/);
+});
+
+test('observe_changes watches visibility attributes and newly visible interactive descendants', () => {
+  const source = fs.readFileSync(new URL('../extension/lib/page-helpers.js', import.meta.url), 'utf8');
+  const observer = source.slice(source.indexOf('export function pageObserveChanges'), source.indexOf('export function pageResolveClick'));
+  for (const attr of ['open', 'aria-selected', 'data-open', 'popover']) assert.match(observer, new RegExp(`['"]${attr}['"]`));
+  assert.match(observer, /root\.querySelectorAll\(selector\)/);
+  assert.match(observer, /existing\.has\(el\)/);
+  assert.match(observer, /count >= 40/);
+  assert.match(observer, /window\.__tabbeamRefSeq/);
+});
+
+test('hidden-page segmented scroll yields without throttled timers', async () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  let scrollY = 0;
+  globalThis.window = {
+    innerHeight: 800,
+    get scrollY() { return scrollY; },
+    getComputedStyle: () => ({ overflowY: 'visible' }),
+    scrollBy: ({ top }) => { scrollY += top; },
+    dispatchEvent() {},
+  };
+  globalThis.document = {
+    hidden: true,
+    scrollingElement: { scrollHeight: 3000 },
+    documentElement: { scrollHeight: 3000, scrollTop: 0 },
+    querySelectorAll: () => [],
+  };
+  try {
+    const started = Date.now();
+    const result = await pageScrollByDelta(1200, 3, 35);
+    assert.ok(Date.now() - started < 500);
+    assert.equal(Math.round(scrollY), 1200);
+    assert.equal(result.scrollY, 1200);
+  } finally { Object.assign(globalThis, saved); }
+});
+
+test('domcontentloaded navigation probes readyState and handles download-closed tabs', () => {
+  const source = fs.readFileSync(new URL('../extension/background.js', import.meta.url), 'utf8');
+  const waiter = source.slice(source.indexOf('function waitForTabComplete'), source.indexOf('async function startNavigationDialogProbe'));
+  assert.match(waiter, /document\.readyState/);
+  assert.match(waiter, /setInterval\(async/);
+  assert.match(waiter, /downloadTriggered: true/);
+  assert.match(waiter, /tabClosedForDownload: true/);
+  const navigate = source.slice(source.indexOf("case 'navigate':"), source.indexOf("case 'wake_tab':"));
+  assert.match(navigate, /download_triggered/);
+});
+
+test('wait_for_download consumes returned ids and supports explicit include_seen', () => {
+  const source = fs.readFileSync(new URL('../extension/background.js', import.meta.url), 'utf8');
+  const wait = source.slice(source.indexOf("case 'wait_for_download':"), source.indexOf("case 'handle_dialog':"));
+  assert.match(source, /const consumedDownloadIds = new Set\(\)/);
+  assert.match(wait, /args\.include_seen === true/);
+  assert.match(wait, /consumedDownloadIds\.has\(d\.id\)/);
+  assert.match(wait, /consumedDownloadIds\.add\(hit\.id\)/);
+  assert.match(wait, /consumedDownloadIds\.size > 200/);
+  assert.match(wait, /Date\.now\(\) - 5000/);
 });
