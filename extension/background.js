@@ -1026,7 +1026,7 @@ function computeSnapshotDelta(tabId, snap, ariaMode, scrollY, enabled, forcedFul
 async function observeWriteChanges(tabId, sessionName) {
   const previous = snapshotStates.get(tabId);
   try {
-    const snap = await executeCommand('snapshot', { tabId, delta: false, max_nodes: 400 }, sessionName);
+    const snap = await executeCommand('snapshot', { tabId, delta: false, max_nodes: 400, interactive: true }, sessionName);
     const current = snapshotStates.get(tabId);
     if (!previous) return { baseline_initialized: true };
     if (!current) return { unchanged: true };

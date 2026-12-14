@@ -442,6 +442,100 @@ test('multi-frame snapshot always returns aggregated candidates_total', async ()
   }
 });
 
+test('hidden scrolling yields without timers and keeps matching and stop conditions', async () => {
+  const saved = {
+    document: globalThis.document,
+    window: globalThis.window,
+    MessageChannel: globalThis.MessageChannel,
+    setTimeout: globalThis.setTimeout,
+  };
+  let timeoutCalls = 0;
+  const docEl = { scrollHeight: 2400, clientHeight: 800, scrollTop: 0, offsetHeight: 2400 };
+  const body = { innerText: 'Feed' };
+  globalThis.MessageChannel = undefined;
+  globalThis.setTimeout = (...args) => {
+    timeoutCalls += 1;
+    return saved.setTimeout(...args);
+  };
+  globalThis.window = {
+    innerHeight: 800,
+    scrollY: 0,
+    scrollTo({ top }) {
+      this.scrollY = top;
+      docEl.scrollTop = top;
+      if (top > 0) body.innerText = 'Feed loaded';
+    },
+    dispatchEvent() {},
+    getComputedStyle: () => ({ overflowY: 'visible' }),
+  };
+  globalThis.document = {
+    hidden: true,
+    scrollingElement: docEl,
+    documentElement: docEl,
+    body,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  };
+  try {
+    const direct = await __test.pageScrollToTarget('bottom');
+    assert.equal(direct.scrollY, 1600);
+    assert.equal(timeoutCalls, 0);
+
+    body.innerText = 'Feed';
+    docEl.scrollTop = 0;
+    globalThis.window.scrollY = 0;
+    const matched = await __test.pageScrollUntil({ until_text: 'loaded', max_scrolls: 2, interval_ms: 150 });
+    assert.equal(matched.success, true);
+    assert.equal(matched.matched, true);
+    assert.equal(matched.scrolls, 1);
+    assert.equal(timeoutCalls, 0);
+
+    body.innerText = 'Feed';
+    docEl.scrollTop = 0;
+    globalThis.window.scrollY = 0;
+    const stopped = await __test.pageScrollUntil({ until_text: 'never appears', max_scrolls: 2, interval_ms: 0 });
+    assert.equal(stopped.ok, false);
+    assert.equal(stopped.error, 'scroll_until_not_found');
+    assert.equal(stopped.scrolls, 2);
+    assert.equal(timeoutCalls, 0);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test('observe_changes keeps labeled interactive additions and filters icon noise', async () => {
+  const tab = { id: 42, url: 'https://github.com/trending', title: 'Trending', active: true, windowId: 1 };
+  tabs.set(tab.id, tab);
+  __test.snapshotStates.delete(tab.id);
+  __test.sessions.set('observe-interactive-test', { currentTabId: tab.id, groupId: null, workId: 'observe-interactive', tabs: new Map([[tab.id, { borrowed: false }]]) });
+  let phase = 0;
+  scriptOverride = async ({ func, args }) => {
+    if (func.name === 'pageScrollMetrics') return [{ frameId: 0, result: { scrollY: 0, maxScrollY: 1000 } }];
+    if (func.name === 'pageSnapshot') {
+      const options = args?.[3] || {};
+      if (phase) assert.equal(options.interactive, true);
+      const rows = ['@e1 [button] Open menu'];
+      if (phase) rows.push('@e2 [menuitemradio] Main branch', '@e3 [button] Save');
+      return [{ frameId: 0, result: { url: tab.url, title: tab.title, tree_text: rows.join('\n'), frames: [] } }];
+    }
+    if (func.name === 'pageResolveClick') return [{ frameId: 0, result: { success: true, clicked: true } }];
+    return [{ frameId: 0, result: { success: true } }];
+  };
+  try {
+    const baseline = await __test.executeCommand('snapshot', { tabId: tab.id }, 'observe-interactive-test');
+    assert.equal(baseline.snapshot_mode, 'full');
+    phase = 1;
+    const clicked = await __test.executeCommand('click', { tabId: tab.id, selector: '@e1', observe_changes: true }, 'observe-interactive-test');
+    assert.deepEqual(clicked.state_changes.added, ['@e2 [menuitemradio] Main branch', '@e3 [button] Save']);
+    assert.ok(clicked.state_changes.added.every((line) => !/\[(?:button|link)\]\s*$/.test(line)));
+  } finally {
+    scriptOverride = null;
+    __test.snapshotStates.delete(tab.id);
+    __test.sessions.delete('observe-interactive-test');
+    tabs.delete(tab.id);
+  }
+});
+
 test('module distill help prints usage and exits successfully', () => {
   for (const flag of ['--help', '-h']) {
     const result = spawnSync(process.execPath, [path.resolve('bin/cli.mjs'), 'module', 'distill', flag], { encoding: 'utf8' });

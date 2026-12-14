@@ -2697,10 +2697,25 @@ export function pageScrollUntil(opts = {}) {
   const rawMax = Number(opts?.max_scrolls);
   const maxScrolls = Math.min(30, Math.max(1, Number.isFinite(rawMax) ? Math.round(rawMax) : 10));
   const rawInterval = Number(opts?.interval_ms);
-  const intervalMs = Math.min(1000, Math.max(50, Number.isFinite(rawInterval) ? Math.round(rawInterval) : 150));
+  const intervalMs = Math.min(1000, Math.max(0, Number.isFinite(rawInterval) ? Math.round(rawInterval) : 150));
   const to = typeof opts?.to === 'string' ? opts.to.trim() : '';
   const rawDelta = opts?.delta_y !== undefined && opts?.delta_y !== null ? Number(opts.delta_y) : null;
   const deltaY = Number.isFinite(rawDelta) ? rawDelta : 600;
+  const yieldMacrotask = () => new Promise((resolve) => {
+    if (typeof MessageChannel === 'function') {
+      try {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => {
+          channel.port1.close();
+          channel.port2.close();
+          resolve();
+        };
+        channel.port2.postMessage(0);
+        return;
+      } catch {}
+    }
+    Promise.resolve().then(resolve);
+  });
 
   const getShadowRoot = (el) => {
     if (!el || el.nodeType !== 1) return null;
@@ -2955,12 +2970,19 @@ export function pageScrollUntil(opts = {}) {
       if (matches()) {
         return { ok: true, success: true, matched: true, stalled: false, scrolls: i, ...readMetrics() };
       }
-      const deadline = Date.now() + intervalMs;
-      while (Date.now() < deadline) {
-        const waitMs = Math.min(40, Math.max(1, deadline - Date.now()));
-        await new Promise((r) => setTimeout(r, waitMs));
+      if (document.hidden || intervalMs <= 0) {
+        await yieldMacrotask();
         if (matches()) {
           return { ok: true, success: true, matched: true, stalled: false, scrolls: i, ...readMetrics() };
+        }
+      } else {
+        const deadline = Date.now() + intervalMs;
+        while (Date.now() < deadline) {
+          const waitMs = Math.min(40, Math.max(1, deadline - Date.now()));
+          await new Promise((r) => setTimeout(r, waitMs));
+          if (matches()) {
+            return { ok: true, success: true, matched: true, stalled: false, scrolls: i, ...readMetrics() };
+          }
         }
       }
       const after = readPosAndHeight();
@@ -3249,14 +3271,27 @@ export function pageScrollToTarget(to) {
       contentHeightDelta: contentHeight - initialContentHeight,
     };
   };
+  const yieldMacrotask = () => new Promise((resolve) => {
+    if (typeof MessageChannel === 'function') {
+      try {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => {
+          channel.port1.close();
+          channel.port2.close();
+          resolve();
+        };
+        channel.port2.postMessage(0);
+        return;
+      } catch {}
+    }
+    Promise.resolve().then(resolve);
+  });
 
   if (document.hidden) {
     // Background tabs throttle requestAnimationFrame/smooth-scroll animations; jump immediately
     // and dispatch scroll so lazy-load listeners run even while hidden.
     jumpInstant();
-    return new Promise((resolve) => {
-      setTimeout(() => resolve(readResult()), 40);
-    });
+    return yieldMacrotask().then(readResult);
   }
 
   if (container) container.scrollTo({ top: targetY, behavior: 'smooth' });
