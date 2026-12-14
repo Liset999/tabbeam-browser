@@ -3567,15 +3567,18 @@ export function pageEval(codeStr) {
   const isCsp = (e) => e instanceof EvalError || /unsafe-eval|Content Security Policy|TrustedScript|Trusted Type/i.test(e?.message || '');
   const fail = (e) => ({ ok: false, error: e?.message || String(e) });
   // Compile first, execute exactly once: a runtime error must never trigger a second run.
+  const Constructor = /\bawait\b/.test(codeStr) ? (async () => {}).constructor : Function;
+  const expression = `return (${codeStr.replace(/;\s*$/, '')}\n)`;
   let fn;
   try {
-    fn = new Function(`return (${codeStr})`);
-  } catch (e1) {
-    if (isCsp(e1)) return { ok: false, cspBlocked: true, error: e1.message };
+    fn = new Constructor(expression);
+  } catch (error) {
+    if (isCsp(error)) return { ok: false, cspBlocked: true, error: error.message };
+    if (!(error instanceof SyntaxError)) return fail(error);
     try {
-      fn = new Function(codeStr);
-    } catch (e2) {
-      return isCsp(e2) ? { ok: false, cspBlocked: true, error: e2.message } : fail(e2);
+      fn = new Constructor(codeStr);
+    } catch (bodyError) {
+      return isCsp(bodyError) ? { ok: false, cspBlocked: true, error: bodyError.message } : fail(bodyError);
     }
   }
   try {

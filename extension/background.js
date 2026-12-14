@@ -2289,14 +2289,16 @@ async function executeCommand(action, args, sessionName) {
         if (res?.cspBlocked) {
           const wasAttached = attachedDebuggers.has(tabId);
           try {
-            let out = await cdpSend(tabId, 'Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true, userGesture: true }, evalTimeout);
-            if (out?.exceptionDetails?.exception?.className === 'SyntaxError') {
-              out = await cdpSend(tabId, 'Runtime.evaluate', { expression: `(function(){ ${code}\n})()`, awaitPromise: true, returnByValue: true, userGesture: true }, evalTimeout);
-            }
+            const out = await cdpSend(tabId, 'Runtime.evaluate', {
+              expression: `(${pageEval})(${JSON.stringify(code)})`,
+              awaitPromise: true, returnByValue: true, userGesture: true,
+            }, evalTimeout);
             if (out?.exceptionDetails) {
               throw new Error(out.exceptionDetails.exception?.description || out.exceptionDetails.text || 'Evaluate failed');
             }
-            const value = out?.result?.value;
+            const evaluated = out?.result?.value;
+            if (!evaluated?.ok) throw new Error(evaluated?.error || 'Evaluate failed');
+            const value = evaluated.value;
             return { type: typeof value, value, via: 'cdp' };
           } finally {
             if (!wasAttached && !networkCaptures.get(tabId)?.active && !dialogSpec) await detachDebugger(tabId);

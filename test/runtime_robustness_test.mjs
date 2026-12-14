@@ -7,13 +7,14 @@ import { EventEmitter } from 'node:events';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import net from 'node:net';
+import { createContext, runInContext } from 'node:vm';
 
 import {
   readJsonBody,
   postProcessResult,
   writeBinaryArtifact,
 } from '../daemon/server.mjs';
-import { pageSnapshot, pageFind, pageResolveClick, pageResolveFill, pageFillFormLocal, pageRead, pageScrollUntil } from '../extension/lib/page-helpers.js';
+import { pageSnapshot, pageFind, pageResolveClick, pageResolveFill, pageFillFormLocal, pageRead, pageScrollUntil, pageEval } from '../extension/lib/page-helpers.js';
 import { operate_form } from '../modules/form-ops/impl.mjs';
 
 const MCP_MODULE = fileURLToPath(new URL('../daemon/mcp.mjs', import.meta.url));
@@ -1529,6 +1530,90 @@ test('v1.4.4 retries transient Execution context destroyed errors and traverses 
     assert.ok(found, 'expected button inside closed Shadow DOM to appear in pageSnapshot');
   } finally {
     Object.assign(globalThis, saved);
+  }
+});
+
+const evaluationCases = [
+  ['6 * 7', 42],
+  ['const answer = 42; return answer;', 42],
+  ['Promise.resolve(42)', 42],
+  ['await Promise.resolve(42)', 42],
+  ['await Promise.resolve(42);', 42],
+  ['await (Promise.resolve(42))', 42],
+  ['const base = await Promise.resolve(40);\nconst extra = await Promise.resolve(2);\nreturn base + extra;', 42],
+  ['await Promise.resolve("quoted \\"text\\"")', 'quoted "text"'],
+];
+
+const evaluationFailures = [
+  ['(++globalThis.counter, Promise.reject(new Error("promise failed")))', 'promise failed'],
+  ['(() => { ++globalThis.counter; throw new SyntaxError("runtime syntax"); })()', 'runtime syntax'],
+  ['(++globalThis.counter, await Promise.reject(new SyntaxError("async syntax")))', 'async syntax'],
+  ['++globalThis.counter;\nawait Promise.resolve();\nthrow new EvalError("unsafe-eval at runtime");', 'unsafe-eval at runtime'],
+];
+
+test('serialized pageEval compiles expressions and statements before a single execution', async () => {
+  const context = createContext({ counter: 0 });
+  const evaluate = runInContext(`(${pageEval})`, context);
+  for (const [code, expected] of evaluationCases) {
+    const result = await evaluate(code);
+    assert.equal(result.ok, true, `${code}: ${result.error}`);
+    assert.equal(result.value, expected, code);
+  }
+  for (const [code, message] of evaluationFailures) {
+    context.counter = 0;
+    const result = await evaluate(code);
+    assert.equal(result.ok, false);
+    assert.equal(result.error, message);
+    assert.equal(result.cspBlocked, undefined);
+    assert.equal(context.counter, 1);
+  }
+  context.counter = 0;
+  const invalid = await evaluate('++globalThis.counter; const value = await ;');
+  assert.equal(invalid.ok, false);
+  assert.equal(context.counter, 0);
+  const blocked = createContext({}, { codeGeneration: { strings: false } });
+  assert.equal((await runInContext(`(${pageEval})('await Promise.resolve(42)')`, blocked)).cspBlocked, true);
+});
+
+test('evaluate CSP fallback awaits results and never retries runtime SyntaxError', async () => {
+  const tabId = 1090;
+  const session = 'eval-csp';
+  registerTab(tabId);
+  __test.sessions.set(session, { currentTabId: tabId, tabs: new Map([[tabId, { borrowed: true }]]) });
+  const context = createContext({ counter: 0 });
+  const originalSend = chromeMock.debugger.sendCommand;
+  let evaluations = 0;
+  executeScriptOverride = async () => [{ result: { ok: false, cspBlocked: true } }];
+  chromeMock.debugger.sendCommand = async (target, method, params) => {
+    if (method !== 'Runtime.evaluate') return originalSend(target, method, params);
+    evaluations++;
+    assert.equal(params.awaitPromise, true);
+    assert.equal(params.returnByValue, true);
+    try {
+      return { result: { value: await runInContext(params.expression, context) } };
+    } catch (error) {
+      return { exceptionDetails: { exception: { className: error.name, description: error.message } } };
+    }
+  };
+  const evaluate = (code) => __test.executeCommand('evaluate', { tabId, code }, session);
+  try {
+    for (const [code, message] of evaluationFailures) {
+      context.counter = 0;
+      evaluations = 0;
+      await assert.rejects(evaluate(code), { message });
+      assert.equal(context.counter, 1);
+      assert.equal(evaluations, 1);
+    }
+    for (const [code, expected] of evaluationCases) {
+      evaluations = 0;
+      assert.deepEqual(await evaluate(code), { type: typeof expected, value: expected, via: 'cdp' });
+      assert.equal(evaluations, 1);
+    }
+  } finally {
+    chromeMock.debugger.sendCommand = originalSend;
+    executeScriptOverride = null;
+    __test.sessions.delete(session);
+    liveTabs.delete(tabId);
   }
 });
 

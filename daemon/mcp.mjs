@@ -667,7 +667,7 @@ const TOOLS = [
   },
   {
     name: 'batch',
-    description: 'Run up to 30 actions in one round-trip. Prefer fill_form, include_snapshot or snapshot(delta=true), and navigate(wait_for). Need both refs and full page text? Batch snapshot + read_page with capture: true on both steps. Otherwise call only the one needed.',
+    description: 'Run up to 30 actions in one round-trip. Prefer batch with fill_form, then include_snapshot or snapshot(delta=true) and navigate(wait_for) to avoid extra round-trips.',
     inputSchema: {
       type: 'object',
       properties: {
