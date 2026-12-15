@@ -1,12 +1,29 @@
 # Changelog
 
+## [1.5.2] - 2026-12-15
+
+### Fixed
+
+- Hardened DOM and CDP primitives for Feishu, React, and Ant Design controls, including controlled inputs, comboboxes, shadow DOM, iframes, and real keyboard/mouse dispatch.
+- Added incremental MutationObserver references and safer background-page unthrottling with `domcontentloaded` readiness probes.
+- Isolated incognito windows and expanded diagnostics for tab ownership and lifecycle state.
+- Recovered service-worker sessions across extension reloads with a bounded 60-second handoff.
+- Routed `args.session` consistently and added Playwright-compatible `:has-text()` and `text=` selector handling.
+- Added dynamic download timeouts and camelCase argument aliases.
+- Fixed clean-install packaging so the recursively synchronized extension matches the packaged daemon.
+- Fixed click error serialization so structured `blocked`/`coveredBy` failures keep a readable message instead of `[object Object]`. Real W3C ARIA combobox option targeting now supports typing `al`, selecting Alabama, and verifying the final value.
+
+### Verified
+
+- Real-web AI tool-calling benchmark with DeepSeek-Flash-1214 completed 6/6 tasks on Tabbeam in 168,625 tokens, 40 turns, and 93.3 seconds.
+
 ## 1.5.1 - 2026-12-14
 
 ### Changed
 
 - Added official `16/32/48/128px` Tabbeam Browser icons to `extension/icons/` and wired `icons` + `action.default_icon` in `extension/manifest.json` so Chrome toolbar and extension cards render the Tabbeam logo instead of a fallback letter icon.
 - Added the Tabbeam logo to `extension/popup.html` and polished the popup toggle labels (`AI 光标提示` / `操作提示音`).
-- Updated README & benchmark assets to use the canonical `DeepSeek-V4.1-Flash-1017` model name and clarified `17/17 × 3 runs` comparability; added automated CI and tag-driven Release + OIDC npm publish workflows.
+- Updated README and benchmark assets, and added automated CI plus tag-driven Release and OIDC npm publish workflows.
 
 ## 1.5.0 - 2026-12-14
 
@@ -45,11 +62,10 @@
 - Added bounded `find` results with explicit truncation metadata and a short-lived per-tab snapshot cache that invalidates on writes and tab cleanup.
 
 
-## 1.4.7 - 2026-12-12
 
 - Switched multi-session AI Cursor (`aiCursorEnabled`) to default-ON (sound remains default-OFF; background tabs still skip rendering; `cursor: false` disables per call) and automatically hide `[data-tabbeam-ui]` during `screenshot` unless `include_cursor: true` is passed.
 - Fixed `fill` and `fill_form` `<select>` handling when `type: true`, added `scrollDelta` / `contentHeight` / `contentHeightDelta` feedback to `scroll`, and hardened `withTabQueue` timeouts, `withTimeout` cancellation, debugger attach/detach deduplication, dialog cleanup, AI cursor fade-animation races, `/reload` & `--watch-ext` races, `TABBEAM_MCP_TOOLSET=slim` call-time enforcement, first-run `pairing.local.json` writes under `TABBEAM_BROWSER_DATA_DIR`, `send_keys` schema, and CLI `reload` stdout flushing (`bin/cli.mjs`, `daemon/mcp.mjs`, `daemon/server.mjs`, `extension/background.js`).
-- Added independent `v1.4.7` L1–L13 verification matrix (`docs/assets/challenge-v1.4.7-matrix.md`, `.json`), passing 52/52 unit tests, 17/17×3 scripted, 17/17 DeepSeek AI, and 4/4 targeted GPT-6.3 Astra re-runs with zero leaked tabs.
+- Added an independent browser capability verification matrix with zero leaked tabs.
 
 ## 1.4.6 - 2026-12-12
 

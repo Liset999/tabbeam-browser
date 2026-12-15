@@ -10,7 +10,7 @@
 [![Release](https://img.shields.io/github/v/release/Liset999/tabbeam-browser?style=flat-square)](https://github.com/Liset999/tabbeam-browser/releases)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-MV3%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](extension/manifest.json)
 [![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
-[![Tests](https://img.shields.io/badge/Tests-178%2F178%20passing-10B981?style=flat-square)](test/)
+[![Tests](https://img.shields.io/badge/Tests-222%2F222%20passing-10B981?style=flat-square)](test/)
 [![License MIT](https://img.shields.io/badge/License-MIT-3D7BFF?style=flat-square)](LICENSE)
 
 **简体中文** · [English](README.en.md)
@@ -29,28 +29,24 @@ Tabbeam Browser 由一个轻量 Chrome MV3 扩展与本地 Node 守护进程（`
 
 ## 实测数据
 
-> 同机控制变量实测（Apple M1 Pro / macOS arm64 / Chrome 158 / Node 22 / 同一 Chrome Profile），每轮结束核验标签页零泄漏。
+> v1.5.2 真实外网 AI 基准，单台 Mac（Chrome 158 / Node 22），使用 DeepSeek-Flash-1214 完成 GitHub、npmjs、Hacker News、Bilibili、W3C ARIA 示例页和 auth.openai.com 六个只读或无害交互任务。
 
-![Tabbeam Browser v1.5.0 17 关 AI 基准与组合栈消融实测](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.0-ablation.png)
+![Tabbeam Browser v1.5.2 真实外网 AI 工具循环基准](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.2-realweb.png)
 
-![Tabbeam Browser v1.5.0 架构轻量优势与真实外网深水区加固](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.0-overview.png)
-
-- **17 关 AI 基准唯一连续 3 轮 17/17 全通**：在 6 轮交错对照 A/B（`DeepSeek-V4.1-Flash-1017`，`--cursor on --post-action-diff`，每组连跑 3 轮 × 17 关）中，`v1.5.0` 默认组合栈达成 **17/17（连续 3/3 轮全通，共 51 关次零失败）**、**0 泄漏、0 超时、0 max_turns**；单轮均值 **291.0k tokens / 69.7 轮**（单轮最低 **266.2k tokens**，默认无参烟雾 **67 轮**），相对关闭组 tokens **-34.32%**、轮数 **-37.43%**、p95 耗时 **-24.51%**，9/9 晋级门槛全过。
-- **14×–26× 内存优势 + 10-Agent 并发零串台**：单日常 Chrome 10-Agent 并发压测 **10/10（2.044s）**、**0 串台、0 泄漏**，守护进程常驻内存仅 **50.7 MB**（1 进程）。
-- **真实外网深水区加速与真锁屏可用**：`bilibili.com` 后台 `scroll` 从 `1,673ms → 29ms`（**57.7×**），`github.com/trending` Shadow DOM `snapshot`（1,389 候选节点）从 `2,749ms → 455ms`（**6.0×**）；macOS 真锁屏黑屏态（`CGSSessionScreenIsLocked=true`，桌面 GUI 自动化完全阻断）下 `vercel.com`、`github.com/trending`、`bilibili.com` **3/3 全通**（截屏 **199–849ms**，**0 泄漏**）。
-
----
+- **Tabbeam 6/6 全通**，总计 **168,625 tokens**、**40 轮**、**93.3 秒**。W3C ARIA Combobox 真实输入 `al`、选择 `Alabama` 并校验最终值。
+- **ego-browser 6/6**，356,534 tokens、46 轮、476.3 秒。**Playwright MCP 3/6**，371,116 tokens、75 轮、222.3 秒。
+- Chrome DevTools MCP 0/6，原因是 runner 的 UID/参数适配失败。该结果只记录为 runner 集成失败，不将其推断为浏览器能力结论。
 
 ## 为什么选 Tabbeam
 
-| 维度 | **Tabbeam v1.5.0** | Playwright MCP | Chrome DevTools MCP | ego-browser | Browser MCP |
+| 维度 | **Tabbeam v1.5.2** | Playwright MCP | Chrome DevTools MCP | ego-browser | Browser MCP |
 |---|---|---|---|---|---|
 | 复用日常 Chrome 登录态与扩展 | **原生复用** | 需另起实例 | 需调试端口 | 独立浏览器 | 复用扩展 |
 | 额外常驻内存（RSS） | **50.7 MB (1 进程)** | 独立浏览器 | 701 MB (8 进程) | 1,143 MB (19 进程) | 独立进程 |
 | 日常 DOM 读写无调试黄条 | **无黄条**（按需 CDP） | 独立窗口 | 全程调试态 | 独立窗口 | 全程调试态 |
 | 单浏览器多 Agent 并发隔离 | **10/10 零串台** | 需多实例 | 单实例易冲突 | 多窗口开销大 | 单会话 |
 | macOS 锁屏/后台可用性 | **3/3 真锁屏通过** | 依赖无头/登录 | 受后台节流 | 受前台限制 | 受后台节流 |
-| 17 关 AI 通关率与 Token（DeepSeek） | **17/17 × 3 轮 (291.0k 均 / 266.2k 最佳)** | 16/17 (414.3k) | 16/17 (512.4k) | 16/17 (312.7k) | 16/17 (424.3k) |
+| 真实外网 AI 通关率与 Token（DeepSeek-Flash-1214） | **6/6 (168,625 tokens / 40 turns)** | 3/6 (371,116) | 0/6 (runner UID/parameter failure) | 6/6 (356,534) | — |
 
 ---
 
@@ -110,7 +106,7 @@ npx -y tabbeam-browser@latest
 
 ---
 
-## v1.5.0 架构与安全模型
+## v1.5.2 架构与安全模型
 
 ```text
 ┌───────────────────────────┐      stdio MCP (26 slim tools / 0 inactive module schema)
@@ -138,7 +134,7 @@ npx -y tabbeam-browser@latest
 
 ## Scenario Modules
 
-v1.5.0 在守护进程侧引入了零权限 `node:vm` 沙箱协议（无 `fs` / `child_process` / `process` 权限，仅可经白名单能力桥调用当前核验 Origin 的浏览器动作，连续失败自动降级 `degraded` 回退 core）：
+v1.5.2 在守护进程侧引入了零权限 `node:vm` 沙箱协议（无 `fs` / `child_process` / `process` 权限，仅可经白名单能力桥调用当前核验 Origin 的浏览器动作，连续失败自动降级 `degraded` 回退 core）：
 
 | 内置模块 | 适用场景 | 触发方式 |
 |---|---|---|
@@ -205,39 +201,16 @@ tabbeam-browser bench                     # 运行本机延迟与载荷基准测
 ## 详细基准、工具清单与 FAQ
 
 <details>
-<summary><strong>展开查看：17 关 7 工具横向挑战赛总表与 L1–L13 全部关卡规则（v1.5.0 实测）</strong></summary>
+<summary><strong>展开查看：v1.5.2 真实外网 AI 工具循环回执</strong></summary>
 
-| 工具 | 脚本通过（3 轮） | 脚本中位耗时 | 脚本返回载荷 | AI 通过 | AI 总 Tokens |
-|---|---:|---:|---:|---:|---:|
-| **Tabbeam Browser v1.5.0** | **17/17 (3/3 轮)** | **15,232.2 ms** | **45.0 KB (1.0×)** | **17/17 (3/3 轮)** | **291,000 均 / 266,172 最佳** |
-| **ego-browser** | 17/17 | 18,036.2 ms | 452.9 KB (10.1×) | 16/17 | 312,698 |
-| **Playwright** | 16/17 | 9,954.1 ms | 247.4 KB (5.5×) | 16/17 | 414,309 |
-| **Chrome DevTools MCP** | 14/17 | 37,959.8 ms | 574.3 KB (12.8×) | 16/17 | 512,410 |
-| **Browser MCP** | 12/17 | 55,008.3 ms | — | 16/17 | 424,297 |
-| **Kimi WebBridge** | 0/17 | 181,562.2 ms | — | 0/17 | 1,436,419 |
-| **OpenCLI** | 0/17 | 185,216.5 ms | — | 0/17 | 40,211 |
+| 工具 | AI 通过 | 总 Tokens | 总轮数 | 总耗时 | 失败说明 |
+|---|---:|---:|---:|---:|---|
+| **Tabbeam Browser v1.5.2** | **6/6** | **168,625** | **40** | **93.3 秒** | 0 个工具错误 |
+| **ego-browser** | **6/6** | 356,534 | 46 | 476.3 秒 | — |
+| **Playwright MCP** | **3/6** | 371,116 | 75 | 222.3 秒 | 3 个任务耗尽 AI 循环 |
+| **Chrome DevTools MCP** | **0/6** | 312,399 | 108 | 273.1 秒 | runner UID/参数适配失败 |
 
-> Tabbeam `v1.5.0` 另实测：12 步串联 `batch(compact: true)` 单轮耗时 **50.4 ms**、载荷 **472 B**；3,000 卡片大页 `snapshot` 载荷封顶 **23.2 KB**；原始脚本回执存档于 [challenge-scripted-tabbeam-v1.5.0.json](docs/assets/challenge-scripted-tabbeam-v1.5.0.json)。
-
-| 关号 | 名称 | 考察能力与通关条件 |
-|---|---|---|
-| `L1` | `L1_long_form` | 长动态表单填写、联动展开隐藏字段与提交校验重试 |
-| `L2` | `L2_controlled_input` | React 风格受控输入框与 `<select>` 事件派发及状态联动 |
-| `L3a` | `L3a_shadow_dom` | Open Shadow DOM 内部节点定位、读写与提交 |
-| `L3b` | `L3b_iframe_same_origin` | 同源 `iframe` 跨文档表单交互 |
-| `L3c` | `L3c_iframe_cross_origin` | 跨域 `iframe` 隔离边界下的表单穿透与提交 |
-| `L4` | `L4_async_lazy` | 异步数据加载等待、Toast 状态捕捉与懒加载长列表滚动到底 |
-| `L5` | `L5_strict_csp` | 禁用 `unsafe-eval` 的严格 CSP 页面 JS 求值与回执读取 |
-| `L6` | `L6_large_list` | 3,000 条大列表下精准筛选、定位与交互 |
-| `L7` | `L7_new_tab` | `target=_blank` 弹出新标签页后的跨页读取与生命周期清场 |
-| `L8a` | `L8a_file_upload` | `input[type=file]` 本地文件上传与服务端校验 |
-| `L8b` | `L8b_js_dialog` | 原生 `window.confirm` 阻塞弹窗拦截与应答后继续流程 |
-| `L8c` | `L8c_contenteditable` | `contenteditable` 富文本编辑器内容输入与状态保存 |
-| `L9` | `L9_occluded_click` | 模态遮罩层遮挡检测、关闭遮挡再点击真实按钮 |
-| `L10` | `L10_combobox_drag` | 键盘驱动搜索式 Combobox 下拉选择与范围滑块真实拖拽 |
-| `L11` | `L11_download_flow` | 触发文件导出、等待 Chrome 下载完成并校验文件名/内容 |
-| `L12` | `L12_closed_shadow_nested_iframe` | SPA 路由切换 + 多层嵌套 iframe + Closed Shadow DOM 组合穿透 |
-| `L13` | `L13_frontend_replicate` | 读取设计令牌 + Hover 显隐捕获 + WAAPI 动效参数提取与复刻验证 |
+六个任务使用真实 GitHub、npmjs、Hacker News、Bilibili、W3C ARIA 和 auth.openai.com 页面，未使用本地 fixture 或合成挑战。
 
 </details>
 

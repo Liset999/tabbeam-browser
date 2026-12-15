@@ -10,7 +10,7 @@
 [![Release](https://img.shields.io/github/v/release/Liset999/tabbeam-browser?style=flat-square)](https://github.com/Liset999/tabbeam-browser/releases)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-MV3%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](extension/manifest.json)
 [![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
-[![Tests](https://img.shields.io/badge/Tests-178%2F178%20passing-10B981?style=flat-square)](test/)
+[![Tests](https://img.shields.io/badge/Tests-222%2F222%20passing-10B981?style=flat-square)](test/)
 [![License MIT](https://img.shields.io/badge/License-MIT-3D7BFF?style=flat-square)](LICENSE)
 
 [简体中文](README.md) · **English**
@@ -29,28 +29,24 @@ Everyday DOM reads and form fills run via `chrome.scripting` (**no yellow debugg
 
 ## Benchmarks
 
-> Controlled single-machine benchmarks (Apple M1 Pro / macOS arm64 / Chrome 158 / Node 22 / same Chrome profile), verifying zero leaked tabs after every run.
+> v1.5.2 real-web AI benchmark on one Mac (Chrome 158 / Node 22), using DeepSeek-Flash-1214 to complete six read-only or harmless tasks on GitHub, npmjs, Hacker News, Bilibili, the W3C ARIA example, and auth.openai.com.
 
-![Tabbeam Browser v1.5.0 17-Level AI Benchmark and Combined-Stack Ablation](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.0-ablation.en.png)
+![Tabbeam Browser v1.5.2 real-web AI tool-calling benchmark](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.2-realweb.en.png)
 
-![Tabbeam Browser v1.5.0 Lightweight Footprint and Real-Web Hardening](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.0-overview.en.png)
-
-- **17/17 Across 3 Consecutive Runs & Lowest Tokens**: Across 6 interleaved A/B rounds (`DeepSeek-V4.1-Flash-1017`, `--cursor on --post-action-diff`, 3 runs × 17 levels per arm), the `v1.5.0` default stack achieved **17/17 on all 3/3 runs (51/51 level-runs)** with **0 leaks, 0 timeouts, 0 `max_turns`**, averaging **291.0k tokens / 69.7 turns** per 17-level run (best run **266.2k tokens**, zero-flag default smoke **67 turns**). Versus the opt-out baseline: **-34.32% tokens**, **-37.43% turns**, **-24.51% p95 latency**, passing 9/9 promotion gates.
-- **14×–26× Lighter Footprint + 10-Agent Isolation**: 10 concurrent agents sharing one daily Chrome profile completed **10/10 in 2.044s** with **0 cross-session pollution**, **0 leaks**, and **50.7 MB** daemon RSS (1 process).
-- **Real-Web Hardening & macOS Lock-Screen Resilience**: `bilibili.com` hidden-tab `scroll` dropped from `1,673ms → 29ms` (**57.7× faster**); `github.com/trending` Shadow DOM `snapshot` (1,389 candidates) dropped from `2,749ms → 455ms` (**6.0× faster**). Under a real macOS locked screen (`CGSSessionScreenIsLocked=true`, where GUI automation is completely blocked), `vercel.com`, `github.com/trending`, and `bilibili.com` passed **3/3** (`199–849ms` screenshots, **0 leaks**).
-
----
+- **Tabbeam completed 6/6** with **168,625 tokens**, **40 turns**, and **93.3s**. The W3C ARIA combobox entered `al`, selected `Alabama`, and verified the final value.
+- **ego-browser completed 6/6** with 356,534 tokens, 46 turns, and 476.3s. **Playwright MCP completed 3/6** with 371,116 tokens, 75 turns, and 222.3s.
+- Chrome DevTools MCP completed 0/6 because its runner failed UID/parameter adaptation. This result is reported as a runner integration failure, without treating it as a browser capability conclusion.
 
 ## Why Tabbeam
 
-| Capability | **Tabbeam v1.5.0** | Playwright MCP | Chrome DevTools MCP | ego-browser | Browser MCP |
+| Capability | **Tabbeam v1.5.2** | Playwright MCP | Chrome DevTools MCP | ego-browser | Browser MCP |
 |---|---|---|---|---|---|
 | Reuses daily Chrome logins & extensions | **Native** | Separate browser | Debug port required | Separate browser | Via extension |
 | Extra resident memory (RSS) | **50.7 MB (1 proc)** | Separate browser | 701 MB (8 procs) | 1,143 MB (19 procs) | Separate process |
 | No yellow debugger banner on DOM ops | **Clean** (on-demand CDP) | Separate window | Always attached | Separate window | Always attached |
 | Single-Chrome multi-agent isolation | **10/10 zero cross-talk** | Multiple instances | Shared state | Heavy windows | Single session |
 | macOS locked-screen / background execution | **3/3 real sites pass** | Headless / login gap | Throttled | Foreground-bound | Throttled |
-| 17-Level AI Pass & Tokens (DeepSeek) | **17/17 × 3 runs (291.0k avg / 266.2k best)** | 16/17 (414.3k) | 16/17 (512.4k) | 16/17 (312.7k) | 16/17 (424.3k) |
+| Real-Web AI Pass & Tokens (DeepSeek-Flash-1214) | **6/6 (168,625 tokens / 40 turns)** | 3/6 (371,116) | 0/6 (runner UID/parameter failure) | 6/6 (356,534) | — |
 
 ---
 
@@ -110,7 +106,7 @@ Add to Claude Code, Codex, Cursor, OpenCode, or Antigravity:
 
 ---
 
-## v1.5.0 Architecture & Safety
+## v1.5.2 Architecture & Safety
 
 ```text
 ┌───────────────────────────┐      stdio MCP (26 slim tools / 0 inactive module schema)
@@ -138,7 +134,7 @@ Add to Claude Code, Codex, Cursor, OpenCode, or Antigravity:
 
 ## Scenario Modules
 
-v1.5.0 introduces a daemon-side zero-privilege `node:vm` sandbox for Scenario Modules (no `fs`, `child_process`, or `process` access; capability-allowlisted command bridge verified against live tab Origin; automatic `degraded` fallback to core on repeated failures):
+v1.5.2 retains and extends a daemon-side zero-privilege `node:vm` sandbox for Scenario Modules (no `fs`, `child_process`, or `process` access; capability-allowlisted command bridge verified against live tab Origin; automatic `degraded` fallback to core on repeated failures):
 
 | Built-in Module | Purpose | Activation |
 |---|---|---|
@@ -205,39 +201,16 @@ tabbeam-browser bench                     # Run local latency & payload benchmar
 ## Full Benchmarks, Reference & FAQ
 
 <details>
-<summary><strong>Expand: 17-Level 7-Tool Benchmark Matrix & All Challenge Levels (v1.5.0 Measured)</strong></summary>
+<summary><strong>Expand: v1.5.2 real-web AI tool-calling receipt</strong></summary>
 
-| Tool | Scripted (3 runs) | Scripted Median Time | Scripted Payload | AI Pass | AI Total Tokens |
-|---|---:|---:|---:|---:|---:|
-| **Tabbeam Browser v1.5.0** | **17/17 (3/3 runs)** | **15,232.2 ms** | **45.0 KB (1.0×)** | **17/17 (3/3 runs)** | **291,000 avg / 266,172 best** |
-| **ego-browser** | 17/17 | 18,036.2 ms | 452.9 KB (10.1×) | 16/17 | 312,698 |
-| **Playwright** | 16/17 | 9,954.1 ms | 247.4 KB (5.5×) | 16/17 | 414,309 |
-| **Chrome DevTools MCP** | 14/17 | 37,959.8 ms | 574.3 KB (12.8×) | 16/17 | 512,410 |
-| **Browser MCP** | 12/17 | 55,008.3 ms | — | 16/17 | 424,297 |
-| **Kimi WebBridge** | 0/17 | 181,562.2 ms | — | 0/17 | 1,436,419 |
-| **OpenCLI** | 0/17 | 185,216.5 ms | — | 0/17 | 40,211 |
+| Tool | AI Pass | Total Tokens | Total Turns | Total Time | Failure note |
+|---|---:|---:|---:|---:|---|
+| **Tabbeam Browser v1.5.2** | **6/6** | **168,625** | **40** | **93.3s** | 0 tool errors |
+| **ego-browser** | **6/6** | 356,534 | 46 | 476.3s | — |
+| **Playwright MCP** | **3/6** | 371,116 | 75 | 222.3s | Three tasks exhausted the AI loop |
+| **Chrome DevTools MCP** | **0/6** | 312,399 | 108 | 273.1s | Runner UID/parameter adaptation failure |
 
-> Additional `v1.5.0` live measurements: 12-step chained `batch(compact: true)` runs in **50.4 ms** / **472 B** in 1 round-trip; 3,000-card `snapshot` caps at **23.2 KB**; raw scripted receipt archived at [challenge-scripted-tabbeam-v1.5.0.json](docs/assets/challenge-scripted-tabbeam-v1.5.0.json).
-
-| Level | Name | Capabilities Tested |
-|---|---|---|
-| `L1` | `L1_long_form` | Multi-section dynamic form, conditional field reveal, validation retry |
-| `L2` | `L2_controlled_input` | React-style controlled inputs, `<select>` state sync, value-setter dispatch |
-| `L3a` | `L3a_shadow_dom` | Open Shadow DOM element discovery, filling, and submission |
-| `L3b` | `L3b_iframe_same_origin` | Same-origin `iframe` cross-document form interaction |
-| `L3c` | `L3c_iframe_cross_origin` | Cross-origin `iframe` boundary traversal and submission |
-| `L4` | `L4_async_lazy` | Async data loading wait, toast status capture, and lazy-scroll to bottom |
-| `L5` | `L5_strict_csp` | JS evaluation and DOM reading under strict CSP (`unsafe-eval` blocked) |
-| `L6` | `L6_large_list` | Precise filtering and interaction inside a 3,000-row list |
-| `L7` | `L7_new_tab` | `target=_blank` popup tab discovery, data extraction, and clean teardown |
-| `L8a` | `L8a_file_upload` | Local file upload via `input[type=file]` and server-side verification |
-| `L8b` | `L8b_js_dialog` | Blocking native `window.confirm` interception and continuation |
-| `L8c` | `L8c_contenteditable` | Rich-text `contenteditable` editing and state persistence |
-| `L9` | `L9_occluded_click` | Occlusion detection on modal overlay, dismissal, and real target click |
-| `L10` | `L10_combobox_drag` | Keyboard-driven searchable combobox and pointer range-slider drag |
-| `L11` | `L11_download_flow` | File export trigger, Chrome download wait, and filename/content check |
-| `L12` | `L12_closed_shadow_nested_iframe` | SPA route navigation + nested iframes + Closed Shadow DOM penetration |
-| `L13` | `L13_frontend_replicate` | Design token read + hover reveal + WAAPI motion recipe extraction & replication |
+The six tasks used real GitHub, npmjs, Hacker News, Bilibili, W3C ARIA, and auth.openai.com pages. No local fixture or synthetic challenge was used.
 
 </details>
 
