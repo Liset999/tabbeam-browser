@@ -280,7 +280,7 @@ const TOOLS = [
   },
   {
     name: 'read_page',
-    description: 'Read document text or structured JSON summary (tables/lists/forms/links; includes Shadow DOM and iframes).',
+    description: 'Read document text or structured JSON summary (tables/lists/forms/links; includes Shadow DOM and iframes). Structured mode also reports up to five video/audio readiness states.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -778,9 +778,18 @@ refreshTools();
 // Keep the HTTP socket open longer than the daemon's own budget, so the daemon can always
 // answer with structured timeout/partial-batch JSON before this adapter gives up.
 function commandSocketTimeoutMs(action, args) {
-  const requested = Number(args?.timeout_ms) > 0 ? Number(args.timeout_ms) : 0;
+  const requested = Number(args?.timeout_ms ?? args?.timeoutMs) > 0 ? Number(args.timeout_ms ?? args.timeoutMs) : 0;
   if (action === 'batch') return Math.min(requested || 90000, 120000) + 10000;
   return (requested ? Math.min(requested + 10000, 90000) : 45000) + 10000;
+}
+function normalizeCommandArgs(args) {
+  const out = { ...(args || {}) };
+  const aliases = { timeoutMs: 'timeout_ms', maxChars: 'max_chars', observeChanges: 'observe_changes', settleMs: 'settle_ms', waitUntil: 'wait_until', wakeBackground: 'wake_background', new_tab: 'newTab', tab_id: 'tabId' };
+  for (const [alias, key] of Object.entries(aliases)) {
+    if (Object.hasOwn(out, alias) && !Object.hasOwn(out, key)) out[key] = out[alias];
+    if (alias !== key) delete out[alias];
+  }
+  return out;
 }
 
 function writeRpc(obj) {
@@ -876,7 +885,7 @@ async function handleRequest(msg) {
       return writeRpc({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: JSON.stringify(payload) }] } });
     }
 
-    const args = { ...(params?.arguments || {}) };
+    const args = normalizeCommandArgs(params?.arguments || {});
     const session = typeof args.session === 'string' && args.session.trim() ? args.session.trim() : DEFAULT_SESSION;
     delete args.session;
 

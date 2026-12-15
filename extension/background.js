@@ -1,5 +1,5 @@
 import { redactBody, redactHeaders, redactUrl } from './redaction.js';
-import { PAGE_HELPERS_VERSION, findDeep, pageSnapshot, pageFind, pageRead, pageResolveClick, pageResolveFill, pageVerifyContentEditable, pageFillFormLocal, pageLocateRect, pageHasElement, pageResolveIframeHint, pagePrepareTypeFocus, pageCheckWaitOnce, pageObserveChanges, pageWaitCondition, pageScrollMetrics, pageScrollByDelta, pageScrollUntil, pageScrollToTarget, pageEval, pageFetchWithCookies } from './lib/page-helpers.js';
+import { PAGE_HELPERS_VERSION, findDeep, pageSnapshot, pageFind, pageRead, pageResolveClick, pageResolveFill, pageVerifyContentEditable, pageFillFormLocal, pageLocateRect, pageHasElement, pageResolveIframeHint, pagePrepareTypeFocus, pageCheckWaitOnce, pageObserveChanges, pageWaitCondition, pageScrollMetrics, pageScrollByDelta, pageScrollUntil, pageScrollToTarget, pageEval, pageFetchWithCookies, normalizeCommandArgs } from './lib/page-helpers.js';
 import { CURSOR_MODULE_VERSION, pageRenderAiCursor } from './lib/cursor.js';
 import { MOTION_MODULE_VERSION, armMotionProbe, motionProbeResult } from './lib/motion.js';
 import { DEBUGGER_MODULE_VERSION, createDebuggerApi } from './lib/debugger.js';
@@ -1383,6 +1383,7 @@ async function wakeBackgroundTab(tabId, opts = {}) {
   };
 }
 async function handleCommand(action, args, sessionName) {
+  args = normalizeCommandArgs(args || {});
   await ensureSessionsLoaded();
   const tabId = operationTabId(sessionName, args);
   const run = async () => {
@@ -1409,17 +1410,32 @@ async function handleCommand(action, args, sessionName) {
     }
   };
   if (queueBypassActions.has(action)) {
-    return await withTimeout(run(), 15000, `Command '${action}' timed out`);
+    const bypassTimeout = action === 'wait_for_download'
+      ? Math.min(70000, Math.max(5000, (Number(args.timeout_ms) > 0 ? Number(args.timeout_ms) : 15000) + 5000))
+      : 15000;
+    return await withTimeout(run(), bypassTimeout, 'Command ' + action + ' timed out after ' + bypassTimeout + 'ms');
   }
   const cmdTimeout = commandTimeoutMs(action, args);
+  const timedRun = async () => {
+    try {
+      return await withTimeout(run(), cmdTimeout, 'Command ' + action + ' timed out after ' + cmdTimeout + 'ms');
+    } catch (error) {
+      if (action === 'navigate' && /timed out/i.test(error?.message || '')) {
+        const tab = Number.isInteger(tabId) ? await chrome.tabs.get(tabId).catch(() => null) : null;
+        const state = Number.isInteger(tabId) ? await probePageState(tabId) : null;
+        error.message += ' (phase=navigation_wait, last_url=' + redactUrl(tab?.url || '') + ', readyState=' + (state?.readyState || 'unknown') + ')';
+      }
+      throw error;
+    }
+  };
   if (tabId !== null && tabQueuedActions.has(action)) {
     return withTabQueue(
       tabId,
-      () => withTimeout(run(), cmdTimeout, `Command '${action}' timed out after ${cmdTimeout}ms`),
+      timedRun,
       Math.max(30000, cmdTimeout),
     );
   }
-  return await withTimeout(run(), cmdTimeout, `Command '${action}' timed out after ${cmdTimeout}ms`);
+  return await timedRun();
 }
 async function executeCommand(action, args, sessionName) {
   const st = getSessionState(sessionName);
@@ -2137,7 +2153,11 @@ async function executeCommand(action, args, sessionName) {
             frame: args.frame,
             timeoutMs: 12000,
           });
-          if (!target.res?.success) throw new Error(target.res?.error || 'Click failed');
+          if (!target.res?.success) {
+            const failure = Object.assign(new Error(target.res?.error || 'Click failed'), target.res);
+            failure.code = 'click_blocked';
+            throw failure;
+          }
           return { ...target.res, ...(target.frameId ? { frameId: target.frameId } : {}) };
         });
         const maybeOpensTab = Boolean(clickOutcome.maybeOpensTab);
@@ -2191,6 +2211,10 @@ async function executeCommand(action, args, sessionName) {
         clickOutcome.state_changes = changeObserverStarted?.observing
           ? observed
           : await observeWriteChanges(tabId, sessionName);
+        if (clickOutcome.state_changes?.added_count === 0 && clickOutcome.state_changes?.unchanged === true) {
+          const after = await chrome.tabs.get(tabId).catch(() => null);
+          if (after?.url === tab.url) clickOutcome.state_unchanged = true;
+        }
       }
       if (!args.wait_for) {
         if (args.snapshot) {
@@ -3481,6 +3505,9 @@ async function connect() {
           error: {
             code: typeof err?.code === 'string' && err.code ? err.code : 'command_error',
             message: err?.message || String(err),
+            ...(err?.blocked !== undefined ? { blocked: err.blocked === 'occluded' ? true : err.blocked, ...(err.blocked === 'occluded' ? { blocked_reason: 'occluded' } : {}) } : {}),
+            ...(err?.coveredBy !== undefined ? { coveredBy: err?.coveredByDetails || err.coveredBy } : {}),
+            ...(err?.coveredByDetails !== undefined ? { coveredByDetails: err.coveredByDetails } : {}),
           },
         };
       }

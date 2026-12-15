@@ -1,3 +1,21 @@
+// Normalize before the MCP transport sets its deadline and before tab routing.
+// Only command keys are aliases. Page payloads and CDP params stay untouched.
+const commandAliases = Object.entries({
+  timeoutMs: 'timeout_ms', maxChars: 'max_chars', observeChanges: 'observe_changes',
+  settleMs: 'settle_ms', waitUntil: 'wait_until', wakeBackground: 'wake_background',
+  new_tab: 'newTab', tab_id: 'tabId',
+});
+export function normalizeCommandArgs(args = {}) {
+  let normalized = args;
+  for (const [alias, key] of commandAliases) {
+    if (!Object.hasOwn(args, alias)) continue;
+    if (normalized === args) normalized = { ...args };
+    if (!Object.hasOwn(args, key)) normalized[key] = args[alias];
+    delete normalized[alias];
+  }
+  return normalized;
+}
+
 // executeScript serializes each function without its module scope. Keep the
 // text locator blocks identical across the independently injected helpers.
 export function findDeep(rootNode, sel) {
@@ -874,6 +892,15 @@ export function pageRead(maxChars, start, frameSelector, mode = 'text') {
       text: clean(a.innerText || a.textContent, 60),
       href: (a.getAttribute('href') || '').slice(0, 160),
     }));
+    const media = [];
+    for (const el of doc.querySelectorAll('video,audio')) {
+      if (!notUi(el)) continue;
+      media.push({
+        tag: el.tagName.toLowerCase(), readyState: el.readyState, paused: el.paused,
+        currentTime: el.currentTime, duration: Number.isFinite(el.duration) ? el.duration : null,
+      });
+      if (media.length === 5) break;
+    }
     return {
       url: location.href,
       title: document.title,
@@ -883,6 +910,7 @@ export function pageRead(maxChars, start, frameSelector, mode = 'text') {
       tables,
       lists,
       links,
+      ...(media.length ? { media } : {}),
       ...(echoedFrame ? { frame: echoedFrame } : {}),
     };
   }
@@ -1299,10 +1327,32 @@ export function pageResolveClick(selector, options = {}) {
       }
       if (hit) {
         const coveredBy = describeEl(hit);
+        const overlay = hit.closest?.('dialog,[role="dialog"],[role="alertdialog"],[aria-modal="true"],.modal,.ux-modal') || hit;
+        const close = overlay.querySelector?.('[aria-label="Close" i],[aria-label="关闭"],[title="关闭"],[title="Close" i],[data-dismiss="modal"],[data-bs-dismiss="modal"],.close,.modal-close,.ux-modal-close');
+        let dismissSelector = null;
+        if (close && win.CSS?.escape) {
+          const candidates = [];
+          if (close.id) candidates.push('#' + win.CSS.escape(close.id));
+          for (const cls of close.classList || []) candidates.push('.' + win.CSS.escape(cls));
+          const label = close.getAttribute('aria-label');
+          if (label) candidates.push('[aria-label="' + win.CSS.escape(label) + '"]');
+          // Only suggest a selector which resolves uniquely to this close control.
+          dismissSelector = candidates.find((sel) => {
+            const matches = doc.querySelectorAll(sel);
+            return matches.length === 1 && matches[0] === close;
+          }) || null;
+        }
         return {
           success: false,
           blocked: 'occluded',
           coveredBy,
+          coveredByDetails: {
+            tag: overlay.tagName.toLowerCase(), id: overlay.id || null,
+            class: String(overlay.getAttribute?.('class') || overlay.className || '').slice(0, 160),
+            role: overlay.getAttribute?.('role') || null,
+            text: String(overlay.textContent || '').slice(0, 400).replace(/\s+/g, ' ').trim().slice(0, 120),
+            dismissSelector,
+          },
           error: `Element ${selector} is covered by ${coveredBy}; dismiss the overlay or pass force: true`,
         };
       }
