@@ -40,6 +40,8 @@
     "modules/scroll-collector/",
     "modules/webmcp-bridge/",
     "modules/api-spy/",
+    "modules/form-ops/",
+    "modules/frontend-qa/",
     "docs/MODULES.md",
     "extension/lib/"
   ],

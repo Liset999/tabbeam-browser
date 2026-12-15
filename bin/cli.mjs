@@ -18,14 +18,64 @@ const BUNDLED_EXT_DIR = path.join(PKG_ROOT, 'extension');
 function syncStableExtension() {
   if (!fs.existsSync(BUNDLED_EXT_DIR)) return BUNDLED_EXT_DIR;
   fs.mkdirSync(STABLE_EXT_DIR, { recursive: true, mode: 0o700 });
-  for (const name of fs.readdirSync(BUNDLED_EXT_DIR)) {
-    if (name === 'pairing.local.json' || name === '.DS_Store') continue;
-    const src = path.join(BUNDLED_EXT_DIR, name);
-    const dst = path.join(STABLE_EXT_DIR, name);
-    if (fs.statSync(src).isFile()) {
-      fs.copyFileSync(src, dst);
+  fs.chmodSync(STABLE_EXT_DIR, 0o700);
+
+  // These files belong to the local machine and must never be copied from a
+  // package checkout into the stable extension directory.
+  const isLocalSecret = (name) => name === 'pairing.local.json'
+    || name === 'pairing-token'
+    || name === '.DS_Store'
+    || /(?:^|[._-])(?:local|tmp|temp|secret|token|private|key)[._-].*/i.test(name)
+    || /\.(?:key|pem|p12|pfx)$/i.test(name);
+  const bundledFiles = new Set();
+  const collectFiles = (dir, relative = '') => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (isLocalSecret(entry.name)) continue;
+      const childRelative = path.join(relative, entry.name);
+      const source = path.join(dir, entry.name);
+      if (entry.isDirectory()) collectFiles(source, childRelative);
+      else if (entry.isFile()) bundledFiles.add(childRelative);
     }
-  }
+  };
+  collectFiles(BUNDLED_EXT_DIR);
+
+  // Remove stale packaged files while preserving local pairing and key files.
+  const pruneStale = (dir, relative = '') => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (isLocalSecret(entry.name)) continue;
+      const childRelative = path.join(relative, entry.name);
+      const target = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        pruneStale(target, childRelative);
+        if (!fs.readdirSync(target).length) fs.rmSync(target, { recursive: true, force: true });
+      } else if (!bundledFiles.has(childRelative)) {
+        fs.rmSync(target, { force: true });
+      }
+    }
+  };
+  pruneStale(STABLE_EXT_DIR);
+
+  const copyFiles = (dir, relative = '') => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (isLocalSecret(entry.name)) continue;
+      const childRelative = path.join(relative, entry.name);
+      const source = path.join(dir, entry.name);
+      const target = path.join(STABLE_EXT_DIR, childRelative);
+      if (entry.isDirectory()) {
+        if (fs.existsSync(target) && !fs.statSync(target).isDirectory()) fs.rmSync(target, { force: true });
+        fs.mkdirSync(target, { recursive: true, mode: 0o700 });
+        fs.chmodSync(target, 0o700);
+        copyFiles(source, childRelative);
+      } else if (entry.isFile()) {
+        fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+        if (fs.existsSync(target) && !fs.statSync(target).isFile()) fs.rmSync(target, { force: true });
+        fs.copyFileSync(source, target);
+        fs.chmodSync(target, 0o644);
+      }
+    }
+  };
+  copyFiles(BUNDLED_EXT_DIR);
   return STABLE_EXT_DIR;
 }
 
