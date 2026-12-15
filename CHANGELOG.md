@@ -4,6 +4,10 @@
 
 ### Release candidate
 
+### Verified
+
+- Real external six-site run with DeepSeek-Flash-1214 recorded in docs/assets/tabbeam-v1.5.3-realweb.json. The live daemon reported extension 1.5.2, completed 6/6 page-receipt tasks with 119,381 tokens, 26 turns, and 60.0 seconds. The v1.5.3 candidate remains undeployed, so these are not live v1.5.3 numbers.
+
 - Synchronized package, extension manifest, MCP-reported, and packaged skill metadata to version 1.5.3.
 - Kept the date-picker production fix and CqInput main-world experiment out of this candidate pending separate validation.
 
