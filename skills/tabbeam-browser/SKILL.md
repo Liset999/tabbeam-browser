@@ -1,0 +1,47 @@
+---
+name: tabbeam-browser
+description: |
+  Control the user's real, logged-in Chrome profile via Tabbeam Browser MCP tools or its local HTTP bridge
+  (`http://127.0.0.1:10088`). Zero tab-group clutter, zero permission popups, default background tabs,
+  and no debugger banner for read/evaluate/snapshot/click/fill. Use when automating web tasks, testing
+  web apps, reading authenticated pages, handling downloads, or running multi-account incognito flows.
+metadata:
+  version: "1.5.2"
+---
+
+# Tabbeam Browser (`tabbeam-browser`)
+
+Local Chrome extension + Node.js daemon & MCP bridge for letting AI agents work inside a real Chrome profile with minimal token overhead.
+
+- **Local daemon**: `http://127.0.0.1:10088` (`/status`, `/command`, `/reload`, `/ws`)
+- **Setup / Doctor**: `npx tabbeam-browser doctor` / `npx tabbeam-browser install`
+
+## Core Efficiency Rules
+
+1. **Batch deterministic steps**: Combine consecutive form fills, clicks, and waits in the same page into a single `fill_form` or `batch` (`compact: true`, `include_snapshot: true`) instead of round-tripping one tool call per click.
+2. **Observe semantically, screenshot sparingly**: Use `snapshot` (`interactive: true`, `viewport_only: true`, `delta: true`, `collapse_repeats: true`), `read_page` (`mode: "structured"`), or `evaluate` for normal DOM work. Reserve `screenshot` for Canvas/WebGL or visual layout QA.
+3. **Incremental DOM observation for popovers & submenus (`v1.5.2+`)**: Pass `observe_changes: true` (and optional `settle_ms: 500`) directly on `click` or `hover` when opening dropdowns, popovers, or cascading menus (React/AntD/Radix/Feishu `rc-menu`). Tabbeam returns `state_changes.added_elements` with ready-to-use `@e` refs without re-snapshotting the whole page.
+4. **Conditional waits & explicit delays**: Prefer `navigate({ wait_until: "domcontentloaded", wait_for: "<selector>" })` or `wait({ selector })` / `wait({ text })`. For short explicit pauses, pass `wait({ ms: 300 })`.
+5. **Bounded batch reads**: Pass `return_all: true` (or `capture: true` per step) and `max_total_ms` (default `42000`) when chaining multiple `read_page` / `evaluate` calls so partial results return cleanly before timeout.
+6. **Progressive Scenario Modules (`v1.5+`)**: When `navigate` or `attach_tab` reports `available_modules`, call `modules_activate(name)` to load domain tools (`<module>__<tool>`), and `modules_deactivate` when finished. Built-in `api-spy` supports HTTPS origins for `fetch`/`XHR` inspection.
+7. **Incognito isolation, keep-awake & selectors (`v1.5.2+`)**:
+   - Use `navigate({ url, incognito: true })` for isolated multi-account / clean-cookie flows (requires "Allow in Incognito" enabled on the extension; `finish_browser_work` closes incognito session windows automatically).
+   - Pass `keep_awake: true` (or `wake_background: true`) for video/heavy SPA pages throttled in background tabs.
+   - `click`, `hover`, and `fill` support `:has-text("...")` / `text=...` selectors and prefer the first visible match.
+   - `wait_for_download` dynamically extends outer HTTP/MCP timeout beyond 15s for slow downloads; camelCase aliases (`timeoutMs`, `observeChanges`, `settleMs`, `maxChars`, `waitUntil`, `wakeBackground`) are accepted.
+
+## Tool Surface (MCP)
+
+- **Tabs & sessions**: `browser_status`, `list_browser_tabs` (supports `query`, `url_contains`, `limit`), `list_tabs`, `navigate`, `find_tab`, `attach_tab`, `close_tab`, `close_session`, `mark_tab`, `finish_browser_work`
+- **Observation & wait (no debugger banner)**: `snapshot` (`format: "compact"|"tree"|"aria"`), `find`, `read_page`, `wait`, `evaluate`
+- **Interaction & export**: `click`, `fill`, `fill_form`, `batch`, `drag`, `hover`, `screenshot`, `mouse_click`, `send_keys`, `upload`, `wait_for_download`, `handle_dialog`, `save_as_pdf`, `network`, `cdp`, `detach_debugger`
+
+## Cleanup
+
+- Always close temporary working tabs with `close_tab` or `finish_browser_work`.
+- If `mouse_click`, `send_keys`, `network`, or `save_as_pdf` attached `chrome.debugger`, call `detach_debugger` when done.
+
+## Direct HTTP Bridge (Scripts)
+
+- Status: `GET http://127.0.0.1:10088/status`
+- Command: `POST http://127.0.0.1:10088/command` with `{"action": "...", "args": {...}, "session": "..."}` (`session` is accepted at top-level or inside `args.session`; conflicting values return HTTP `400 session_conflict`).
