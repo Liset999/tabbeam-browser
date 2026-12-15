@@ -8,12 +8,32 @@ import path from 'node:path';
 import { WebSocket } from 'ws';
 import { fileURLToPath } from 'node:url';
 import { createBridgeServer } from '../daemon/server.mjs';
-import { ModuleManager } from '../daemon/modules.mjs';
+import { ModuleManager, installModule } from '../daemon/modules.mjs';
 import { resolveActionPolicy } from '../daemon/config.mjs';
 import { evaluateActionPolicy, parsePolicyConfig } from '../daemon/policy.mjs';
 
 const origin = 'http://localhost:3951';
 const dir = fileURLToPath(new URL('../modules/', import.meta.url));
+
+test('official api-spy supports icourse163 HTTPS and loopback only, including installed copies', async t => {
+  const installed = fs.mkdtempSync(path.join(os.tmpdir(), 'tabbeam-api-spy-'));
+  t.after(() => fs.rmSync(installed, { recursive: true, force: true }));
+  installModule(path.join(dir, 'api-spy'), installed);
+  const manager = new ModuleManager({ dir: installed });
+  assert.equal((await manager.activate('api-spy')).ok, true);
+  for (const site of ['https://www.icourse163.org', 'https://github.com', 'http://localhost:8080', 'http://127.0.0.1']) {
+    assert.equal(manager.authorize('api-spy', site, 'dom'), null);
+    assert.ok(manager.matchOrigin(site).some(m => m.name === 'api-spy'));
+  }
+  assert.equal(manager.authorize('api-spy', 'http://www.icourse163.org').code, 'origin_denied');
+  assert.equal(manager.authorize('api-spy', 'https://www.icourse163.org', 'cdp').code, 'capability_denied');
+  const copy = path.join(installed, 'api-spy');
+  fs.appendFileSync(path.join(copy, 'impl.mjs'), '\n// changed');
+  assert.equal((await manager.activate('api-spy')).error.code, 'origin_policy_rejected');
+  const manifest = JSON.parse(fs.readFileSync(path.join(copy, 'manifest.json'), 'utf8'));
+  fs.writeFileSync(path.join(copy, 'manifest.json'), JSON.stringify({ ...manifest, name: 'third-party' }));
+  assert.throws(() => installModule(copy, installed), { code: 'origin_policy_rejected' });
+});
 
 async function localPage() {
   class FakeXHR extends EventTarget {
@@ -52,7 +72,7 @@ async function localPage() {
 
 test('api-spy VM observes fetch without consuming it and exposes a query-free compact directory', async () => {
   const { window, call, manager } = await localPage();
-  assert.equal(manager.authorize('api-spy', 'https://example.test', 'dom').code, 'origin_denied');
+  assert.equal(manager.authorize('api-spy', 'http://example.test', 'dom').code, 'origin_denied');
   assert.deepEqual(manager.get('api-spy').manifest.capabilities, ['dom']);
   assert.deepEqual(await call('list_apis'), { error: 'hook_not_installed' });
   const body = { items: [{ id: 1, title: 'laptop' }, { id: 2, title: 'book' }], total: 2 };

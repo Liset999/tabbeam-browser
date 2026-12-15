@@ -40,12 +40,24 @@ function validName(name) { return typeof name === 'string' && MODULE_NAME_RE.tes
 function validOrigin(origin) {
   try { const u = new URL(origin); return ['http:', 'https:'].includes(u.protocol) && u.origin === origin; } catch { return false; }
 }
+const HTTPS_PAGES = 'https://*/*';
+const bundledApiSpy = new URL('../modules/api-spy/', import.meta.url);
+// Installed copies must match both bundled files. A name alone grants no extra access.
+function isBundledApiSpy(root, manifest) {
+  if (manifest.name !== 'api-spy') return false;
+  try {
+    const official = JSON.parse(fs.readFileSync(new URL('manifest.json', bundledApiSpy), 'utf8'));
+    return JSON.stringify(manifest) === JSON.stringify(official)
+      && fs.readFileSync(path.join(root, 'impl.mjs')).equals(fs.readFileSync(new URL('impl.mjs', bundledApiSpy)));
+  } catch { return false; }
+}
 function originAllowed(origin, allowed) {
   if (!origin) return false;
   let actual;
   try { actual = new URL(origin); } catch { return false; }
   if (!['http:', 'https:'].includes(actual.protocol) || !actual.hostname) return false;
   return allowed.some((candidate) => {
+    if (candidate === HTTPS_PAGES) return actual.protocol === 'https:';
     const dynamic = LOOPBACK_DYNAMIC_ORIGIN_RE.test(candidate);
     try {
       const expected = new URL(dynamic ? candidate.replace(':*', '') : candidate);
@@ -55,15 +67,19 @@ function originAllowed(origin, allowed) {
     } catch { return false; }
   });
 }
-function validManifest(m) {
+function validManifest(m, root) {
   if (!m || typeof m !== 'object' || !validName(m.name)) throw new Error('manifest.name must match /^[a-z0-9][a-z0-9-]{0,63}$/');
   if (!m.version) throw new Error('manifest.version is required');
   if (!Array.isArray(m.allowedOrigins) || !Array.isArray(m.capabilities) || !Array.isArray(m.tools)) throw new Error('manifest.allowedOrigins, capabilities and tools must be arrays');
-  const allowedOrigins = m.allowedOrigins.map(String);
-  if (allowedOrigins.some((origin) => origin.includes('*') && !LOOPBACK_DYNAMIC_ORIGIN_RE.test(origin))) {
+  const bundled = m.allowedOrigins.includes(HTTPS_PAGES) && isBundledApiSpy(root, m);
+  const allowedOrigins = m.allowedOrigins.map(String).map(origin =>
+    bundled && (origin === 'http://127.0.0.1/*' || origin === 'http://localhost/*')
+      ? origin.replace('/*', ':*') : origin);
+  const exactOrigins = bundled ? allowedOrigins.filter(origin => origin !== HTTPS_PAGES) : allowedOrigins;
+  if (exactOrigins.some((origin) => origin.includes('*') && !LOOPBACK_DYNAMIC_ORIGIN_RE.test(origin))) {
     throw Object.assign(new Error('Wildcard host origins are not allowed'), { code: MODULE_ERROR_CODES.ORIGIN_POLICY_REJECTED });
   }
-  if (allowedOrigins.some((origin) => !LOOPBACK_DYNAMIC_ORIGIN_RE.test(origin) && !validOrigin(origin))) throw new Error('manifest.allowedOrigins entries must be exact HTTP or HTTPS origins or approved loopback dynamic ports');
+  if (exactOrigins.some((origin) => !LOOPBACK_DYNAMIC_ORIGIN_RE.test(origin) && !validOrigin(origin))) throw new Error('manifest.allowedOrigins entries must be exact HTTP or HTTPS origins or approved loopback dynamic ports');
   return { ...m, name: m.name, capabilities: m.capabilities.map(String), allowedOrigins, tools: m.tools.map(t => typeof t === 'string' ? { name: t } : t), timeoutMs: Number(m.timeoutMs) || 30000 };
 }
 
@@ -105,8 +121,10 @@ export class ModuleManager {
       if (!entry.isDirectory()) continue;
       const root = path.join(this.dir, entry.name), file = path.join(root, 'manifest.json');
       try {
-        const manifest = validManifest(JSON.parse(fs.readFileSync(file, 'utf8')));
-        const old = this.records.get(manifest.name);
+        const manifest = validManifest(JSON.parse(fs.readFileSync(file, 'utf8')), root);
+        const prior = this.records.get(manifest.name);
+        // Never reuse a previously compiled sandbox across an origin policy change.
+        const old = prior?.root === root && prior.manifest?.allowedOrigins.includes(HTTPS_PAGES) === manifest.allowedOrigins.includes(HTTPS_PAGES) ? prior : null;
         found.set(manifest.name, { root, manifest, active: Boolean(old?.active), impl: old?.impl || null, sandbox: old?.sandbox || null, failures: old?.failures || 0, degraded: Boolean(old?.degraded), reason: old?.reason || null, cdpApproved: Boolean(old?.cdpApproved) });
       } catch (e) { found.set(entry.name, { root, manifest: null, active: false, error: e.message, errorCode: e.code || MODULE_ERROR_CODES.MODULE_INVALID, failures: 0, degraded: false, cdpApproved: false }); }
     }
@@ -126,7 +144,7 @@ export class ModuleManager {
     const rec = this.get(name); if (!rec?.manifest) return resultError(error(rec?.errorCode || MODULE_ERROR_CODES.MODULE_NOT_FOUND, rec?.error || `Module '${name}' was not found`, name));
     if (rec.manifest.capabilities.includes('cdp') && !approveCdp) return resultError(error(MODULE_ERROR_CODES.CDP_NOT_APPROVED, `Module '${name}' requests chrome.debugger approval`, name, rec.manifest.version, true));
     if (rec.manifest.capabilities.includes('cdp')) rec.cdpApproved = true;
-    if (!rec.impl) { try { const source = fs.readFileSync(path.join(rec.root, 'impl.mjs'), 'utf8'); rec.sandbox = compileModule(source, name); rec.impl = rec.sandbox.impl; } catch (e) { return resultError(error(e.code || MODULE_ERROR_CODES.MODULE_INVALID, `Cannot load module '${name}': ${e.message}`, name, rec.manifest.version)); } }
+    if (!rec.impl) { try { const source = fs.readFileSync(rec.manifest.allowedOrigins.includes(HTTPS_PAGES) ? new URL('impl.mjs', bundledApiSpy) : path.join(rec.root, 'impl.mjs'), 'utf8'); rec.sandbox = compileModule(source, name); rec.impl = rec.sandbox.impl; } catch (e) { return resultError(error(e.code || MODULE_ERROR_CODES.MODULE_INVALID, `Cannot load module '${name}': ${e.message}`, name, rec.manifest.version)); } }
     rec.active = true; rec.degraded = false; rec.reason = null; rec.failures = 0; return { ok: true, module: { name, version: rec.manifest.version }, tools: rec.manifest.tools.map(t => `${name}__${t.name}`) };
   }
   deactivate(name) { const rec = this.get(name); if (!rec) return resultError(error(MODULE_ERROR_CODES.MODULE_NOT_FOUND, `Module '${name}' was not found`, name)); rec.active = false; return { ok: true, module: name }; }
@@ -209,5 +227,5 @@ export class ModuleManager {
   }
 }
 
-export function installModule(source, dir = MODULES_DIR) { const src = path.resolve(source); const manifest = validManifest(JSON.parse(fs.readFileSync(path.join(src, 'manifest.json'), 'utf8'))); if (!validName(manifest.name)) throw new Error(`Invalid module name '${manifest.name}'`); const root = path.resolve(dir); const dst = path.join(root, manifest.name); if (!dst.startsWith(`${root}${path.sep}`)) throw new Error('Invalid module destination'); fs.mkdirSync(root, { recursive: true }); fs.cpSync(src, dst, { recursive: true }); return manifest; }
+export function installModule(source, dir = MODULES_DIR) { const src = path.resolve(source); const manifest = validManifest(JSON.parse(fs.readFileSync(path.join(src, 'manifest.json'), 'utf8')), src); if (!validName(manifest.name)) throw new Error(`Invalid module name '${manifest.name}'`); const root = path.resolve(dir); const dst = path.join(root, manifest.name); if (!dst.startsWith(`${root}${path.sep}`)) throw new Error('Invalid module destination'); fs.mkdirSync(root, { recursive: true }); fs.cpSync(src, dst, { recursive: true }); return manifest; }
 export function removeModule(name, dir = MODULES_DIR) { if (!validName(name)) throw new Error('Invalid module name'); const root = path.resolve(dir); const dst = path.join(root, name); if (!dst.startsWith(`${root}${path.sep}`)) throw new Error('Invalid module destination'); fs.rmSync(dst, { recursive: true, force: true }); }

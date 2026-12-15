@@ -1,8 +1,8 @@
 {
   "name": "api-spy",
   "version": "1.0.0",
-  "description": "Inspect recent JSON and text responses alongside a local page's DOM.",
-  "allowedOrigins": ["http://localhost:*", "https://localhost:*", "http://127.0.0.1:*", "https://127.0.0.1:*"],
+  "description": "Inspect recent JSON and text responses on HTTPS pages and local loopback sites.",
+  "allowedOrigins": ["https://*/*", "http://127.0.0.1/*", "http://localhost/*"],
   "capabilities": ["dom"],
   "tools": [
     {

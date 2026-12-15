@@ -227,7 +227,10 @@ test('MCP toolsets and capability groups have measurable payload reductions', as
   assert.ok(slim.result.tools.length < full.result.tools.length); assert.ok(core.result.tools.length < full.result.tools.length);
   assert.equal(core.result.tools.length, 19);
   assert.equal(slim.result.tools.length, 26);
-  assert.equal(full.result.tools.length, 36);
+  assert.equal(full.result.tools.length, 37);
+  const wake = full.result.tools.find(t => t.name === 'wake_tab');
+  assert.equal(wake.inputSchema.properties.keep_awake.type, 'boolean');
+  assert.equal(wake.inputSchema.properties.auto_detach.type, 'boolean');
   assert.ok(slim.result.tools.some(t => t.name === 'fetch_with_cookies'));
   assert.ok(!slim.result.tools.some(t => t.name === 'run_script'));
   assert.ok(!core.result.tools.some(t => t.name === 'run_script'));

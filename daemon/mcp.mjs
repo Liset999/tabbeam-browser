@@ -100,6 +100,11 @@ const DIALOG_SCHEMA = {
   ],
 };
 
+const WAKE_OPTIONS = {
+  keep_awake: { type: 'boolean', description: 'Keep focus emulation attached until detach_debugger or finish_browser_work. Chrome may still throttle background tabs.' },
+  auto_detach: { type: 'boolean', description: 'Override keep_awake and release this wake after settling. Check after_detach_visibilityState.' },
+};
+const WAKE_SETTLE_MS = { type: 'integer', minimum: 0, maximum: 5000, default: 400 };
 const TOOLS = [
   {
     name: 'browser_status',
@@ -123,12 +128,23 @@ const TOOLS = [
         wait_for: { type: 'string', description: 'Selector that must be ready before returning' },
         wait_for_text: { type: 'string', description: 'Text condition used with wait_for' },
         timeout_ms: { type: 'number' },
-        wake_background: { type: 'boolean', description: 'Wake background tab after navigation' },
+        wake_background: { type: 'boolean', description: 'Briefly wake after navigation. Visibility may revert to hidden on detach. See wake_result.' },
+        wake_settle_ms: WAKE_SETTLE_MS,
+        ...WAKE_OPTIONS,
         session: { type: 'string' },
       },
       required: ['url'],
     },
     action: 'navigate',
+  },
+  {
+    name: 'wake_tab',
+    description: 'Attempt to wake a background tab without selecting it. Visibility can revert to hidden after debugger detach.',
+    inputSchema: {
+      type: 'object',
+      properties: { tabId: { type: 'integer' }, session: { type: 'string' }, settle_ms: WAKE_SETTLE_MS, ...WAKE_OPTIONS },
+    },
+    action: 'wake_tab',
   },
   {
     name: 'find_tab',
@@ -162,6 +178,7 @@ const TOOLS = [
         url_contains: { type: 'string' },
         title_contains: { type: 'string' },
         current_window_only: { type: 'boolean' },
+        include_visibility: { type: 'boolean', description: 'Probe document visibility for session tabs. Active indicates tab selection only.' },
         limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
         offset: { type: 'integer', minimum: 0 },
       },
@@ -738,7 +755,7 @@ const TOOLS = [
 ];
 
 const MODULE_META = new Set(['modules_list', 'modules_search', 'modules_activate', 'modules_deactivate']);
-const CAP_TOOL_NAMES = { motion: new Set(['motion_observe', 'motion_test']), capture: new Set(['screenshot', 'save_as_pdf', 'upload', 'wait_for_download']), network: new Set(['network']), cdp: new Set(['cdp', 'detach_debugger']), tabs: new Set(['find_tab', 'list_tabs', 'close_tab', 'close_session', 'mark_tab']), script: new Set(['run_script']) };
+const CAP_TOOL_NAMES = { motion: new Set(['motion_observe', 'motion_test']), capture: new Set(['screenshot', 'save_as_pdf', 'upload', 'wait_for_download']), network: new Set(['network']), cdp: new Set(['cdp', 'detach_debugger', 'wake_tab']), tabs: new Set(['wake_tab', 'find_tab', 'list_tabs', 'close_tab', 'close_session', 'mark_tab']), script: new Set(['run_script']) };
 function initialTools() {
   let names = TOOLSET === 'core' ? new Set(['browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'finish_browser_work', 'snapshot', 'find', 'read_page', 'wait', 'click', 'fill', 'fill_form', 'scroll', 'evaluate', 'batch']) : TOOLSET === 'full' ? new Set(TOOLS.map(t => t.name)) : new Set(SLIM_TOOL_NAMES);
   for (const [cap, set] of Object.entries(CAP_TOOL_NAMES)) if (MCP_CAPS.has(cap)) for (const n of set) names.add(n);

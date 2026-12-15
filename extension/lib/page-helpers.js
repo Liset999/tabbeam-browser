@@ -907,6 +907,13 @@ export function pageObserveChanges(id, phase) {
     childList: true, subtree: true, attributes: true,
     attributeFilter: ['style', 'class', 'hidden', 'aria-expanded', 'aria-hidden', 'data-state', 'open', 'aria-selected', 'data-open', 'popover'],
   });
+  // Native :popover-open can reveal a subtree without any DOM mutation.
+  const onToggle = (event) => {
+    if (event.newState !== 'open' || event.target?.nodeType !== 1) return;
+    roots.add(event.target);
+    lastMutation = Date.now();
+  };
+  document.addEventListener?.('toggle', onToggle, { capture: true });
   // Reclaim abandoned probes if the worker goes away before cleanup.
   const expiry = setTimeout(() => active.get(id)?.('cancel'), 15000);
   active.set(id, (action) => {
@@ -914,6 +921,7 @@ export function pageObserveChanges(id, phase) {
     clearTimeout(expiry);
     active.delete(id);
     observer.disconnect();
+    document.removeEventListener?.('toggle', onToggle, { capture: true });
     if (action !== 'finish') return null;
     const refs = window.__tabbeamRefs ??= new Map();
     if (!window.__tabbeamRefIds) {

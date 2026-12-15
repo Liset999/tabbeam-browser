@@ -33,6 +33,7 @@ try {
 } catch {}
 const sessions = new Map();
 const attachedDebuggers = new Set();
+const wakeLeases = new Map(); // tabId -> sessions retaining focus and ownership of the attachment
 const networkCaptures = new Map(); // tabId -> { active, requests: Map<reqId, obj>, order: [] }
 const snapshotCursors = new Map(); // cursorId -> { url, title, text, createdAt }
 const snapshotBaselines = new Map(); // `${sessionName}:${tabId}:${key}` -> { url, lines, tree }
@@ -67,36 +68,94 @@ const tabWriteActions = new Set([
   'motion_observe', 'motion_test', 'mouse_click', 'send_keys', 'network', 'upload', 'cdp',
   'handle_dialog', 'detach_debugger',
 ]);
-const sessionsReady = restoreSessions();
+let sessionsReady;
 let lastWrite = Promise.resolve();
-async function restoreSessions() {
-  const { managedSessions = [] } = await chrome.storage.session.get('managedSessions');
-  if (!managedSessions.length) return;
-  const liveTabs = new Set((await chrome.tabs.query({})).map(tab => tab.id));
-  for (const [name, saved] of managedSessions) {
-    const tabs = new Map(saved.tabs.filter(([id]) => liveTabs.has(id)));
-    const currentTabId = liveTabs.has(saved.currentTabId) ? saved.currentTabId : null;
-    if (tabs.size || currentTabId !== null) {
-      if (currentTabId !== null && !tabs.has(currentTabId)) {
-        tabs.set(currentTabId, { borrowed: true, mark: null, workId: saved.workId });
-      }
-      sessions.set(name, { ...saved, currentTabId, tabs });
+function ensureSessionsLoaded() {
+  return sessionsReady ??= restoreSessions().catch(() => {
+    // Storage may be unavailable. Never infer ownership from the focused tab.
+  });
+}
+function sessionSnapshot() {
+  const managedSessions = [];
+  for (const [name, state] of sessions) {
+    if (!state.tabs.size) continue;
+    const borrowedTabIds = [], marks = [];
+    for (const [id, meta] of state.tabs) {
+      if (meta.borrowed) borrowedTabIds.push(id);
+      if (meta.mark) marks.push([id, meta.mark]);
     }
+    managedSessions.push([name, {
+      tabIds: [...state.tabs.keys()], borrowedTabIds, currentTabId: state.currentTabId,
+      incognitoWindowId: state.incognitoWindowId ?? null, workId: state.workId,
+      ...(marks.length ? { marks } : {}), ...(state.groupId != null ? { groupId: state.groupId } : {}),
+    }]);
   }
+  return managedSessions;
 }
 function saveSessions() {
-  const write = () => {
-    const managedSessions = [];
-    for (const [name, state] of sessions) {
-      if (state.tabs.size || state.currentTabId !== null) {
-        managedSessions.push([name, { ...state, tabs: Array.from(state.tabs) }]);
-      }
-    }
-    return chrome.storage.session.set({ managedSessions });
-  };
-  lastWrite = lastWrite.then(write, write);
+  if (!chrome.storage?.session?.set) return Promise.resolve();
+  lastWrite = lastWrite.then(() => chrome.storage.session.set({ managedSessions: sessionSnapshot() }))
+    .catch(() => {}); // Keep serving in-memory sessions if a storage write fails.
   return lastWrite;
 }
+// runtime.reload clears storage.session. Hand off once, matching both tab and
+// debugger target IDs so a recycled tab number cannot inherit ownership.
+async function pageTargets() {
+  return new Map((await chrome.debugger.getTargets())
+    .filter(t => t.type === 'page' && Number.isInteger(t.tabId) && t.id)
+    .map(t => [t.tabId, t.id]));
+}
+async function prepareSessionReload() {
+  if (!chrome.storage?.local?.set || !chrome.storage.local.remove || !chrome.debugger.getTargets) return;
+  const managedSessions = sessionSnapshot();
+  const ids = new Set(managedSessions.flatMap(([, state]) => state.tabIds));
+  if (!ids.size) return;
+  const targets = await pageTargets();
+  await chrome.storage.local.set({ sessionHandoff: {
+    expires: Date.now() + 60000, managedSessions,
+    targets: [...targets].filter(([id]) => ids.has(id)),
+  } });
+}
+async function restoreSessions() {
+  let managedSessions = (await chrome.storage?.session?.get?.('managedSessions'))?.managedSessions;
+  let verified;
+  if (!managedSessions && chrome.storage?.local?.remove && chrome.debugger.getTargets) {
+    const { sessionHandoff } = await chrome.storage.local.get('sessionHandoff');
+    if (!sessionHandoff) return;
+    await chrome.storage.local.remove('sessionHandoff');
+    if (!(sessionHandoff.expires > Date.now())) return;
+    const targets = await pageTargets();
+    verified = new Set(sessionHandoff.targets.filter(([id, target]) => target && targets.get(id) === target).map(([id]) => id));
+    managedSessions = sessionHandoff.managedSessions;
+  }
+  if (!Array.isArray(managedSessions) || !managedSessions.length) return;
+  const live = new Map((await chrome.tabs.query({})).map(tab => [tab.id, tab]));
+  for (const [name, saved] of managedSessions) {
+    if (typeof name !== 'string' || !saved) continue;
+    // Read the previous [id, metadata] format during upgrades.
+    const legacy = new Map(saved.tabs || []);
+    const borrowed = new Set(saved.borrowedTabIds || []);
+    const marks = new Map(saved.marks || []);
+    const tabs = new Map();
+    const workId = saved.workId || makeWorkId();
+    let incognitoWindowId = null;
+    for (const id of saved.tabIds ?? legacy.keys()) {
+      if (!Number.isInteger(id) || !live.has(id) || (verified && !verified.has(id))) continue;
+      const tab = live.get(id);
+      if (tab.incognito && tab.windowId === saved.incognitoWindowId) incognitoWindowId = tab.windowId;
+      tabs.set(id, {
+        borrowed: borrowed.has(id) || Boolean(legacy.get(id)?.borrowed),
+        mark: marks.get(id) ?? legacy.get(id)?.mark ?? null, workId,
+      });
+    }
+    if (tabs.size) sessions.set(name, {
+      tabs, workId, incognitoWindowId, groupId: saved.groupId ?? null,
+      currentTabId: tabs.has(saved.currentTabId) ? saved.currentTabId : null,
+    });
+  }
+  if (verified) await saveSessions();
+}
+void ensureSessionsLoaded();
 function makeWorkId() {
   return crypto.randomUUID();
 }
@@ -134,6 +193,7 @@ function clearTabRuntimeState(tabId) {
   dialogOpenTabs.delete(tabId);
   armedDialogHandlers.delete(tabId);
   attachedDebuggers.delete(tabId);
+  wakeLeases.delete(tabId);
   networkCaptures.delete(tabId);
   for (const [k, v] of snapshotBaselines) {
     if (v.tabId === tabId) snapshotBaselines.delete(k);
@@ -373,6 +433,7 @@ async function startNavigationDialogProbe(tabId) {
 chrome.debugger.onDetach.addListener((source) => {
   if (source?.tabId != null) {
     attachedDebuggers.delete(source.tabId);
+    wakeLeases.delete(source.tabId);
     armedDialogHandlers.delete(source.tabId);
     const cap = networkCaptures.get(source.tabId);
     if (cap) cap.active = false;
@@ -446,7 +507,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   }
 });
 chrome.tabs.onRemoved.addListener(async (tabId) => {
-  await sessionsReady;
+  await ensureSessionsLoaded();
   let changed = false;
   for (const [id, cached] of snapshotCursors) {
     if (cached.tabId === tabId) snapshotCursors.delete(id);
@@ -1253,6 +1314,22 @@ async function addWriteSummary(tabId, outcome, selector = null) {
     return outcome;
   }
 }
+async function probePageState(tabId) {
+  return runInPage(tabId, () => ({
+    visibilityState: document.visibilityState || null,
+    readyState: document.readyState || null,
+  }), [], 'ISOLATED', { frameId: 0, timeoutMs: 2000 }).catch(() => null);
+}
+async function releaseWake(tabId, sessionName) {
+  const lease = wakeLeases.get(tabId);
+  if (!lease?.sessions.delete(sessionName) || lease.sessions.size) return false;
+  wakeLeases.delete(tabId);
+  if (lease.attachedByWake && !networkCaptures.get(tabId)?.active) return detachDebugger(tabId);
+  if (attachedDebuggers.has(tabId)) {
+    await cdpSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
+  }
+  return false;
+}
 async function wakeBackgroundTab(tabId, opts = {}) {
   const wasAttached = attachedDebuggers.has(tabId);
   const requestedSettleMs = Number(opts?.settleMs);
@@ -1261,24 +1338,38 @@ async function wakeBackgroundTab(tabId, opts = {}) {
     : 400;
   let focusEmulated = false;
   let lifecycleActivated = false;
-  let pageState = { visibilityState: null, readyState: null };
+  let detached = false;
+  let duringWake;
   try {
     focusEmulated = await cdpSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true }).then(() => true, () => false);
     lifecycleActivated = await cdpSend(tabId, 'Page.setWebLifecycleState', { state: 'active' }).then(() => true, () => false);
     if (settleMs > 0) await new Promise((resolve) => setTimeout(resolve, settleMs));
-    try {
-      pageState = await runInPage(tabId, () => ({
-        visibilityState: document.visibilityState || null,
-        readyState: document.readyState || null,
-      }), [], 'ISOLATED', { frameId: 0, timeoutMs: 2000 }) || pageState;
-    } catch {}
+    duringWake = await probePageState(tabId);
   } finally {
-    if (!wasAttached && !networkCaptures.get(tabId)?.active) await detachDebugger(tabId);
+    if (opts.keep_awake === true && opts.auto_detach !== true && focusEmulated && attachedDebuggers.has(tabId)) {
+      const lease = wakeLeases.get(tabId) || { sessions: new Set(), attachedByWake: !wasAttached };
+      lease.sessions.add(opts.sessionName);
+      wakeLeases.set(tabId, lease);
+    } else if (!wasAttached && !networkCaptures.get(tabId)?.active) {
+      detached = await detachDebugger(tabId);
+    } else if (opts.auto_detach === true && wakeLeases.has(tabId)) {
+      detached = await releaseWake(tabId, opts.sessionName);
+    } else if (focusEmulated && !wakeLeases.has(tabId) && attachedDebuggers.has(tabId)) {
+      // A capture or another command owns the debugger. Undo only our focus change.
+      await cdpSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
+    }
   }
-  return { focusEmulated, lifecycleActivated, ...pageState };
+  // Never fall back to a transient "visible" if the post-detach probe fails.
+  const page = wakeLeases.has(tabId) ? duringWake : await probePageState(tabId);
+  return {
+    focusEmulated, lifecycleActivated, visibilityState: page?.visibilityState ?? null,
+    readyState: page?.readyState ?? null, kept_awake: Boolean(wakeLeases.get(tabId)?.sessions.has(opts.sessionName)),
+    during_wake_visibilityState: duringWake?.visibilityState ?? null,
+    after_detach_visibilityState: detached ? page?.visibilityState ?? null : null,
+  };
 }
 async function handleCommand(action, args, sessionName) {
-  await sessionsReady;
+  await ensureSessionsLoaded();
   const tabId = operationTabId(sessionName, args);
   const run = async () => {
     if (action === 'navigate' && Number.isInteger(args?.tabId)) {
@@ -1442,7 +1533,7 @@ async function executeCommand(action, args, sessionName) {
       }
       if (args.wake_background === true) {
         result.woke_background = true;
-        result.wake_result = await wakeBackgroundTab(tab.id, { settleMs: args.wake_settle_ms ?? 400 });
+        result.wake_result = await wakeBackgroundTab(tab.id, { sessionName, settleMs: args.wake_settle_ms, keep_awake: args.keep_awake, auto_detach: args.auto_detach });
       }
       if (args.wait_for) {
         const wait = await waitAcrossFrames(tab.id, { selector: args.wait_for, text: args.wait_for_text, timeout_ms: args.timeout_ms, visible: true });
@@ -1454,7 +1545,7 @@ async function executeCommand(action, args, sessionName) {
     case 'wake_tab': {
       const tabId = getTargetTabId(sessionName, args);
       await ensureTabExists(tabId);
-      const wake = await wakeBackgroundTab(tabId, { settleMs: args.settle_ms });
+      const wake = await wakeBackgroundTab(tabId, { sessionName, settleMs: args.settle_ms, keep_awake: args.keep_awake, auto_detach: args.auto_detach });
       return { success: true, tabId, ...wake };
     }
     case 'list_tabs': {
@@ -1517,6 +1608,9 @@ async function executeCommand(action, args, sessionName) {
         ? Math.min(100, Math.max(1, Number(args.limit) || 20))
         : 20;
       const sliced = all.slice(offset, offset + limit);
+      const visibility = new Map();
+      await Promise.all(sliced.filter(t => st.tabs.has(t.id) && (args.include_visibility === true || wakeLeases.has(t.id)))
+        .map(async t => visibility.set(t.id, (await probePageState(t.id))?.visibilityState ?? null)));
       return {
         success: true,
         totalCount,
@@ -1528,6 +1622,7 @@ async function executeCommand(action, args, sessionName) {
           url: t.url || '',
           title: t.title || '',
           active: Boolean(t.active),
+          ...(visibility.has(t.id) ? { visibilityState: visibility.get(t.id) } : {}),
           incognito: Boolean(t.incognito),
           windowState: normalizeWindowState(windowById.get(t.windowId)?.state),
         })),
@@ -1602,6 +1697,7 @@ async function executeCommand(action, args, sessionName) {
       const handoffTabIds = [];
       const failedTabs = [];
       for (const [tid, meta] of Array.from(st.tabs.entries())) {
+        await releaseWake(tid, sessionName);
         if (meta.borrowed || meta.mark === 'deliverable') {
           releasedTabIds.push(tid);
           continue;
@@ -3223,14 +3319,19 @@ async function executeCommand(action, args, sessionName) {
     }
     case 'detach_debugger': {
       if (Number.isInteger(args.tabId)) {
+        wakeLeases.delete(args.tabId);
         const detached = await detachDebugger(args.tabId);
         return { success: true, detached: detached ? [args.tabId] : [] };
       }
       const list = Array.from(attachedDebuggers);
-      for (const tid of list) await detachDebugger(tid);
+      for (const tid of list) {
+        wakeLeases.delete(tid);
+        await detachDebugger(tid);
+      }
       return { success: true, detached: list };
     }
     case 'reload_extension': {
+      await prepareSessionReload().catch(() => {});
       setTimeout(() => {
         try { chrome.runtime.reload(); } catch {}
       }, 50);
