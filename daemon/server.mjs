@@ -727,16 +727,32 @@ export function createBridgeServer(options = {}) {
         }
 
         const args = body.args && typeof body.args === 'object' ? body.args : {};
-        const session = typeof body.session === 'string' && body.session.trim() ? body.session.trim() : 'default';
+        const top = typeof body.session === 'string' ? body.session.trim() : body.session;
+        const nested = typeof args.session === 'string' ? args.session.trim() : args.session;
+        if (top !== undefined && nested !== undefined && top !== nested) {
+          return sendJson(res, 400, {
+            ok: false,
+            error: {
+              code: 'session_conflict',
+              message: `Top-level session ${JSON.stringify(top)} conflicts with args.session ${JSON.stringify(nested)}`,
+            },
+          });
+        }
+        const requested = top ?? nested;
+        const session = typeof requested === 'string' && requested ? requested : 'default';
+        // Keep routing metadata out of action payloads, as in the MCP transport.
+        delete args.session;
+        const sendReply = (reply, status = 200) =>
+          sendJson(res, status, reply?.ok ? { ...reply, session } : reply);
         const timeoutMs = Number(args.timeout_ms) > 0 ? Math.min(Number(args.timeout_ms) + 10000, 90000) : 45000;
 
         if (action === 'module_list' || action === 'module_search' || action === 'module_activate' || action === 'module_deactivate') {
           const policyAction = action === 'module_list' ? '__modules_list__' : action === 'module_search' ? '__modules_search__' : action;
           const denied = await authorizeAction(policyAction, args, session);
           if (denied) return sendJson(res, denied.status, { ok: false, error: denied.error });
-          if (action === 'module_list' || action === 'module_search') return sendJson(res, 200, { ok: true, modules: moduleManager.list(args.query || '') });
-          if (action === 'module_activate') return sendJson(res, 200, await moduleManager.activate(args.name, { approveCdp: args.approve_cdp === true }));
-          return sendJson(res, 200, moduleManager.deactivate(args.name));
+          if (action === 'module_list' || action === 'module_search') return sendReply({ ok: true, modules: moduleManager.list(args.query || '') });
+          if (action === 'module_activate') return sendReply(await moduleManager.activate(args.name, { approveCdp: args.approve_cdp === true }));
+          return sendReply(moduleManager.deactivate(args.name));
         }
         if (action.startsWith('module:')) {
           const qualified = action.slice('module:'.length);
@@ -760,7 +776,7 @@ export function createBridgeServer(options = {}) {
           if (['policy_read_only_blocked', 'policy_confirmation_required', 'policy_origin_unverified'].includes(modReply?.error?.code)) {
             return sendJson(res, 403, modReply);
           }
-          return sendJson(res, 200, modReply);
+          return sendReply(modReply);
         }
 
         if (action === 'batch') {
@@ -768,7 +784,7 @@ export function createBridgeServer(options = {}) {
           res.on('close', () => { if (!res.writableEnded) aborted = true; });
           const batchReply = await executeBatch(dispatchWithReloadReconnect, pendingRequests, args, session, timeoutMs, () => aborted,
             (stepAction, stepArgs) => authorizeAction(stepAction, stepArgs, session));
-          if (!res.writableEnded) return sendJson(res, batchReply.status || 200, batchReply);
+          if (!res.writableEnded) return sendReply(batchReply, batchReply.status || 200);
           return;
         }
 
@@ -791,7 +807,7 @@ export function createBridgeServer(options = {}) {
             isAborted: () => aborted,
           });
           const policyDenied = ['policy_read_only_blocked', 'policy_confirmation_required', 'policy_origin_unverified'].includes(scriptReply?.error?.code);
-          if (!res.writableEnded) return sendJson(res, policyDenied ? 403 : 200, scriptReply);
+          if (!res.writableEnded) return sendReply(scriptReply, policyDenied ? 403 : 200);
           return;
         }
 
@@ -799,7 +815,7 @@ export function createBridgeServer(options = {}) {
         if (denied) return sendJson(res, 403, { ok: false, error: denied.error });
         const rawReply = await dispatchWithReloadReconnect(action, args, session, timeoutMs);
         const finalReply = postProcessResult(action, args, rawReply);
-        return sendJson(res, 200, finalReply);
+        return sendReply(finalReply);
       }
 
       sendJson(res, 404, {

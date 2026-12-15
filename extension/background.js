@@ -579,6 +579,17 @@ async function runInPage(tabId, func, args = [], world = 'MAIN', { timeoutMs = 1
       return res.result;
     } catch (err) {
       const msg = err?.message || String(err);
+      // Only classify Chrome injection failures, not exceptions returned by pageEval.
+      const netError = msg.match(/\b(?:net::)?ERR_[A-Z0-9_]+\b/)?.[0];
+      if (/showing (?:an? )?error page/i.test(msg) || netError) {
+        let tab;
+        try { tab = await chrome.tabs.get(tabId); } catch {}
+        const url = redactUrl((tab?.url || 'unknown').split(/[?#]/, 1)[0]);
+        const title = tab?.title || 'unknown';
+        throw Object.assign(new Error(
+          `page_error_state: Tab is showing a browser error page (url=${url}, title=${title}${netError ? ', ' + netError : ''}). Check navigation or retry.`,
+        ), { code: 'page_error_state' });
+      }
       if (attempt < maxAttempts && TRANSIENT_EXEC_ERR_RE.test(msg)) {
         await ensureTabExists(tabId);
         await new Promise((r) => setTimeout(r, 120));
@@ -907,7 +918,10 @@ async function runOnTargetElement(tabId, selector, func, extraArgs = [], { frame
       const refExists = await runInPage(tabId, pageHasElement, [parsed.localSelector], 'ISOLATED', {
         timeoutMs: Math.min(timeoutMs, 5000),
         frameId: parsed.frameId,
-      }).catch(() => false);
+      }).catch((error) => {
+        if (error?.code === 'page_error_state') throw error;
+        return false;
+      });
       if (!refExists) {
         return {
           frameId: parsed.frameId,

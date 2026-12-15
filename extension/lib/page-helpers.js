@@ -1,3 +1,5 @@
+// executeScript serializes each function without its module scope. Keep the
+// text locator blocks identical across the independently injected helpers.
 export function findDeep(rootNode, sel) {
   const shadowHostTags = new Set([
     'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'BODY', 'DIV', 'FOOTER', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
@@ -37,6 +39,42 @@ export function findDeep(rootNode, sel) {
       return cur;
     }
     const trimmed = String(query).trim();
+    const hasText = /^(.+?):has-text\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')\s*\)$/i.exec(trimmed);
+    if (hasText || trimmed.startsWith('text=')) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const base = hasText ? hasText[1].trim() : '*';
+      const needle = norm(hasText ? (hasText[2] ?? hasText[3]).replace(/\\(["'\\])/g, '$1')
+        : trimmed.slice(5).trim().replace(/^(["'])(.*)\1$/, '$2'));
+      if (!needle) return null;
+      let first = null, best = null, bestLength = Infinity;
+      const scopes = [node];
+      const rootShadow = getShadowRoot(node);
+      if (rootShadow) scopes.push(rootShadow);
+      for (const scope of scopes) {
+        let candidates;
+        try { candidates = scope.querySelectorAll(base); } catch { return null; }
+        for (const el of candidates) {
+          if (/^(SCRIPT|STYLE|NOSCRIPT|HEAD|HTML|BODY)$/.test(el.tagName) || el.closest?.('[data-tabbeam-ui]')) continue;
+          const text = norm(el.innerText || el.textContent);
+          if (!text.includes(needle)) continue;
+          first ||= el;
+          const rect = el.getBoundingClientRect?.();
+          const style = (el.ownerDocument?.defaultView || window).getComputedStyle?.(el);
+          if (!rect?.width || !rect.height || style?.display === 'none' || style?.visibility === 'hidden' || Number(style?.opacity) === 0) continue;
+          if (hasText) return el;
+          if (text === needle && el.matches?.('button,a[href],label,summary,textarea,select,[role="button"],[role="link"],[contenteditable]')) return el;
+          if (text.length < bestLength || (text.length === bestLength && best?.contains?.(el))) {
+            best = el;
+            bestLength = text.length;
+          }
+        }
+        for (const el of base === '*' ? candidates : scope.querySelectorAll('*')) {
+          const shadow = getShadowRoot(el);
+          if (shadow) scopes.push(shadow);
+        }
+      }
+      return best || first;
+    }
     const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
     if (roleMatch) {
       const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -1006,6 +1044,42 @@ export function pageResolveClick(selector, options = {}) {
       return cur;
     }
     const trimmed = String(sel).trim();
+    const hasText = /^(.+?):has-text\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')\s*\)$/i.exec(trimmed);
+    if (hasText || trimmed.startsWith('text=')) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const base = hasText ? hasText[1].trim() : '*';
+      const needle = norm(hasText ? (hasText[2] ?? hasText[3]).replace(/\\(["'\\])/g, '$1')
+        : trimmed.slice(5).trim().replace(/^(["'])(.*)\1$/, '$2'));
+      if (!needle) return null;
+      let first = null, best = null, bestLength = Infinity;
+      const scopes = [rootNode];
+      const rootShadow = getShadowRoot(rootNode);
+      if (rootShadow) scopes.push(rootShadow);
+      for (const scope of scopes) {
+        let candidates;
+        try { candidates = scope.querySelectorAll(base); } catch { return null; }
+        for (const el of candidates) {
+          if (/^(SCRIPT|STYLE|NOSCRIPT|HEAD|HTML|BODY)$/.test(el.tagName) || el.closest?.('[data-tabbeam-ui]')) continue;
+          const text = norm(el.innerText || el.textContent);
+          if (!text.includes(needle)) continue;
+          first ||= el;
+          const rect = el.getBoundingClientRect?.();
+          const style = (el.ownerDocument?.defaultView || window).getComputedStyle?.(el);
+          if (!rect?.width || !rect.height || style?.display === 'none' || style?.visibility === 'hidden' || Number(style?.opacity) === 0) continue;
+          if (hasText) return el;
+          if (text === needle && el.matches?.('button,a[href],label,summary,textarea,select,[role="button"],[role="link"],[contenteditable]')) return el;
+          if (text.length < bestLength || (text.length === bestLength && best?.contains?.(el))) {
+            best = el;
+            bestLength = text.length;
+          }
+        }
+        for (const el of base === '*' ? candidates : scope.querySelectorAll('*')) {
+          const shadow = getShadowRoot(el);
+          if (shadow) scopes.push(shadow);
+        }
+      }
+      return best || first;
+    }
     const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
     if (roleMatch) {
       const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -1315,6 +1389,42 @@ export function pageResolveFill(selector, value, options = {}) {
       return cur;
     }
     const trimmed = String(sel).trim();
+    const hasText = /^(.+?):has-text\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')\s*\)$/i.exec(trimmed);
+    if (hasText || trimmed.startsWith('text=')) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const base = hasText ? hasText[1].trim() : '*';
+      const needle = norm(hasText ? (hasText[2] ?? hasText[3]).replace(/\\(["'\\])/g, '$1')
+        : trimmed.slice(5).trim().replace(/^(["'])(.*)\1$/, '$2'));
+      if (!needle) return null;
+      let first = null, best = null, bestLength = Infinity;
+      const scopes = [rootNode];
+      const rootShadow = getShadowRoot(rootNode);
+      if (rootShadow) scopes.push(rootShadow);
+      for (const scope of scopes) {
+        let candidates;
+        try { candidates = scope.querySelectorAll(base); } catch { return null; }
+        for (const el of candidates) {
+          if (/^(SCRIPT|STYLE|NOSCRIPT|HEAD|HTML|BODY)$/.test(el.tagName) || el.closest?.('[data-tabbeam-ui]')) continue;
+          const text = norm(el.innerText || el.textContent);
+          if (!text.includes(needle)) continue;
+          first ||= el;
+          const rect = el.getBoundingClientRect?.();
+          const style = (el.ownerDocument?.defaultView || window).getComputedStyle?.(el);
+          if (!rect?.width || !rect.height || style?.display === 'none' || style?.visibility === 'hidden' || Number(style?.opacity) === 0) continue;
+          if (hasText) return el;
+          if (text === needle && el.matches?.('button,a[href],label,summary,textarea,select,[role="button"],[role="link"],[contenteditable]')) return el;
+          if (text.length < bestLength || (text.length === bestLength && best?.contains?.(el))) {
+            best = el;
+            bestLength = text.length;
+          }
+        }
+        for (const el of base === '*' ? candidates : scope.querySelectorAll('*')) {
+          const shadow = getShadowRoot(el);
+          if (shadow) scopes.push(shadow);
+        }
+      }
+      return best || first;
+    }
     const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
     if (roleMatch) {
       const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -1874,6 +1984,42 @@ export function pageLocateRect(selector, hover = null) {
       return cur;
     }
     const trimmed = String(sel).trim();
+    const hasText = /^(.+?):has-text\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')\s*\)$/i.exec(trimmed);
+    if (hasText || trimmed.startsWith('text=')) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const base = hasText ? hasText[1].trim() : '*';
+      const needle = norm(hasText ? (hasText[2] ?? hasText[3]).replace(/\\(["'\\])/g, '$1')
+        : trimmed.slice(5).trim().replace(/^(["'])(.*)\1$/, '$2'));
+      if (!needle) return null;
+      let first = null, best = null, bestLength = Infinity;
+      const scopes = [rootNode];
+      const rootShadow = getShadowRoot(rootNode);
+      if (rootShadow) scopes.push(rootShadow);
+      for (const scope of scopes) {
+        let candidates;
+        try { candidates = scope.querySelectorAll(base); } catch { return null; }
+        for (const el of candidates) {
+          if (/^(SCRIPT|STYLE|NOSCRIPT|HEAD|HTML|BODY)$/.test(el.tagName) || el.closest?.('[data-tabbeam-ui]')) continue;
+          const text = norm(el.innerText || el.textContent);
+          if (!text.includes(needle)) continue;
+          first ||= el;
+          const rect = el.getBoundingClientRect?.();
+          const style = (el.ownerDocument?.defaultView || window).getComputedStyle?.(el);
+          if (!rect?.width || !rect.height || style?.display === 'none' || style?.visibility === 'hidden' || Number(style?.opacity) === 0) continue;
+          if (hasText) return el;
+          if (text === needle && el.matches?.('button,a[href],label,summary,textarea,select,[role="button"],[role="link"],[contenteditable]')) return el;
+          if (text.length < bestLength || (text.length === bestLength && best?.contains?.(el))) {
+            best = el;
+            bestLength = text.length;
+          }
+        }
+        for (const el of base === '*' ? candidates : scope.querySelectorAll('*')) {
+          const shadow = getShadowRoot(el);
+          if (shadow) scopes.push(shadow);
+        }
+      }
+      return best || first;
+    }
     const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
     if (roleMatch) {
       const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -2109,6 +2255,42 @@ export function pageHasElement(selector) {
       return cur;
     }
     const trimmed = String(sel).trim();
+    const hasText = /^(.+?):has-text\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')\s*\)$/i.exec(trimmed);
+    if (hasText || trimmed.startsWith('text=')) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const base = hasText ? hasText[1].trim() : '*';
+      const needle = norm(hasText ? (hasText[2] ?? hasText[3]).replace(/\\(["'\\])/g, '$1')
+        : trimmed.slice(5).trim().replace(/^(["'])(.*)\1$/, '$2'));
+      if (!needle) return null;
+      let first = null, best = null, bestLength = Infinity;
+      const scopes = [rootNode];
+      const rootShadow = getShadowRoot(rootNode);
+      if (rootShadow) scopes.push(rootShadow);
+      for (const scope of scopes) {
+        let candidates;
+        try { candidates = scope.querySelectorAll(base); } catch { return null; }
+        for (const el of candidates) {
+          if (/^(SCRIPT|STYLE|NOSCRIPT|HEAD|HTML|BODY)$/.test(el.tagName) || el.closest?.('[data-tabbeam-ui]')) continue;
+          const text = norm(el.innerText || el.textContent);
+          if (!text.includes(needle)) continue;
+          first ||= el;
+          const rect = el.getBoundingClientRect?.();
+          const style = (el.ownerDocument?.defaultView || window).getComputedStyle?.(el);
+          if (!rect?.width || !rect.height || style?.display === 'none' || style?.visibility === 'hidden' || Number(style?.opacity) === 0) continue;
+          if (hasText) return el;
+          if (text === needle && el.matches?.('button,a[href],label,summary,textarea,select,[role="button"],[role="link"],[contenteditable]')) return el;
+          if (text.length < bestLength || (text.length === bestLength && best?.contains?.(el))) {
+            best = el;
+            bestLength = text.length;
+          }
+        }
+        for (const el of base === '*' ? candidates : scope.querySelectorAll('*')) {
+          const shadow = getShadowRoot(el);
+          if (shadow) scopes.push(shadow);
+        }
+      }
+      return best || first;
+    }
     const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
     if (roleMatch) {
       const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -2295,6 +2477,42 @@ export function pagePrepareTypeFocus(selector, clearFirst = true) {
       return cur;
     }
     const trimmed = String(sel).trim();
+    const hasText = /^(.+?):has-text\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')\s*\)$/i.exec(trimmed);
+    if (hasText || trimmed.startsWith('text=')) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const base = hasText ? hasText[1].trim() : '*';
+      const needle = norm(hasText ? (hasText[2] ?? hasText[3]).replace(/\\(["'\\])/g, '$1')
+        : trimmed.slice(5).trim().replace(/^(["'])(.*)\1$/, '$2'));
+      if (!needle) return null;
+      let first = null, best = null, bestLength = Infinity;
+      const scopes = [rootNode];
+      const rootShadow = getShadowRoot(rootNode);
+      if (rootShadow) scopes.push(rootShadow);
+      for (const scope of scopes) {
+        let candidates;
+        try { candidates = scope.querySelectorAll(base); } catch { return null; }
+        for (const el of candidates) {
+          if (/^(SCRIPT|STYLE|NOSCRIPT|HEAD|HTML|BODY)$/.test(el.tagName) || el.closest?.('[data-tabbeam-ui]')) continue;
+          const text = norm(el.innerText || el.textContent);
+          if (!text.includes(needle)) continue;
+          first ||= el;
+          const rect = el.getBoundingClientRect?.();
+          const style = (el.ownerDocument?.defaultView || window).getComputedStyle?.(el);
+          if (!rect?.width || !rect.height || style?.display === 'none' || style?.visibility === 'hidden' || Number(style?.opacity) === 0) continue;
+          if (hasText) return el;
+          if (text === needle && el.matches?.('button,a[href],label,summary,textarea,select,[role="button"],[role="link"],[contenteditable]')) return el;
+          if (text.length < bestLength || (text.length === bestLength && best?.contains?.(el))) {
+            best = el;
+            bestLength = text.length;
+          }
+        }
+        for (const el of base === '*' ? candidates : scope.querySelectorAll('*')) {
+          const shadow = getShadowRoot(el);
+          if (shadow) scopes.push(shadow);
+        }
+      }
+      return best || first;
+    }
     const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
     if (roleMatch) {
       const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -2519,6 +2737,42 @@ export async function pageWaitCondition(args) {
       return cur;
     }
     const trimmed = String(sel).trim();
+    const hasText = /^(.+?):has-text\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')\s*\)$/i.exec(trimmed);
+    if (hasText || trimmed.startsWith('text=')) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const base = hasText ? hasText[1].trim() : '*';
+      const needle = norm(hasText ? (hasText[2] ?? hasText[3]).replace(/\\(["'\\])/g, '$1')
+        : trimmed.slice(5).trim().replace(/^(["'])(.*)\1$/, '$2'));
+      if (!needle) return null;
+      let first = null, best = null, bestLength = Infinity;
+      const scopes = [rootNode];
+      const rootShadow = getShadowRoot(rootNode);
+      if (rootShadow) scopes.push(rootShadow);
+      for (const scope of scopes) {
+        let candidates;
+        try { candidates = scope.querySelectorAll(base); } catch { return null; }
+        for (const el of candidates) {
+          if (/^(SCRIPT|STYLE|NOSCRIPT|HEAD|HTML|BODY)$/.test(el.tagName) || el.closest?.('[data-tabbeam-ui]')) continue;
+          const text = norm(el.innerText || el.textContent);
+          if (!text.includes(needle)) continue;
+          first ||= el;
+          const rect = el.getBoundingClientRect?.();
+          const style = (el.ownerDocument?.defaultView || window).getComputedStyle?.(el);
+          if (!rect?.width || !rect.height || style?.display === 'none' || style?.visibility === 'hidden' || Number(style?.opacity) === 0) continue;
+          if (hasText) return el;
+          if (text === needle && el.matches?.('button,a[href],label,summary,textarea,select,[role="button"],[role="link"],[contenteditable]')) return el;
+          if (text.length < bestLength || (text.length === bestLength && best?.contains?.(el))) {
+            best = el;
+            bestLength = text.length;
+          }
+        }
+        for (const el of base === '*' ? candidates : scope.querySelectorAll('*')) {
+          const shadow = getShadowRoot(el);
+          if (shadow) scopes.push(shadow);
+        }
+      }
+      return best || first;
+    }
     const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
     if (roleMatch) {
       const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -2863,6 +3117,43 @@ export function pageVerifyContentEditable(selector, expectedValue, before) {
         if (!cur) return null;
       }
       return cur;
+    }
+    const trimmed = String(sel).trim();
+    const hasText = /^(.+?):has-text\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')\s*\)$/i.exec(trimmed);
+    if (hasText || trimmed.startsWith('text=')) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const base = hasText ? hasText[1].trim() : '*';
+      const needle = norm(hasText ? (hasText[2] ?? hasText[3]).replace(/\\(["'\\])/g, '$1')
+        : trimmed.slice(5).trim().replace(/^(["'])(.*)\1$/, '$2'));
+      if (!needle) return null;
+      let first = null, best = null, bestLength = Infinity;
+      const scopes = [rootNode];
+      const rootShadow = getShadowRoot(rootNode);
+      if (rootShadow) scopes.push(rootShadow);
+      for (const scope of scopes) {
+        let candidates;
+        try { candidates = scope.querySelectorAll(base); } catch { return null; }
+        for (const el of candidates) {
+          if (/^(SCRIPT|STYLE|NOSCRIPT|HEAD|HTML|BODY)$/.test(el.tagName) || el.closest?.('[data-tabbeam-ui]')) continue;
+          const text = norm(el.innerText || el.textContent);
+          if (!text.includes(needle)) continue;
+          first ||= el;
+          const rect = el.getBoundingClientRect?.();
+          const style = (el.ownerDocument?.defaultView || window).getComputedStyle?.(el);
+          if (!rect?.width || !rect.height || style?.display === 'none' || style?.visibility === 'hidden' || Number(style?.opacity) === 0) continue;
+          if (hasText) return el;
+          if (text === needle && el.matches?.('button,a[href],label,summary,textarea,select,[role="button"],[role="link"],[contenteditable]')) return el;
+          if (text.length < bestLength || (text.length === bestLength && best?.contains?.(el))) {
+            best = el;
+            bestLength = text.length;
+          }
+        }
+        for (const el of base === '*' ? candidates : scope.querySelectorAll('*')) {
+          const shadow = getShadowRoot(el);
+          if (shadow) scopes.push(shadow);
+        }
+      }
+      return best || first;
     }
     if (typeof rootNode.querySelector === 'function') {
       try {
@@ -3607,6 +3898,42 @@ export function pageCheckWaitOnce(args) {
       return cur;
     }
     const trimmed = String(sel).trim();
+    const hasText = /^(.+?):has-text\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')\s*\)$/i.exec(trimmed);
+    if (hasText || trimmed.startsWith('text=')) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const base = hasText ? hasText[1].trim() : '*';
+      const needle = norm(hasText ? (hasText[2] ?? hasText[3]).replace(/\\(["'\\])/g, '$1')
+        : trimmed.slice(5).trim().replace(/^(["'])(.*)\1$/, '$2'));
+      if (!needle) return null;
+      let first = null, best = null, bestLength = Infinity;
+      const scopes = [rootNode];
+      const rootShadow = getShadowRoot(rootNode);
+      if (rootShadow) scopes.push(rootShadow);
+      for (const scope of scopes) {
+        let candidates;
+        try { candidates = scope.querySelectorAll(base); } catch { return null; }
+        for (const el of candidates) {
+          if (/^(SCRIPT|STYLE|NOSCRIPT|HEAD|HTML|BODY)$/.test(el.tagName) || el.closest?.('[data-tabbeam-ui]')) continue;
+          const text = norm(el.innerText || el.textContent);
+          if (!text.includes(needle)) continue;
+          first ||= el;
+          const rect = el.getBoundingClientRect?.();
+          const style = (el.ownerDocument?.defaultView || window).getComputedStyle?.(el);
+          if (!rect?.width || !rect.height || style?.display === 'none' || style?.visibility === 'hidden' || Number(style?.opacity) === 0) continue;
+          if (hasText) return el;
+          if (text === needle && el.matches?.('button,a[href],label,summary,textarea,select,[role="button"],[role="link"],[contenteditable]')) return el;
+          if (text.length < bestLength || (text.length === bestLength && best?.contains?.(el))) {
+            best = el;
+            bestLength = text.length;
+          }
+        }
+        for (const el of base === '*' ? candidates : scope.querySelectorAll('*')) {
+          const shadow = getShadowRoot(el);
+          if (shadow) scopes.push(shadow);
+        }
+      }
+      return best || first;
+    }
     const roleMatch = /^(?:role=|loc=role:)([a-z0-9_-]+)(?:\[\s*name\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*))\s*\])?$/i.exec(trimmed);
     if (roleMatch) {
       const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
