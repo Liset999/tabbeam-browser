@@ -77,6 +77,18 @@ function httpJson(method, urlPath, body = null, timeoutMs = 50000) {
   });
 }
 
+function errorMessage(value, fallback = 'Browser command failed') {
+  if (value instanceof Error && value.message) return value.message;
+  if (typeof value === 'string' && value.trim()) return value;
+  if (value && typeof value === 'object') {
+    if (typeof value.message === 'string' && value.message.trim()) return value.message;
+    if (typeof value.error === 'string' && value.error.trim()) return value.error;
+    if (value.error && typeof value.error.message === 'string' && value.error.message.trim()) return value.error.message;
+    try { return JSON.stringify(value); } catch {}
+  }
+  return fallback;
+}
+
 const TOOLSET = String(process.env.TABBEAM_MCP_TOOLSET || 'slim').toLowerCase();
 const MCP_CAPS = new Set(String(process.env.TABBEAM_MCP_CAPS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
 const moduleManager = new ModuleManager({ globalTimeoutMs: resolveTimeouts().moduleMs, failureThreshold: resolveTimeouts().moduleFailureThreshold });
@@ -930,7 +942,8 @@ async function handleRequest(msg) {
         },
       });
     } catch (err) {
-      const isTimeout = String(err?.message || '').toLowerCase().includes('timeout');
+      const message = errorMessage(err);
+      const isTimeout = message.toLowerCase().includes('timeout');
       return writeRpc({
         jsonrpc: '2.0',
         id,
@@ -944,8 +957,8 @@ async function handleRequest(msg) {
                 error: {
                   code: isTimeout ? 'timeout' : 'daemon_unreachable',
                   message: isTimeout
-                    ? `Tabbeam Browser command timed out waiting for http://${DAEMON_HOST}:${DAEMON_PORT}: ${err.message}`
-                    : `Tabbeam Browser daemon is not running or unreachable at http://${DAEMON_HOST}:${DAEMON_PORT} (${err.code || err.message}). Start it in a terminal with "npx -y tabbeam-browser" (or "npm start" in a clone), or verify TABBEAM_BROWSER_HOST / TABBEAM_BROWSER_PORT.`,
+                    ? `Tabbeam Browser command timed out waiting for http://${DAEMON_HOST}:${DAEMON_PORT}: ${message}`
+                    : `Tabbeam Browser daemon is not running or unreachable at http://${DAEMON_HOST}:${DAEMON_PORT} (${err?.code || message}). Start it in a terminal with "npx -y tabbeam-browser" (or "npm start" in a clone), or verify TABBEAM_BROWSER_HOST / TABBEAM_BROWSER_PORT.`,
                 },
               }),
             },

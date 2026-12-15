@@ -23,8 +23,8 @@ test('command aliases preserve explicit snake_case values and cover read, wait, 
 });
 
 test('click occlusion exposes a structured coveredBy summary and background response fields', () => {
-  assert.match(backgroundSource, /blocked: err\.blocked === 'occluded' \? true/);
-  assert.match(backgroundSource, /coveredBy: err\?\.coveredByDetails \|\| err\.coveredBy/);
+  assert.match(backgroundSource, /blocked: normalized\.blocked === 'occluded' \? true/);
+  assert.match(backgroundSource, /coveredBy: normalized\.coveredByDetails \|\| normalized\.coveredBy/);
   assert.match(backgroundSource, /coveredByDetails/);
   assert.match(helperSource, /coveredByDetails/);
   assert.match(helperSource, /dismissSelector/);

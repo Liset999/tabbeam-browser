@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { pageResolveClick, pageResolveFill, pageLocateRect, pageScrollByDelta } from '../extension/lib/page-helpers.js';
+import { normalizeCommandReply } from '../daemon/server.mjs';
 
 test('Item 71 page helpers contain the native pointer and mouse click chain', () => {
   const source = Function.prototype.toString.call(pageResolveClick);
@@ -178,4 +179,46 @@ test('wait_for_download consumes returned ids and supports explicit include_seen
   assert.match(wait, /consumedDownloadIds\.add\(hit\.id\)/);
   assert.match(wait, /consumedDownloadIds\.size > 200/);
   assert.match(wait, /Date\.now\(\) - 5000/);
+});
+
+test('structured click failures keep a readable message and recovery fields', () => {
+  const reply = normalizeCommandReply({ ok: false, error: { code: 'command_error', blocked: 'occluded', coveredBy: 'div#modal', error: { message: 'Element is covered' } } });
+  assert.equal(reply.error.message, 'Element is covered');
+  assert.equal(reply.error.blocked, 'occluded');
+  assert.equal(reply.error.coveredBy, 'div#modal');
+  assert.notEqual(reply.error.message, '[object Object]');
+});
+
+test('real ARIA option selector resolves and clicks after combobox filtering', () => {
+  let clicked = 0;
+  const option = {
+    nodeType: 1, tagName: 'LI', isConnected: true, disabled: false,
+    getAttribute(name) { return name === 'role' ? 'option' : null; },
+    hasAttribute() { return false; },
+    getClientRects() { return [{ left: 10, top: 10, width: 120, height: 30 }]; },
+    getBoundingClientRect() { return { left: 10, top: 10, right: 130, bottom: 40, width: 120, height: 30 }; },
+    ownerDocument: null, textContent: 'Alabama', innerText: 'Alabama',
+    closest() { return null; }, contains() { return false; }, scrollIntoView() {}, click() { clicked += 1; },
+  };
+  const document = {
+    querySelector(selector) { return selector === '[role="option"]' ? option : null; },
+    querySelectorAll(selector) { return selector === '*' ? [option] : []; },
+    elementFromPoint() { return option; },
+  };
+  option.ownerDocument = document;
+  const old = { document: globalThis.document, window: globalThis.window, getComputedStyle: globalThis.getComputedStyle };
+  globalThis.document = document;
+  globalThis.window = { innerHeight: 800, innerWidth: 1200, getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }), __tabbeamRefs: new Map() };
+  globalThis.getComputedStyle = globalThis.window.getComputedStyle;
+  try {
+    const result = pageResolveClick('[role="option"]');
+    assert.equal(result.success, true);
+    assert.equal(result.tag, 'li');
+    assert.equal(result.text, 'Alabama');
+    assert.equal(clicked, 1);
+  } finally {
+    globalThis.document = old.document;
+    globalThis.window = old.window;
+    globalThis.getComputedStyle = old.getComputedStyle;
+  }
 });

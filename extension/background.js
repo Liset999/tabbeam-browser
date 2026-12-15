@@ -558,6 +558,18 @@ function sanitizeExecuteScriptArgs(args) {
 function missingParameterError(message) {
   return Object.assign(new Error(message), { code: 'missing_required_parameter' });
 }
+// Browser-page helpers return structured failure objects so callers can react
+// to blocked/occluded targets. Keep those fields while ensuring the wire error
+// always has a useful string message. `new Error({ ... })` coerces the object
+// to "[object Object]", which leaves an AI caller without a recovery hint.
+function commandError(value, fallback = 'Browser command failed') {
+  if (value instanceof Error) return value;
+  const details = value && typeof value === 'object' ? value : null;
+  const message = typeof value === 'string' && value.trim()
+    ? value
+    : (details?.message || details?.error?.message || (details ? JSON.stringify(details) : fallback));
+  return Object.assign(new Error(String(message || fallback)), details || {});
+}
 async function runInPage(tabId, func, args = [], world = 'MAIN', { timeoutMs = 15000, frameId = 0 } = {}) {
   const target = Number.isInteger(frameId) && frameId !== 0 ? { tabId, frameIds: [frameId] } : { tabId };
   const maxAttempts = 3;
@@ -2154,9 +2166,9 @@ async function executeCommand(action, args, sessionName) {
             timeoutMs: 12000,
           });
           if (!target.res?.success) {
-            const failure = Object.assign(new Error(target.res?.error || 'Click failed'), target.res);
-            failure.code = 'click_blocked';
-            throw failure;
+            const err = commandError(target.res, 'Click failed');
+            if (!err.code || err.code === 'command_error') err.code = 'click_blocked';
+            throw err;
           }
           return { ...target.res, ...(target.frameId ? { frameId: target.frameId } : {}) };
         });
@@ -2265,13 +2277,13 @@ async function executeCommand(action, args, sessionName) {
               frame: args.frame,
               timeoutMs: 12000,
             });
-            if (!prep.res?.success) throw new Error(prep.res?.error || 'Fill target not found');
+            if (!prep.res?.success) throw commandError(prep.res, 'Fill target not found');
             if (prep.res.tag === 'select') {
               const selected = await runOnTargetElement(tabId, selector, pageResolveFill, [valStr], {
                 frame: args.frame,
                 timeoutMs: 12000,
               });
-              if (!selected.res?.success) throw new Error(selected.res?.error || 'Select fill failed');
+              if (!selected.res?.success) throw commandError(selected.res, 'Select fill failed');
               prep.res = { ...prep.res, ...selected.res };
               return;
             }
@@ -2296,7 +2308,7 @@ async function executeCommand(action, args, sessionName) {
           frame: args.frame,
           timeoutMs: 12000,
         });
-        if (!target.res?.success && !(target.res?.no_effect && target.res?.needsCdpInsert && canCdp)) throw new Error(target.res?.error || 'Fill failed');
+        if (!target.res?.success && !(target.res?.no_effect && target.res?.needsCdpInsert && canCdp)) throw commandError(target.res, 'Fill failed');
         if (target.res.needsCdpInsert && canCdp) {
           const targetFrameId = target.frameId ?? 0;
           const wasAttached = attachedDebuggers.has(tabId);
@@ -3500,14 +3512,17 @@ async function connect() {
         const data = await handleCommand(msg.action, msg.args || {}, msg.session || 'default');
         reply = { ok: true, data };
       } catch (err) {
+        const normalized = commandError(err);
         reply = {
           ok: false,
           error: {
-            code: typeof err?.code === 'string' && err.code ? err.code : 'command_error',
-            message: err?.message || String(err),
-            ...(err?.blocked !== undefined ? { blocked: err.blocked === 'occluded' ? true : err.blocked, ...(err.blocked === 'occluded' ? { blocked_reason: 'occluded' } : {}) } : {}),
-            ...(err?.coveredBy !== undefined ? { coveredBy: err?.coveredByDetails || err.coveredBy } : {}),
-            ...(err?.coveredByDetails !== undefined ? { coveredByDetails: err.coveredByDetails } : {}),
+            code: typeof normalized.code === 'string' && normalized.code ? normalized.code : 'command_error',
+            message: normalized.message,
+            ...(normalized.blocked !== undefined ? { blocked: normalized.blocked === 'occluded' ? true : normalized.blocked, ...(normalized.blocked === 'occluded' ? { blocked_reason: 'occluded' } : {}) } : {}),
+            ...(normalized.coveredBy !== undefined ? { coveredBy: normalized.coveredByDetails || normalized.coveredBy } : {}),
+            ...(normalized.coveredByDetails !== undefined ? { coveredByDetails: normalized.coveredByDetails } : {}),
+            ...(normalized.notFound ? { notFound: true } : {}),
+            ...(normalized.ref_stale ? { ref_stale: true } : {}),
           },
         };
       }
@@ -3610,6 +3625,7 @@ export const __test = {
   parseRefSelector,
   rewriteRef,
   normalizeDialogOption,
+  commandError,
   resolveKeySpec,
   resolveCursorConfig,
   pageRenderAiCursor,

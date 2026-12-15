@@ -233,6 +233,21 @@ function dispatchToExtension(activeExtensionWs, pendingRequests, action, args, s
   });
 }
 
+// Extension/page helpers intentionally return structured failures. Normalize
+// the human-readable part at the daemon boundary so clients never receive
+// the unhelpful JavaScript coercion "[object Object]", while retaining the
+// machine-readable blocked/coveredBy/notFound fields.
+export function normalizeCommandReply(reply) {
+  if (!reply || reply.ok !== false || !reply.error || typeof reply.error !== 'object') return reply;
+  const error = reply.error;
+  const message = typeof error.message === 'string' && error.message.trim()
+    ? error.message
+    : (typeof error.error === 'string' && error.error.trim()
+      ? error.error
+      : (error.error && typeof error.error.message === 'string' ? error.error.message : JSON.stringify(error)));
+  return { ...reply, error: { ...error, message: message || 'Browser command failed' } };
+}
+
 export function postProcessResult(action, args, reply) {
   if (!reply || !reply.ok || !reply.data) return reply;
   const data = reply.data;
@@ -907,7 +922,7 @@ export function createBridgeServer(options = {}) {
         if (!pending || pending.socket !== ws) return;
         clearTimeout(pending.timer);
         pendingRequests.delete(msg.requestId);
-        pending.resolve(msg.reply || { ok: false, error: { code: 'empty_reply', message: 'Empty reply from extension' } });
+        pending.resolve(normalizeCommandReply(msg.reply || { ok: false, error: { code: 'empty_reply', message: 'Empty reply from extension' } }));
       }
     });
 
