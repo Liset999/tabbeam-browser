@@ -197,16 +197,23 @@ if (cmd === 'mcp') {
 } else if (cmd === 'doctor') {
   printDoctor().catch((error) => { console.error(`[tabbeam-browser] doctor failed: ${error.message}`); process.exitCode = 1; });
 } else if (cmd === 'reload') {
-  const cfg = resolveConfig();
-  const baseUrl = `http://${hostForUrl(cfg.host)}:${cfg.port}`;
-  const headers = { 'Content-Type': 'application/json' };
-  if (cfg.apiToken) headers.Authorization = `Bearer ${cfg.apiToken}`;
-  fetch(`${baseUrl}/reload`, { method: 'POST', headers, body: '{}', signal: AbortSignal.timeout(15000) })
-    .then(async (resp) => {
-      const text = await resp.text();
-      console.log(text);
-      process.exitCode = resp.ok ? 0 : 1;
-    })
+  async function runReload() {
+    const cfg = resolveConfig();
+    const baseUrl = `http://${hostForUrl(cfg.host)}:${cfg.port}`;
+    const headers = { 'Content-Type': 'application/json' };
+    if (cfg.apiToken) headers.Authorization = `Bearer ${cfg.apiToken}`;
+    const resp = await fetch(`${baseUrl}/reload`, {
+      method: 'POST', headers, body: '{}', signal: AbortSignal.timeout(15000),
+    });
+    const text = await resp.text();
+    // Wait for stdout's write callback before allowing the process to finish.
+    await new Promise((resolve, reject) => {
+      process.stdout.write(text.endsWith('\n') ? text : `${text}\n`, (error) => error ? reject(error) : resolve());
+    });
+    return resp.ok ? 0 : 1;
+  }
+  runReload()
+    .then((code) => { process.exitCode = code; })
     .catch((err) => {
       console.error(JSON.stringify({ ok: false, error: err?.message || String(err) }));
       process.exitCode = 1;
