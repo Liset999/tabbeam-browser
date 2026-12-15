@@ -10,7 +10,7 @@
 [![Release](https://img.shields.io/github/v/release/Liset999/tabbeam-browser?style=flat-square)](https://github.com/Liset999/tabbeam-browser/releases)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-MV3%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](extension/manifest.json)
 [![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
-[![Tests](https://img.shields.io/badge/Tests-222%2F222%20passing-10B981?style=flat-square)](test/)
+[![Tests](https://img.shields.io/badge/Tests-230%2F230%20passing-10B981?style=flat-square)](test/)
 [![License MIT](https://img.shields.io/badge/License-MIT-3D7BFF?style=flat-square)](LICENSE)
 [![M8ven Score](https://m8ven.ai/badge/mcp/liset999-tabbeam-browser-kzta64?v=664f7057ea9aec05d41886b8669eafd5)](https://m8ven.ai/mcp/liset999-tabbeam-browser-kzta64?s=readme)
 
@@ -40,7 +40,7 @@ Tabbeam Browser 由一个轻量 Chrome MV3 扩展与本地 Node 守护进程（`
 
 ## 为什么选 Tabbeam
 
-| 维度 | **Tabbeam v1.5.2** | Playwright MCP | Chrome DevTools MCP | ego-browser | Browser MCP |
+| 维度 | **Tabbeam v1.5.3** | Playwright MCP | Chrome DevTools MCP | ego-browser | Browser MCP |
 |---|---|---|---|---|---|
 | 复用日常 Chrome 登录态与扩展 | **原生复用** | 需另起实例 | 需调试端口 | 独立浏览器 | 复用扩展 |
 | 额外常驻内存（RSS） | **50.7 MB (1 进程)** | 独立浏览器 | 701 MB (8 进程) | 1,143 MB (19 进程) | 独立进程 |
@@ -107,7 +107,7 @@ npx -y tabbeam-browser@latest
 
 ---
 
-## v1.5.2 架构与安全模型
+## v1.5.3 架构与安全模型
 
 ```text
 ┌───────────────────────────┐      stdio MCP (26 slim tools / 0 inactive module schema)
@@ -135,7 +135,7 @@ npx -y tabbeam-browser@latest
 
 ## Scenario Modules
 
-v1.5.2 在守护进程侧引入了零权限 `node:vm` 沙箱协议（无 `fs` / `child_process` / `process` 权限，仅可经白名单能力桥调用当前核验 Origin 的浏览器动作，连续失败自动降级 `degraded` 回退 core）：
+v1.5.3 在守护进程侧引入了零权限 `node:vm` 沙箱协议（无 `fs` / `child_process` / `process` 权限，仅可经白名单能力桥调用当前核验 Origin 的浏览器动作，连续失败自动降级 `degraded` 回退 core）：
 
 | 内置模块 | 适用场景 | 触发方式 |
 |---|---|---|

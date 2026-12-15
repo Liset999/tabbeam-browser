@@ -10,7 +10,7 @@
 [![Release](https://img.shields.io/github/v/release/Liset999/tabbeam-browser?style=flat-square)](https://github.com/Liset999/tabbeam-browser/releases)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-MV3%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](extension/manifest.json)
 [![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
-[![Tests](https://img.shields.io/badge/Tests-222%2F222%20passing-10B981?style=flat-square)](test/)
+[![Tests](https://img.shields.io/badge/Tests-230%2F230%20passing-10B981?style=flat-square)](test/)
 [![License MIT](https://img.shields.io/badge/License-MIT-3D7BFF?style=flat-square)](LICENSE)
 
 [简体中文](README.md) · **English**
@@ -39,7 +39,7 @@ Everyday DOM reads and form fills run via `chrome.scripting` (**no yellow debugg
 
 ## Why Tabbeam
 
-| Capability | **Tabbeam v1.5.2** | Playwright MCP | Chrome DevTools MCP | ego-browser | Browser MCP |
+| Capability | **Tabbeam v1.5.3** | Playwright MCP | Chrome DevTools MCP | ego-browser | Browser MCP |
 |---|---|---|---|---|---|
 | Reuses daily Chrome logins & extensions | **Native** | Separate browser | Debug port required | Separate browser | Via extension |
 | Extra resident memory (RSS) | **50.7 MB (1 proc)** | Separate browser | 701 MB (8 procs) | 1,143 MB (19 procs) | Separate process |
@@ -106,7 +106,7 @@ Add to Claude Code, Codex, Cursor, OpenCode, or Antigravity:
 
 ---
 
-## v1.5.2 Architecture & Safety
+## v1.5.3 Architecture & Safety
 
 ```text
 ┌───────────────────────────┐      stdio MCP (26 slim tools / 0 inactive module schema)
@@ -134,7 +134,7 @@ Add to Claude Code, Codex, Cursor, OpenCode, or Antigravity:
 
 ## Scenario Modules
 
-v1.5.2 retains and extends a daemon-side zero-privilege `node:vm` sandbox for Scenario Modules (no `fs`, `child_process`, or `process` access; capability-allowlisted command bridge verified against live tab Origin; automatic `degraded` fallback to core on repeated failures):
+v1.5.3 retains and extends a daemon-side zero-privilege `node:vm` sandbox for Scenario Modules (no `fs`, `child_process`, or `process` access; capability-allowlisted command bridge verified against live tab Origin; automatic `degraded` fallback to core on repeated failures):
 
 | Built-in Module | Purpose | Activation |
 |---|---|---|

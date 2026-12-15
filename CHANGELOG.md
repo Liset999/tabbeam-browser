@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.3] - 2026-12-15
+
+### Release candidate
+
+- Synchronized package, extension manifest, MCP-reported, and packaged skill metadata to version 1.5.3.
+- Kept the date-picker production fix and CqInput main-world experiment out of this candidate pending separate validation.
+
 ## [1.5.2] - 2026-12-15
 
 ### Fixed
