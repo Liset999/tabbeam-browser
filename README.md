@@ -12,6 +12,7 @@
 [![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
 [![Tests](https://img.shields.io/badge/Tests-222%2F222%20passing-10B981?style=flat-square)](test/)
 [![License MIT](https://img.shields.io/badge/License-MIT-3D7BFF?style=flat-square)](LICENSE)
+[![M8ven Score](https://m8ven.ai/badge/mcp/liset999-tabbeam-browser-kzta64?v=664f7057ea9aec05d41886b8669eafd5)](https://m8ven.ai/mcp/liset999-tabbeam-browser-kzta64?s=readme)
 
 **简体中文** · [English](README.en.md)
 
