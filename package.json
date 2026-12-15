@@ -43,7 +43,8 @@
     "modules/form-ops/",
     "modules/frontend-qa/",
     "docs/MODULES.md",
-    "extension/lib/"
+    "extension/lib/",
+    "skills/tabbeam-browser/"
   ],
   "scripts": {
     "start": "node bin/cli.mjs start",
