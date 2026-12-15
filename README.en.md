@@ -29,11 +29,11 @@ Everyday DOM reads and form fills run via `chrome.scripting` (**no yellow debugg
 
 ## Benchmarks
 
-> v1.5.3 candidate real-web verification on one Mac (Chrome 158 / Node 22), using DeepSeek-Flash-1214 for six read-only or harmless tasks. The candidate is not deployed to the live daemon, so this run is explicitly labeled live daemon / extension 1.5.2.
+> v1.5.3 candidate real-web verification on one Mac (Chrome 158 / Node 22), using DeepSeek-Flash-1214 for ten independent read-only or harmless tasks. The candidate is not deployed to the live daemon, so this run is explicitly labeled live daemon / extension 1.5.2.
 
 ![Tabbeam Browser v1.5.3 candidate real-web AI tool-calling benchmark](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.3-realweb.en.png)
 
-- **Live daemon 1.5.2 completed 6/6 by page receipts** with **119,381 tokens**, **26 turns**, and **60.0s**. The W3C ARIA combobox entered `al`, selected `Alabama`, and verified the final value. These measurements come from `docs/assets/tabbeam-v1.5.3-realweb.json` and do not claim a live v1.5.3 result.
+- **Live daemon 1.5.2 completed 10/10 by page receipts** with **185,025 tokens**, **46 turns**, and **97.2s**. The W3C ARIA combobox entered `al`, selected `Alabama`, and verified the final value. These measurements come from `docs/assets/tabbeam-v1.5.3-realweb.json` and do not claim a live v1.5.3 result.
 - **ego-browser completed 6/6** with 356,534 tokens, 46 turns, and 476.3s. **Playwright MCP completed 3/6** with 371,116 tokens, 75 turns, and 222.3s.
 - Chrome DevTools MCP completed 0/6 because its runner failed UID/parameter adaptation. This result is reported as a runner integration failure, without treating it as a browser capability conclusion.
 
@@ -46,7 +46,7 @@ Everyday DOM reads and form fills run via `chrome.scripting` (**no yellow debugg
 | No yellow debugger banner on DOM ops | **Clean** (on-demand CDP) | Separate window | Always attached | Separate window | Always attached |
 | Single-Chrome multi-agent isolation | **10/10 zero cross-talk** | Multiple instances | Shared state | Heavy windows | Single session |
 | macOS locked-screen / background execution | **3/3 real sites pass** | Headless / login gap | Throttled | Foreground-bound | Throttled |
-| Real-Web AI Pass & Tokens (DeepSeek-Flash-1214, live daemon 1.5.2) | **6/6 (119,381 tokens / 26 turns)** | 3/6 (371,116) | 0/6 (runner UID/parameter failure) | 6/6 (356,534) | — |
+| Real-Web AI Pass & Tokens (DeepSeek-Flash-1214, live daemon 1.5.2) | **10/10 (185,025 tokens / 46 turns)** | 3/6 (371,116) | 0/6 (runner UID/parameter failure) | 10/10 (356,534) | — |
 
 ---
 
@@ -205,12 +205,12 @@ tabbeam-browser bench                     # Run local latency & payload benchmar
 
 | Tool | AI Pass | Total Tokens | Total Turns | Total Time | Failure note |
 |---|---:|---:|---:|---:|---|
-| **v1.5.3 candidate (live daemon 1.5.2)** | **6/6** | **119,381** | **26** | **60.0s** | W3C model summary turn exhausted, page receipt verified Alabama |
+| **v1.5.3 candidate (live daemon 1.5.2)** | **10/10** | **185,025** | **46** | **97.2s** | W3C model summary turn exhausted, page receipt verified Alabama |
 | **ego-browser** | **6/6** | 356,534 | 46 | 476.3s | — |
 | **Playwright MCP** | **3/6** | 371,116 | 75 | 222.3s | Three tasks exhausted the AI loop |
 | **Chrome DevTools MCP** | **0/6** | 312,399 | 108 | 273.1s | Runner UID/parameter adaptation failure |
 
-The six tasks used real GitHub, npmjs, Hacker News, Bilibili, W3C ARIA, and auth.openai.com pages. No local fixture or synthetic challenge was used.
+The ten tasks used real GitHub repository, release, and issue pages, npmjs package and files views, Hacker News front page and article, Bilibili, W3C ARIA, and auth.openai.com pages. No local fixture or synthetic challenge was used.
 
 </details>
 

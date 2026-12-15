@@ -26,7 +26,7 @@ def render(lang):
     passed = [t['passed'] for t in tasks]
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 7), dpi=220, facecolor=BG)
     fig.subplots_adjust(left=.08, right=.97, top=.80, bottom=.20, wspace=.32)
-    fig.text(.05, .93, 'Tabbeam Browser v1.5.3 candidate — 真实外网六站' if zh else 'Tabbeam Browser v1.5.3 candidate — Six Real-Web Sites', color=TEXT, fontsize=17, weight='bold')
+    fig.text(.05, .93, 'Tabbeam Browser v1.5.3 candidate — 真实外网十题' if zh else 'Tabbeam Browser v1.5.3 candidate — Ten Real-Web Tasks', color=TEXT, fontsize=17, weight='bold')
     fig.text(.05, .885, '模型: DeepSeek-Flash-1214 · 实际执行: live daemon / extension 1.5.2 · candidate 未部署，不能宣称线上 v1.5.3' if zh else 'Model: DeepSeek-Flash-1214 · Executed on live daemon / extension 1.5.2 · candidate not deployed, no live v1.5.3 claim', color=MUTED, fontsize=9.5)
     for ax in (ax1, ax2):
         ax.set_facecolor(PANEL)
@@ -39,9 +39,9 @@ def render(lang):
     ax1.invert_yaxis(); ax1.set_xlabel('Total tokens (k)', color=MUTED)
     ax1.set_title('每题 Token 消耗' if zh else 'Tokens per task', color=TEXT, loc='left', weight='bold')
     for b, v, t in zip(bars, vals, turns): ax1.text(v + max(vals)*.02, b.get_y()+b.get_height()/2, f'{v:.1f}k · {t}t', va='center', color=TEXT, fontsize=9)
-    bars2 = ax2.bar(names, turns, color=BLUE)
-    ax2.set_ylabel('LLM turns', color=MUTED); ax2.set_title('模型调用轮次' if zh else 'Model turns', color=TEXT, loc='left', weight='bold'); ax2.tick_params(axis='x', rotation=32)
-    for b, t in zip(bars2, turns): ax2.text(b.get_x()+b.get_width()/2, t+.15, str(t), ha='center', color=TEXT, fontsize=9)
+    bars2 = ax2.barh(names, turns, color=BLUE)
+    ax2.invert_yaxis(); ax2.set_xlabel('LLM turns', color=MUTED); ax2.set_title('模型调用轮次' if zh else 'Model turns', color=TEXT, loc='left', weight='bold')
+    for b, t in zip(bars2, turns): ax2.text(t + .15, b.get_y()+b.get_height()/2, str(t), va='center', color=TEXT, fontsize=9)
     fig.text(.05, .075, f"{d['totals']['passed']}/{d['totals']['total']} 页面回执通关 · {d['totals']['total_tokens']:,} tokens · {d['totals']['total_turns']} turns · {d['totals']['total_wall_ms']/1000:.1f}s" if zh else f"{d['totals']['passed']}/{d['totals']['total']} receipt-backed passes · {d['totals']['total_tokens']:,} tokens · {d['totals']['total_turns']} turns · {d['totals']['total_wall_ms']/1000:.1f}s", color=TEXT, fontsize=10, weight='bold')
     fig.text(.05, .035, '绿色 = 页面回执满足任务条件 · W3C stop_reason=max_turns, pass derived from final UI receipt' if zh else 'Green = page receipts satisfy task conditions · W3C stop_reason=max_turns, pass derived from final UI receipt', color=RED, fontsize=8.5)
     out = os.path.join(OUT, f'tabbeam-v1.5.3-realweb{("" if zh else ".en")}.png')
