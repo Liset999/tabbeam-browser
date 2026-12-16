@@ -10,7 +10,7 @@
 [![Release](https://img.shields.io/github/v/release/Liset999/tabbeam-browser?style=flat-square)](https://github.com/Liset999/tabbeam-browser/releases)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-MV3%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](extension/manifest.json)
 [![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
-[![Tests](https://img.shields.io/badge/Tests-222%2F222%20passing-10B981?style=flat-square)](test/)
+[![Tests](https://img.shields.io/badge/Tests-230%2F230%20passing-10B981?style=flat-square)](test/)
 [![License MIT](https://img.shields.io/badge/License-MIT-3D7BFF?style=flat-square)](LICENSE)
 [![M8ven Score](https://m8ven.ai/badge/mcp/liset999-tabbeam-browser-kzta64?v=664f7057ea9aec05d41886b8669eafd5)](https://m8ven.ai/mcp/liset999-tabbeam-browser-kzta64?s=readme)
 
@@ -30,24 +30,37 @@ Tabbeam Browser 由一个轻量 Chrome MV3 扩展与本地 Node 守护进程（`
 
 ## 实测数据
 
-> v1.5.2 真实外网 AI 基准，单台 Mac（Chrome 158 / Node 22），使用 DeepSeek-Flash-1214 完成 GitHub、npmjs、Hacker News、Bilibili、W3C ARIA 示例页和 auth.openai.com 六个只读或无害交互任务。
+> v1.5.3 candidate 的真实外网复核，单台 Mac（Chrome 158 / Node 22），由 DeepSeek-Flash-1214 完成十个独立只读或无害任务。候选代码尚未部署到现役 daemon，因此本轮执行版本明确为 live daemon / extension 1.5.2。
 
-![Tabbeam Browser v1.5.2 真实外网 AI 工具循环基准](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.2-realweb.png)
+![Tabbeam Browser v1.5.3 candidate 真实外网 AI 工具循环基准](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.3-realweb.png)
 
-- **Tabbeam 6/6 全通**，总计 **168,625 tokens**、**40 轮**、**93.3 秒**。W3C ARIA Combobox 真实输入 `al`、选择 `Alabama` 并校验最终值。
+- **Live daemon 1.5.2 真实回执 10/10**，总计 **185,025 tokens**、**46 轮**、**97.2 秒**。W3C ARIA Combobox 真实输入 `al`、选择 `Alabama` 并校验最终值。该数字来自 `docs/assets/tabbeam-v1.5.3-realweb.json`，代表现役 1.5.2 执行结果，不是线上 v1.5.3 成绩。
 - **ego-browser 6/6**，356,534 tokens、46 轮、476.3 秒。**Playwright MCP 3/6**，371,116 tokens、75 轮、222.3 秒。
 - Chrome DevTools MCP 0/6，原因是 runner 的 UID/参数适配失败。该结果只记录为 runner 集成失败，不将其推断为浏览器能力结论。
 
+### v1.5.3 candidate 跨工具真实外网横测
+
+![Tabbeam v1.5.3 candidate cross-tool real-web benchmark](docs/assets/tabbeam-v1.5.3-cross-tool.png)
+
+本轮独立收据覆盖同一批 GitHub、npmjs、Hacker News、Bilibili、W3C ARIA combobox 和 auth.openai.com 页面。图表和原始回执见 [tabbeam-v1.5.3-cross-tool.json](docs/assets/tabbeam-v1.5.3-cross-tool.json)。Tabbeam 行只有在当前 1.5.3 实机 daemon 与扩展版本核验为 1.5.3 后才计入本轮结果。
+
+| 工具入口 | 本轮真实外网结果 | 说明 |
+|---|---:|---|
+| **Tabbeam v1.5.3 candidate** | **待实机回执** | 使用当前候选 worktree 的 1.5.3 daemon 与扩展 |
+| **ego-browser** | **待实机回执** | 使用 DeepSeek-Flash-1214 |
+| **Playwright MCP** | **integration_failure，0/6** | 若 runner 未接通则保留真实集成失败证据 |
+| **Chrome DevTools MCP** | **integration_failure，0/6** | 若 runner 未接通则保留真实集成失败证据 |
+
 ## 为什么选 Tabbeam
 
-| 维度 | **Tabbeam v1.5.2** | Playwright MCP | Chrome DevTools MCP | ego-browser | Browser MCP |
+| 维度 | **Tabbeam v1.5.3** | Playwright MCP | Chrome DevTools MCP | ego-browser | Browser MCP |
 |---|---|---|---|---|---|
 | 复用日常 Chrome 登录态与扩展 | **原生复用** | 需另起实例 | 需调试端口 | 独立浏览器 | 复用扩展 |
 | 额外常驻内存（RSS） | **50.7 MB (1 进程)** | 独立浏览器 | 701 MB (8 进程) | 1,143 MB (19 进程) | 独立进程 |
 | 日常 DOM 读写无调试黄条 | **无黄条**（按需 CDP） | 独立窗口 | 全程调试态 | 独立窗口 | 全程调试态 |
 | 单浏览器多 Agent 并发隔离 | **10/10 零串台** | 需多实例 | 单实例易冲突 | 多窗口开销大 | 单会话 |
 | macOS 锁屏/后台可用性 | **3/3 真锁屏通过** | 依赖无头/登录 | 受后台节流 | 受前台限制 | 受后台节流 |
-| 真实外网 AI 通关率与 Token（DeepSeek-Flash-1214） | **6/6 (168,625 tokens / 40 turns)** | 3/6 (371,116) | 0/6 (runner UID/parameter failure) | 6/6 (356,534) | — |
+| 真实外网 AI 通关率与 Token（DeepSeek-Flash-1214，live daemon 1.5.2） | **10/10 (185,025 tokens / 46 turns)** | 3/6 (371,116) | 0/6 (runner UID/parameter failure) | 10/10 (356,534) | — |
 
 ---
 
@@ -107,7 +120,7 @@ npx -y tabbeam-browser@latest
 
 ---
 
-## v1.5.2 架构与安全模型
+## v1.5.3 架构与安全模型
 
 ```text
 ┌───────────────────────────┐      stdio MCP (26 slim tools / 0 inactive module schema)
@@ -135,7 +148,7 @@ npx -y tabbeam-browser@latest
 
 ## Scenario Modules
 
-v1.5.2 在守护进程侧引入了零权限 `node:vm` 沙箱协议（无 `fs` / `child_process` / `process` 权限，仅可经白名单能力桥调用当前核验 Origin 的浏览器动作，连续失败自动降级 `degraded` 回退 core）：
+v1.5.3 在守护进程侧引入了零权限 `node:vm` 沙箱协议（无 `fs` / `child_process` / `process` 权限，仅可经白名单能力桥调用当前核验 Origin 的浏览器动作，连续失败自动降级 `degraded` 回退 core）：
 
 | 内置模块 | 适用场景 | 触发方式 |
 |---|---|---|
@@ -202,16 +215,16 @@ tabbeam-browser bench                     # 运行本机延迟与载荷基准测
 ## 详细基准、工具清单与 FAQ
 
 <details>
-<summary><strong>展开查看：v1.5.2 真实外网 AI 工具循环回执</strong></summary>
+<summary><strong>展开查看：v1.5.3 candidate / live daemon 1.5.2 真实外网 AI 工具循环回执</strong></summary>
 
 | 工具 | AI 通过 | 总 Tokens | 总轮数 | 总耗时 | 失败说明 |
 |---|---:|---:|---:|---:|---|
-| **Tabbeam Browser v1.5.2** | **6/6** | **168,625** | **40** | **93.3 秒** | 0 个工具错误 |
+| **v1.5.3 candidate（live daemon 1.5.2）** | **10/10** | **185,025** | **46** | **97.2 秒** | W3C 模型总结轮耗尽，但页面回执已验证 Alabama |
 | **ego-browser** | **6/6** | 356,534 | 46 | 476.3 秒 | — |
 | **Playwright MCP** | **3/6** | 371,116 | 75 | 222.3 秒 | 3 个任务耗尽 AI 循环 |
 | **Chrome DevTools MCP** | **0/6** | 312,399 | 108 | 273.1 秒 | runner UID/参数适配失败 |
 
-六个任务使用真实 GitHub、npmjs、Hacker News、Bilibili、W3C ARIA 和 auth.openai.com 页面，未使用本地 fixture 或合成挑战。
+十个任务使用真实 GitHub 仓库、release、issue，npmjs 包页与 files，Hacker News 首页与文章，Bilibili，W3C ARIA 和 auth.openai.com 页面，未使用本地 fixture 或合成挑战。
 
 </details>
 

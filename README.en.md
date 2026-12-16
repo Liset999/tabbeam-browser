@@ -10,7 +10,7 @@
 [![Release](https://img.shields.io/github/v/release/Liset999/tabbeam-browser?style=flat-square)](https://github.com/Liset999/tabbeam-browser/releases)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-MV3%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](extension/manifest.json)
 [![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
-[![Tests](https://img.shields.io/badge/Tests-222%2F222%20passing-10B981?style=flat-square)](test/)
+[![Tests](https://img.shields.io/badge/Tests-230%2F230%20passing-10B981?style=flat-square)](test/)
 [![License MIT](https://img.shields.io/badge/License-MIT-3D7BFF?style=flat-square)](LICENSE)
 
 [简体中文](README.md) · **English**
@@ -29,24 +29,37 @@ Everyday DOM reads and form fills run via `chrome.scripting` (**no yellow debugg
 
 ## Benchmarks
 
-> v1.5.2 real-web AI benchmark on one Mac (Chrome 158 / Node 22), using DeepSeek-Flash-1214 to complete six read-only or harmless tasks on GitHub, npmjs, Hacker News, Bilibili, the W3C ARIA example, and auth.openai.com.
+> v1.5.3 candidate real-web verification on one Mac (Chrome 158 / Node 22), using DeepSeek-Flash-1214 for ten independent read-only or harmless tasks. The candidate is not deployed to the live daemon, so this run is explicitly labeled live daemon / extension 1.5.2.
 
-![Tabbeam Browser v1.5.2 real-web AI tool-calling benchmark](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.2-realweb.en.png)
+![Tabbeam Browser v1.5.3 candidate real-web AI tool-calling benchmark](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.3-realweb.en.png)
 
-- **Tabbeam completed 6/6** with **168,625 tokens**, **40 turns**, and **93.3s**. The W3C ARIA combobox entered `al`, selected `Alabama`, and verified the final value.
+- **Live daemon 1.5.2 completed 10/10 by page receipts** with **185,025 tokens**, **46 turns**, and **97.2s**. The W3C ARIA combobox entered `al`, selected `Alabama`, and verified the final value. These measurements come from `docs/assets/tabbeam-v1.5.3-realweb.json` and do not claim a live v1.5.3 result.
 - **ego-browser completed 6/6** with 356,534 tokens, 46 turns, and 476.3s. **Playwright MCP completed 3/6** with 371,116 tokens, 75 turns, and 222.3s.
 - Chrome DevTools MCP completed 0/6 because its runner failed UID/parameter adaptation. This result is reported as a runner integration failure, without treating it as a browser capability conclusion.
 
+### v1.5.3 candidate cross-tool real-web run
+
+![Tabbeam v1.5.3 candidate cross-tool real-web benchmark](docs/assets/tabbeam-v1.5.3-cross-tool.en.png)
+
+This separate receipt covers GitHub, npmjs, Hacker News, Bilibili, the W3C ARIA combobox example, and auth.openai.com. The chart and raw receipt are in [tabbeam-v1.5.3-cross-tool.json](docs/assets/tabbeam-v1.5.3-cross-tool.json). The Tabbeam row is counted only after the candidate 1.5.3 daemon and extension versions are verified on the live machine.
+
+| Tool entry | Real external-web result | Note |
+|---|---:|---|
+| **Tabbeam v1.5.3 candidate** | **Awaiting live receipt** | Uses the 1.5.3 daemon and extension from this candidate worktree |
+| **ego-browser** | **Awaiting live receipt** | Uses DeepSeek-Flash-1214 |
+| **Playwright MCP** | **integration_failure, 0/6** | Preserve the real integration failure if the runner is unavailable |
+| **Chrome DevTools MCP** | **integration_failure, 0/6** | Preserve the real integration failure if the runner is unavailable |
+
 ## Why Tabbeam
 
-| Capability | **Tabbeam v1.5.2** | Playwright MCP | Chrome DevTools MCP | ego-browser | Browser MCP |
+| Capability | **Tabbeam v1.5.3** | Playwright MCP | Chrome DevTools MCP | ego-browser | Browser MCP |
 |---|---|---|---|---|---|
 | Reuses daily Chrome logins & extensions | **Native** | Separate browser | Debug port required | Separate browser | Via extension |
 | Extra resident memory (RSS) | **50.7 MB (1 proc)** | Separate browser | 701 MB (8 procs) | 1,143 MB (19 procs) | Separate process |
 | No yellow debugger banner on DOM ops | **Clean** (on-demand CDP) | Separate window | Always attached | Separate window | Always attached |
 | Single-Chrome multi-agent isolation | **10/10 zero cross-talk** | Multiple instances | Shared state | Heavy windows | Single session |
 | macOS locked-screen / background execution | **3/3 real sites pass** | Headless / login gap | Throttled | Foreground-bound | Throttled |
-| Real-Web AI Pass & Tokens (DeepSeek-Flash-1214) | **6/6 (168,625 tokens / 40 turns)** | 3/6 (371,116) | 0/6 (runner UID/parameter failure) | 6/6 (356,534) | — |
+| Real-Web AI Pass & Tokens (DeepSeek-Flash-1214, live daemon 1.5.2) | **10/10 (185,025 tokens / 46 turns)** | 3/6 (371,116) | 0/6 (runner UID/parameter failure) | 10/10 (356,534) | — |
 
 ---
 
@@ -106,7 +119,7 @@ Add to Claude Code, Codex, Cursor, OpenCode, or Antigravity:
 
 ---
 
-## v1.5.2 Architecture & Safety
+## v1.5.3 Architecture & Safety
 
 ```text
 ┌───────────────────────────┐      stdio MCP (26 slim tools / 0 inactive module schema)
@@ -134,7 +147,7 @@ Add to Claude Code, Codex, Cursor, OpenCode, or Antigravity:
 
 ## Scenario Modules
 
-v1.5.2 retains and extends a daemon-side zero-privilege `node:vm` sandbox for Scenario Modules (no `fs`, `child_process`, or `process` access; capability-allowlisted command bridge verified against live tab Origin; automatic `degraded` fallback to core on repeated failures):
+v1.5.3 retains and extends a daemon-side zero-privilege `node:vm` sandbox for Scenario Modules (no `fs`, `child_process`, or `process` access; capability-allowlisted command bridge verified against live tab Origin; automatic `degraded` fallback to core on repeated failures):
 
 | Built-in Module | Purpose | Activation |
 |---|---|---|
@@ -201,16 +214,16 @@ tabbeam-browser bench                     # Run local latency & payload benchmar
 ## Full Benchmarks, Reference & FAQ
 
 <details>
-<summary><strong>Expand: v1.5.2 real-web AI tool-calling receipt</strong></summary>
+<summary><strong>Expand: v1.5.3 candidate / live daemon 1.5.2 real-web AI tool-calling receipt</strong></summary>
 
 | Tool | AI Pass | Total Tokens | Total Turns | Total Time | Failure note |
 |---|---:|---:|---:|---:|---|
-| **Tabbeam Browser v1.5.2** | **6/6** | **168,625** | **40** | **93.3s** | 0 tool errors |
+| **v1.5.3 candidate (live daemon 1.5.2)** | **10/10** | **185,025** | **46** | **97.2s** | W3C model summary turn exhausted, page receipt verified Alabama |
 | **ego-browser** | **6/6** | 356,534 | 46 | 476.3s | — |
 | **Playwright MCP** | **3/6** | 371,116 | 75 | 222.3s | Three tasks exhausted the AI loop |
 | **Chrome DevTools MCP** | **0/6** | 312,399 | 108 | 273.1s | Runner UID/parameter adaptation failure |
 
-The six tasks used real GitHub, npmjs, Hacker News, Bilibili, W3C ARIA, and auth.openai.com pages. No local fixture or synthetic challenge was used.
+The ten tasks used real GitHub repository, release, and issue pages, npmjs package and files views, Hacker News front page and article, Bilibili, W3C ARIA, and auth.openai.com pages. No local fixture or synthetic challenge was used.
 
 </details>
 

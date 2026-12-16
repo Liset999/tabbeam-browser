@@ -6,7 +6,7 @@ description: |
   and no debugger banner for read/evaluate/snapshot/click/fill. Use when automating web tasks, testing
   web apps, reading authenticated pages, handling downloads, or running multi-account incognito flows.
 metadata:
-  version: "1.5.2"
+  version: "1.5.3"
 ---
 
 # Tabbeam Browser (`tabbeam-browser`)

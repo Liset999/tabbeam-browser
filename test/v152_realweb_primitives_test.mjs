@@ -32,6 +32,34 @@ test('click helper dispatches pointer and mouse phases before click', () => {
   } finally { Object.assign(globalThis, saved); }
 });
 
+test('readonly date input click keeps the focus contract', () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  class EventMock { constructor(type) { this.type = type; } }
+  const events = [];
+  const win = { PointerEvent: EventMock, MouseEvent: EventMock };
+  const element = {
+    tagName: 'INPUT', type: 'date', readOnly: true, isConnected: true,
+    ownerDocument: { defaultView: win },
+    getBoundingClientRect: () => ({ left: 10, top: 20, width: 120, height: 30 }),
+    dispatchEvent(event) { events.push(event.type); },
+    focus() { events.push('focus'); },
+    click() { events.push('click'); },
+    getAttribute: (name) => name === 'readonly' ? '' : null,
+    hasAttribute: (name) => name === 'readonly',
+    closest: () => null,
+    textContent: '',
+    value: '2026-12-15',
+  };
+  globalThis.window = win;
+  globalThis.document = { querySelector: () => element };
+  try {
+    const result = pageResolveClick('input[type=date][readonly]', { force: true });
+    assert.equal(result.success, true);
+    assert.ok(events.indexOf('focus') >= 0);
+    assert.equal(events.at(-1), 'click');
+  } finally { Object.assign(globalThis, saved); }
+});
+
 test('CSS resolution skips a hidden first match and clicks the visible match', () => {
   const saved = { document: globalThis.document, window: globalThis.window };
   const win = { PointerEvent: class { constructor(type) { this.type = type; } }, MouseEvent: class { constructor(type) { this.type = type; } }, getComputedStyle: (el) => el.style };

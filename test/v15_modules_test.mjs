@@ -240,6 +240,24 @@ test('MCP toolsets and capability groups have measurable payload reductions', as
   assert.ok(full.result.tools.some(t => t.name === 'run_script'));
   assert.ok(JSON.stringify(slim).length < JSON.stringify(full).length); assert.ok(JSON.stringify(core).length < JSON.stringify(full).length);
   assert.ok(motion.result.tools.some(t => t.name === 'motion_test'));
+  const handleDialog = slim.result.tools.find(t => t.name === 'handle_dialog');
+  const waitForDownload = slim.result.tools.find(t => t.name === 'wait_for_download');
+  assert.equal(handleDialog.inputSchema.additionalProperties, false);
+  assert.deepEqual(handleDialog.inputSchema.anyOf, [{ required: ['action'] }, { required: ['accept'] }]);
+  assert.equal(handleDialog.inputSchema.properties.tabId.type, 'integer');
+  assert.equal(waitForDownload.inputSchema.additionalProperties, false);
+  assert.equal(waitForDownload.inputSchema.properties.include_seen.type, 'boolean');
+  assert.equal(waitForDownload.inputSchema.properties.timeout_ms.minimum, 500);
+});
+
+test('MCP slim rejects direct calls to tools outside the advertised active set', async () => {
+  const lines = await mcpExchange({ TABBEAM_MCP_TOOLSET: 'slim' }, [{
+    jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'cdp', arguments: { method: 'Runtime.enable' } },
+  }]);
+  const reply = lines.find((line) => line.id === 1);
+  assert.equal(reply.result.isError, true);
+  const payload = JSON.parse(reply.result.content[0].text);
+  assert.equal(payload.error.code, 'unknown_tool');
 });
 
 test('MCP activation changes tools/list and emits list_changed', async () => {

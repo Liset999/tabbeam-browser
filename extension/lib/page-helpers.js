@@ -4183,9 +4183,15 @@ export function pageCheckWaitOnce(args) {
 
 
 export function pageEval(codeStr) {
+  if (typeof codeStr !== 'string' || !codeStr.trim()) {
+    return { ok: false, error: 'evaluate code must be a non-empty string' };
+  }
   const isCsp = (e) => e instanceof EvalError || /unsafe-eval|Content Security Policy|TrustedScript|Trusted Type/i.test(e?.message || '');
   const fail = (e) => ({ ok: false, error: e?.message || String(e) });
+  // This is the page-facing evaluate capability. The daemon checks the paired
+  // session, verified tab origin, action policy, and capability before dispatch.
   // Compile first, execute exactly once: a runtime error must never trigger a second run.
+  // Keep both forms because evaluate supports expression results and statements.
   const Constructor = /\bawait\b/.test(codeStr) ? (async () => {}).constructor : Function;
   const expression = `return (${codeStr.replace(/;\s*$/, '')}\n)`;
   let fn;

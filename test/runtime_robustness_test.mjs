@@ -1575,6 +1575,16 @@ test('serialized pageEval compiles expressions and statements before a single ex
   assert.equal((await runInContext(`(${pageEval})('await Promise.resolve(42)')`, blocked)).cspBlocked, true);
 });
 
+test('pageEval rejects invalid direct inputs before dynamic compilation', async () => {
+  const context = createContext();
+  const evaluate = runInContext(`(${pageEval})`, context);
+  for (const code of [null, '  \n  ']) {
+    const result = await evaluate(code);
+    assert.equal(result.ok, false);
+    assert.equal(result.error, 'evaluate code must be a non-empty string');
+  }
+});
+
 test('evaluate CSP fallback awaits results and never retries runtime SyntaxError', async () => {
   const tabId = 1090;
   const session = 'eval-csp';

@@ -112,6 +112,55 @@ const DIALOG_SCHEMA = {
   ],
 };
 
+// MCP ToolAnnotations are hints about the effects of a tool. Keep this map
+// explicit so every bundled tool has a reviewed value for every hint instead
+// of relying on SDK or client defaults. The values describe the action
+// handler, including the broad side effects of tools that accept arbitrary
+// browser/CDP/JavaScript commands.
+const TOOL_ANNOTATIONS = Object.freeze({
+  browser_status: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  navigate: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  wake_tab: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  find_tab: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  list_tabs: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  list_browser_tabs: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  attach_tab: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  close_tab: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+  close_session: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+  mark_tab: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  finish_browser_work: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+  snapshot: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  find: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  read_page: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  wait: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  click: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  handle_dialog: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+  hover: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  drag: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  wait_for_download: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  scroll: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  motion_observe: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  motion_test: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  mouse_click: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  fill: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  fill_form: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  send_keys: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  evaluate: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  fetch_with_cookies: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  screenshot: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  save_as_pdf: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  network: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  upload: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  cdp: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  detach_debugger: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  batch: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  run_script: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  modules_list: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  modules_search: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  modules_activate: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  modules_deactivate: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+});
+
 const WAKE_OPTIONS = {
   keep_awake: { type: 'boolean', description: 'Keep focus emulation attached until detach_debugger or finish_browser_work. Chrome may still throttle background tabs.' },
   auto_detach: { type: 'boolean', description: 'Override keep_awake and release this wake after settling. Check after_detach_visibilityState.' },
@@ -359,10 +408,16 @@ const TOOLS = [
       type: 'object',
       properties: {
         action: { type: 'string', enum: ['accept', 'dismiss'], default: 'accept' },
+        accept: { type: 'boolean', description: 'Legacy alias for action. false dismisses the dialog.' },
+        promptText: { type: 'string' },
         prompt_text: { type: 'string' },
-        tabId: { type: 'number' },
+        text: { type: 'string', description: 'Legacy alias for prompt_text.' },
+        tabId: { type: 'integer' },
+        tab_id: { type: 'integer', description: 'Legacy alias for tabId.' },
         session: { type: 'string' },
       },
+      anyOf: [{ required: ['action'] }, { required: ['accept'] }],
+      additionalProperties: false,
     },
     action: 'handle_dialog',
   },
@@ -412,12 +467,17 @@ const TOOLS = [
       type: 'object',
       properties: {
         filename_includes: { type: 'string' },
+        filename: { type: 'string', description: 'Legacy alias for filename_includes.' },
         url_includes: { type: 'string' },
         since_ms: { type: 'number' },
         include_existing: { type: 'boolean' },
+        include_seen: { type: 'boolean' },
         read_text: { type: 'boolean' },
-        timeout_ms: { type: 'number' },
+        timeout_ms: { type: 'number', minimum: 500, maximum: 60000 },
+        timeoutMs: { type: 'number', minimum: 500, maximum: 60000, description: 'Legacy alias for timeout_ms.' },
+        session: { type: 'string' },
       },
+      additionalProperties: false,
     },
     action: 'wait_for_download',
   },
@@ -866,10 +926,11 @@ async function handleRequest(msg) {
       jsonrpc: '2.0',
       id,
       result: {
-        tools: ACTIVE_TOOLS.map(({ name, description, inputSchema }) => ({
+        tools: ACTIVE_TOOLS.map(({ name, description, inputSchema, annotations }) => ({
           name,
           description,
           inputSchema,
+          annotations: annotations || TOOL_ANNOTATIONS[name],
         })),
       },
     });

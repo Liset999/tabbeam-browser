@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Verified
+
+- Added the v1.5.3 candidate cross-tool real-web scripts, JSON receipt, and bilingual charts. The receipt records the 1.5.3 live daemon and extension versions after the real-machine rerun, uses DeepSeek-Flash-1214 through qy-ai/qy-deepseek-flash, and preserves integration failures without fabricating page results.
+
+## [1.5.3] - 2026-12-15
+
+### Release candidate
+
+### Verified
+
+- Real external ten-task run with DeepSeek-Flash-1214 recorded in docs/assets/tabbeam-v1.5.3-realweb.json. The live daemon reported extension 1.5.2, completed 10/10 page-receipt tasks with 185,025 tokens, 46 turns, and 97.2 seconds. The v1.5.3 candidate remains undeployed, so these are not live v1.5.3 numbers.
+
+- Synchronized package, extension manifest, MCP-reported, and packaged skill metadata to version 1.5.3.
+- Kept the date-picker production fix and CqInput main-world experiment out of this candidate pending separate validation.
+
 ## [1.5.2] - 2026-12-15
 
 ### Fixed
