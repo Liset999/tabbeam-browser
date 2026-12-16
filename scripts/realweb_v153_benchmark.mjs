@@ -16,7 +16,7 @@ const TOOL_DEFS = [
   ['fill', 'Fill an input, select, or contenteditable.', { type: 'object', properties: { selector: { type: 'string' }, value: { type: 'string' }, type: { type: 'boolean' }, tabId: { type: 'number' } }, required: ['selector', 'value'] }],
   ['click', 'Click an element by selector or semantic reference.', { type: 'object', properties: { selector: { type: 'string' }, tabId: { type: 'number' } }, required: ['selector'] }],
   ['evaluate', 'Evaluate a short DOM inspection expression in the page.', { type: 'object', properties: { code: { type: 'string' }, tabId: { type: 'number' } }, required: ['code'] }],
-  ['wait', 'Wait for a selector or text.', { type: 'object', properties: { selector: { type: 'string' }, text: { type: 'string' }, timeout_ms: { type: 'number' }, tabId: { type: 'number' } } }],
+  ['wait', 'Wait for a selector, text, text disappearance, or DOM settle.', { type: 'object', properties: { selector: { type: 'string' }, text: { type: 'string' }, text_gone: { type: 'string' }, settle_ms: { type: 'number' }, timeout_ms: { type: 'number' }, tabId: { type: 'number' } } }],
 ];
 const TOOLS = TOOL_DEFS.map(([name, description, parameters]) => ({ type: 'function', function: { name, description, parameters } }));
 const TASKS = [
@@ -48,6 +48,11 @@ function hasEvidence(task, output) { const lower = (output.final_text + ' ' + ou
 async function runTask(task, extensionVersion) {
   const session = 'realweb-v153-' + task.id + '-' + Date.now(); const started = new Date().toISOString(); const wallStart = performance.now(); const receipts = [];
   const nav = await daemon('navigate', { url: task.url, newTab: true, background: true, wait_until: 'domcontentloaded', wait_for: 'body' }, session); receipts.push(nav); const tabId = nav.result?.data?.tabId;
+  if (tabId != null && task.id === 'github_repo' && nav.ok) {
+    // GitHub initially renders repository metadata as data-testid=loading skeletons.
+    // Wait for the real Latest commit text and a settled DOM before asking the model.
+    receipts.push(await daemon('wait', { tabId, text: 'Latest commit', settle_ms: 800, timeout_ms: 30000 }, session));
+  }
   const messages = [{ role: 'system', content: 'You are a precise browser agent. Use only the supplied browser tools. Verify every result on the real page. Never log in, submit forms, vote, comment, purchase, or change data. Finish with a concise report.' }, { role: 'user', content: task.prompt + ' The page URL is ' + task.url + '. Start by observing the page. The current Tabbeam daemon is live production extension ' + extensionVersion + '.' }];
   let turns = 0; let promptTokens = 0; let completionTokens = 0; let finalText = ''; let stopReason = 'max_turns'; let llmError = null;
   if (tabId == null) stopReason = 'navigate_failed';

@@ -33,9 +33,9 @@ Everyday DOM reads and form fills run via `chrome.scripting` (**no yellow debugg
 
 ![Tabbeam Browser v1.5.3 candidate real-web AI tool-calling benchmark](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.3-realweb.en.png)
 
-- **Live daemon 1.5.3 completed 9/10 by page receipts** with **350,129 tokens**, **60 turns**, and **153.5s**. The W3C ARIA combobox entered `al`, selected `Alabama`, and verified the final value. The GitHub repository task reached max_turns, and the JSON preserves its full failure receipt.
-- **cross-tool ego-browser completed 6/6** with 7,984 tokens, 6 turns, and 84.6s. Playwright MCP and Chrome DevTools MCP each remain integration failures in this worker, with real 0/6 evidence preserved.
-- Chrome DevTools MCP completed 0/6 because its runner failed UID/parameter adaptation. This result is reported as a runner integration failure, without treating it as a browser capability conclusion.
+- **Live daemon 1.5.3 completed 10/10 by page receipts** with **157,371 tokens**, **36 turns**, and **114.8s**. The W3C ARIA combobox entered `al`, selected `Alabama`, and verified the final value. The GitHub task completed after the Latest commit data-ready wait.
+- **All four cross-tool entries completed 6/6**. Tabbeam used 263,752 tokens / 44 turns / 122.7s, ego-browser 226,525 / 45 / 90.4s, Playwright MCP 438,474 / 48 / 218.7s, and Chrome DevTools MCP 763,832 / 56 / 223.7s.
+- All four tools used the same DeepSeek-Flash-1214 multi-turn tool-calling loop across six real external sites with local_fixture=false.
 
 ### v1.5.3 candidate cross-tool real-web run
 
@@ -45,10 +45,10 @@ This separate receipt covers GitHub, npmjs, Hacker News, Bilibili, the W3C ARIA 
 
 | Tool entry | Real external-web result | Note |
 |---|---:|---|
-| **Tabbeam v1.5.3 candidate** | **6/6** | Current main's 1.5.3 daemon and extension, 7,130 tokens, 6 turns, 66.8s |
-| **ego-browser** | **6/6** | DeepSeek-Flash-1214, 7,984 tokens, 6 turns, 84.6s |
-| **Playwright MCP** | **integration_failure, 0/6** | Preserve the real integration failure if the runner is unavailable |
-| **Chrome DevTools MCP** | **integration_failure, 0/6** | Preserve the real integration failure if the runner is unavailable |
+| **Tabbeam v1.5.3 candidate** | **6/6** | 1.5.3 daemon and extension, 263,752 tokens, 44 turns, 122.7s |
+| **ego-browser** | **6/6** | DeepSeek-Flash-1214, 226,525 tokens, 45 turns, 90.4s |
+| **Playwright MCP** | **6/6** | 438,474 tokens, 48 turns, 218.7s |
+| **Chrome DevTools MCP** | **6/6** | 763,832 tokens, 56 turns, 223.7s |
 
 ## Why Tabbeam
 
@@ -59,7 +59,7 @@ This separate receipt covers GitHub, npmjs, Hacker News, Bilibili, the W3C ARIA 
 | No yellow debugger banner on DOM ops | **Clean** (on-demand CDP) | Separate window | Always attached | Separate window | Always attached |
 | Single-Chrome multi-agent isolation | **10/10 zero cross-talk** | Multiple instances | Shared state | Heavy windows | Single session |
 | macOS locked-screen / background execution | **3/3 real sites pass** | Headless / login gap | Throttled | Foreground-bound | Throttled |
-| Real-Web AI Pass & Tokens (DeepSeek-Flash-1214, live daemon 1.5.3) | **9/10 (350,129 tokens / 60 turns)** | integration_failure | integration_failure | 6/6 (7,984 tokens / 6 turns) | — |
+| Real-Web AI Pass & Tokens (DeepSeek-Flash-1214, live daemon 1.5.3) | **10/10 (157,371 tokens / 36 turns)** | 6/6 (438,474 / 48 turns) | 6/6 (763,832 / 56 turns) | 6/6 (226,525 / 45 turns) | — |
 
 ---
 
@@ -218,10 +218,10 @@ tabbeam-browser bench                     # Run local latency & payload benchmar
 
 | Tool | AI Pass | Total Tokens | Total Turns | Total Time | Failure note |
 |---|---:|---:|---:|---:|---|
-| **v1.5.3 live machine (live daemon 1.5.3)** | **9/10** | **350,129** | **60** | **153.5s** | GitHub repository task reached max_turns, other page receipts include Alabama |
-| **ego-browser** | **6/6** | 356,534 | 46 | 476.3s | — |
-| **Playwright MCP** | **3/6** | 371,116 | 75 | 222.3s | Three tasks exhausted the AI loop |
-| **Chrome DevTools MCP** | **0/6** | 312,399 | 108 | 273.1s | Runner UID/parameter adaptation failure |
+| **v1.5.3 live machine (live daemon 1.5.3)** | **10/10** | **157,371** | **36** | **114.8s** | GitHub data-ready wait completed the task |
+| **ego-browser** | **6/6** | 226,525 | 45 | 90.4s | — |
+| **Playwright MCP** | **6/6** | 438,474 | 48 | 218.7s | — |
+| **Chrome DevTools MCP** | **6/6** | 763,832 | 56 | 223.7s | — |
 
 The ten tasks used real GitHub repository, release, and issue pages, npmjs package and files views, Hacker News front page and article, Bilibili, W3C ARIA, and auth.openai.com pages. No local fixture or synthetic challenge was used.
 

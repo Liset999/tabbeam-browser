@@ -34,9 +34,9 @@ Tabbeam Browser 由一个轻量 Chrome MV3 扩展与本地 Node 守护进程（`
 
 ![Tabbeam Browser v1.5.3 candidate 真实外网 AI 工具循环基准](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.3-realweb.png)
 
-- **Live daemon 1.5.3 真实回执 9/10**，总计 **350,129 tokens**、**60 轮**、**153.5 秒**。W3C ARIA Combobox 真实输入 `al`、选择 `Alabama` 并校验最终值。GitHub 主仓库任务达到 max_turns，JSON 保留完整失败回执。
-- **cross-tool ego-browser 6/6**，7,984 tokens、6 轮、84.6 秒。Playwright MCP 与 Chrome DevTools MCP 在本 worker 均为 integration_failure，分别保留 0/6 真实失败证据。
-- Chrome DevTools MCP 0/6，原因是 runner 的 UID/参数适配失败。该结果只记录为 runner 集成失败，不将其推断为浏览器能力结论。
+- **Live daemon 1.5.3 真实回执 10/10**，总计 **157,371 tokens**、**36 轮**、**114.8 秒**。W3C ARIA Combobox 真实输入 `al`、选择 `Alabama` 并校验最终值。GitHub 任务在 Latest commit 数据就绪后完成。
+- **cross-tool 四工具均为 6/6**。Tabbeam 263,752 tokens / 44 turns / 122.7s，ego-browser 226,525 / 45 / 90.4s，Playwright MCP 438,474 / 48 / 218.7s，Chrome DevTools MCP 763,832 / 56 / 223.7s。
+- 四套工具均由同一个 DeepSeek-Flash-1214 完成真实多轮 tool-calling，六个外网站点均使用 local_fixture=false。
 
 ### v1.5.3 candidate 跨工具真实外网横测
 
@@ -46,10 +46,10 @@ Tabbeam Browser 由一个轻量 Chrome MV3 扩展与本地 Node 守护进程（`
 
 | 工具入口 | 本轮真实外网结果 | 说明 |
 |---|---:|---|
-| **Tabbeam v1.5.3 candidate** | **6/6** | 当前正式 main 的 1.5.3 daemon 与扩展，7,130 tokens、6 turns、66.8s |
-| **ego-browser** | **6/6** | DeepSeek-Flash-1214，7,984 tokens、6 turns、84.6s |
-| **Playwright MCP** | **integration_failure，0/6** | 若 runner 未接通则保留真实集成失败证据 |
-| **Chrome DevTools MCP** | **integration_failure，0/6** | 若 runner 未接通则保留真实集成失败证据 |
+| **Tabbeam v1.5.3 candidate** | **6/6** | 1.5.3 daemon 与扩展，263,752 tokens、44 turns、122.7s |
+| **ego-browser** | **6/6** | DeepSeek-Flash-1214，226,525 tokens、45 turns、90.4s |
+| **Playwright MCP** | **6/6** | 438,474 tokens、48 turns、218.7s |
+| **Chrome DevTools MCP** | **6/6** | 763,832 tokens、56 turns、223.7s |
 
 ## 为什么选 Tabbeam
 
@@ -60,7 +60,7 @@ Tabbeam Browser 由一个轻量 Chrome MV3 扩展与本地 Node 守护进程（`
 | 日常 DOM 读写无调试黄条 | **无黄条**（按需 CDP） | 独立窗口 | 全程调试态 | 独立窗口 | 全程调试态 |
 | 单浏览器多 Agent 并发隔离 | **10/10 零串台** | 需多实例 | 单实例易冲突 | 多窗口开销大 | 单会话 |
 | macOS 锁屏/后台可用性 | **3/3 真锁屏通过** | 依赖无头/登录 | 受后台节流 | 受前台限制 | 受后台节流 |
-| 真实外网 AI 通关率与 Token（DeepSeek-Flash-1214，live daemon 1.5.3） | **9/10 (350,129 tokens / 60 turns)** | integration_failure | integration_failure | 6/6 (7,984 tokens / 6 turns) | — |
+| 真实外网 AI 通关率与 Token（DeepSeek-Flash-1214，live daemon 1.5.3） | **10/10 (157,371 tokens / 36 turns)** | 6/6 (438,474 / 48 turns) | 6/6 (763,832 / 56 turns) | 6/6 (226,525 / 45 turns) | — |
 
 ---
 
@@ -219,10 +219,10 @@ tabbeam-browser bench                     # 运行本机延迟与载荷基准测
 
 | 工具 | AI 通过 | 总 Tokens | 总轮数 | 总耗时 | 失败说明 |
 |---|---:|---:|---:|---:|---|
-| **v1.5.3 实机（live daemon 1.5.3）** | **9/10** | **350,129** | **60** | **153.5 秒** | GitHub 主仓库任务达到 max_turns，其余页面回执含 Alabama |
-| **ego-browser** | **6/6** | 356,534 | 46 | 476.3 秒 | — |
-| **Playwright MCP** | **3/6** | 371,116 | 75 | 222.3 秒 | 3 个任务耗尽 AI 循环 |
-| **Chrome DevTools MCP** | **0/6** | 312,399 | 108 | 273.1 秒 | runner UID/参数适配失败 |
+| **v1.5.3 实机（live daemon 1.5.3）** | **10/10** | **157,371** | **36** | **114.8 秒** | GitHub 数据就绪等待后完成 |
+| **ego-browser** | **6/6** | 226,525 | 45 | 90.4 秒 | — |
+| **Playwright MCP** | **6/6** | 438,474 | 48 | 218.7 秒 | — |
+| **Chrome DevTools MCP** | **6/6** | 763,832 | 56 | 223.7 秒 | — |
 
 十个任务使用真实 GitHub 仓库、release、issue，npmjs 包页与 files，Hacker News 首页与文章，Bilibili，W3C ARIA 和 auth.openai.com 页面，未使用本地 fixture 或合成挑战。
 
