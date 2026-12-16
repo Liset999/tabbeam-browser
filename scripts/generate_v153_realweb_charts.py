@@ -1,50 +1,83 @@
 #!/usr/bin/env python3
-"""Generate v1.5.3 live real-web receipts charts."""
-import json, os
+"""Render the v1.5.3 ten-task results and provide the shared chart style."""
+import json
+from pathlib import Path
+
 import matplotlib
+
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA = os.path.join(ROOT, 'docs', 'assets', 'tabbeam-v1.5.3-realweb.json')
-OUT = os.path.join(ROOT, 'docs', 'assets')
-BG, PANEL, BLUE, GREEN, RED, TEXT, MUTED = '#0B0C0F', '#15161B', '#3D7BFF', '#10B981', '#F59E0B', '#F4F4F5', '#A1A1AA'
-for font_path in ['/System/Library/Fonts/Hiragino Sans GB.ttc', '/System/Library/Fonts/STHeiti Medium.ttc', '/System/Library/Fonts/Supplemental/Arial Unicode.ttf']:
-    if os.path.exists(font_path):
+ASSETS = Path(__file__).resolve().parents[1] / 'docs/assets'
+BG, PANEL, BLUE, GREEN, RED = '#0B0C0F', '#15161B', '#3D7BFF', '#10B981', '#F59E0B'
+TEXT, MUTED = '#F4F4F5', '#A1A1AA'
+for font_path in ['/System/Library/Fonts/Hiragino Sans GB.ttc',
+                  '/System/Library/Fonts/STHeiti Medium.ttc',
+                  '/System/Library/Fonts/Supplemental/Arial Unicode.ttf']:
+    if Path(font_path).exists():
         font_manager.fontManager.addfont(font_path)
         plt.rcParams['font.family'] = font_manager.FontProperties(fname=font_path).get_name()
         break
 
-def render(lang):
-    d = json.load(open(DATA, encoding='utf-8'))
-    tasks = d['tasks']
-    zh = lang == 'zh'
-    names = [t['site'] for t in tasks]
-    vals = [t['total_tokens'] / 1000 for t in tasks]
-    turns = [t['llm_turns'] for t in tasks]
-    passed = [t['passed'] for t in tasks]
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 7), dpi=220, facecolor=BG)
-    fig.subplots_adjust(left=.08, right=.97, top=.80, bottom=.20, wspace=.32)
-    fig.text(.05, .93, 'Tabbeam Browser v1.5.3 candidate — 真实外网十题' if zh else 'Tabbeam Browser v1.5.3 candidate — Ten Real-Web Tasks', color=TEXT, fontsize=17, weight='bold')
-    fig.text(.05, .885, '模型: DeepSeek-Flash-1214 · 实际执行: live daemon / extension 1.5.3 · 当前候选实机执行' if zh else 'Model: DeepSeek-Flash-1214 · Executed on live daemon / extension 1.5.3 candidate', color=MUTED, fontsize=9.5)
-    for ax in (ax1, ax2):
-        ax.set_facecolor(PANEL)
-        ax.tick_params(colors=MUTED, labelsize=9)
-        for s in ax.spines.values(): s.set_color('#30343F')
-        ax.grid(axis='y', color='#262830', alpha=.8)
-        ax.set_axisbelow(True)
-    colors = [GREEN if x else RED for x in passed]
-    bars = ax1.barh(names, vals, color=colors)
-    ax1.invert_yaxis(); ax1.set_xlabel('Total tokens (k)', color=MUTED)
-    ax1.set_title('每题 Token 消耗' if zh else 'Tokens per task', color=TEXT, loc='left', weight='bold')
-    for b, v, t in zip(bars, vals, turns): ax1.text(v + max(vals)*.02, b.get_y()+b.get_height()/2, f'{v:.1f}k · {t}t', va='center', color=TEXT, fontsize=9)
-    bars2 = ax2.barh(names, turns, color=BLUE)
-    ax2.invert_yaxis(); ax2.set_xlabel('LLM turns', color=MUTED); ax2.set_title('模型调用轮次' if zh else 'Model turns', color=TEXT, loc='left', weight='bold')
-    for b, t in zip(bars2, turns): ax2.text(t + .15, b.get_y()+b.get_height()/2, str(t), va='center', color=TEXT, fontsize=9)
-    fig.text(.05, .075, f"{d['totals']['passed']}/{d['totals']['total']} 页面回执通关 · {d['totals']['total_tokens']:,} tokens · {d['totals']['total_turns']} turns · {d['totals']['total_wall_ms']/1000:.1f}s" if zh else f"{d['totals']['passed']}/{d['totals']['total']} receipt-backed passes · {d['totals']['total_tokens']:,} tokens · {d['totals']['total_turns']} turns · {d['totals']['total_wall_ms']/1000:.1f}s", color=TEXT, fontsize=10, weight='bold')
-    fig.text(.05, .035, '绿色 = 页面回执满足任务条件 · W3C stop_reason=max_turns, pass derived from final UI receipt' if zh else 'Green = page receipts satisfy task conditions · W3C stop_reason=max_turns, pass derived from final UI receipt', color=RED, fontsize=8.5)
-    out = os.path.join(OUT, f'tabbeam-v1.5.3-realweb{("" if zh else ".en")}.png')
-    fig.savefig(out, facecolor=BG, bbox_inches='tight', pad_inches=.25); plt.close(fig); print(out)
 
-render('zh'); render('en')
+def chart(title, subtitle, names):
+    fig, axes = plt.subplots(1, 2, sharey=True, figsize=(14, 7), dpi=220, facecolor=BG)
+    fig.subplots_adjust(left=.17, right=.96, top=.78, bottom=.20, wspace=.10)
+    fig.text(.04, .92, f'Tabbeam Browser v1.5.3 — {title}', color=TEXT, fontsize=17, weight='bold')
+    fig.text(.04, .87, subtitle, color=MUTED, fontsize=10)
+    axes[0].set_yticks(range(len(names)), labels=names)
+    axes[0].set_ylim(len(names) - .5, -.5)
+    for ax in axes:
+        ax.set_facecolor(PANEL)
+        ax.tick_params(colors=MUTED, labelsize=9, length=0, pad=8)
+        ax.tick_params(axis='y', colors=TEXT, labelsize=10)
+        for spine in ax.spines.values():
+            spine.set_color('#30343F')
+        ax.grid(axis='x', color='#262830', alpha=.8)
+        ax.set_axisbelow(True)
+    return fig, axes
+
+
+def panel(ax, title, values, labels, color, headroom):
+    ax.set_title(title, color=TEXT, loc='left', weight='bold', pad=12)
+    ax.set_xlim(0, max(values) * headroom)
+    ax.barh(range(len(values)), values, height=.58, color=color)
+    for index, (value, label) in enumerate(zip(values, labels)):
+        ax.annotate(label, (value, index), xytext=(7, 0), textcoords='offset points',
+                    va='center', color=TEXT, fontsize=9.5)
+
+
+def save_chart(fig, dataset, lang):
+    suffix = '.en' if lang == 'en' else ''
+    output = ASSETS / f'tabbeam-v1.5.3-{dataset}{suffix}.png'
+    fig.savefig(output, dpi=220)
+    plt.close(fig)
+    print(output)
+
+
+def render(data, lang):
+    zh = lang == 'zh'
+    tasks = data['tasks']
+    totals = data['totals']
+    title = '真实外网十题' if zh else 'Ten Real-Web Tasks'
+    subtitle = '实机 daemon 与扩展 1.5.3' if zh else 'Live daemon and extension 1.5.3'
+    fig, (left, right) = chart(title, f"{data['benchmark']['model_formal_name']} · {subtitle}",
+                               [task['site'] for task in tasks])
+    tokens = [task['total_tokens'] / 1000 for task in tasks]
+    turns = [task['llm_turns'] for task in tasks]
+    colors = [GREEN if task['passed'] else RED for task in tasks]
+    panel(left, '每题 Token 消耗 (k)' if zh else 'Tokens per task (k)', tokens,
+          [f'{value:.1f}k · {count}t' for value, count in zip(tokens, turns)], colors, 1.32)
+    panel(right, '模型调用轮次' if zh else 'Model turns', turns, list(map(str, turns)), BLUE, 1.12)
+    result = '任务通过' if zh else 'tasks passed'
+    summary = (f"{totals['passed']}/{totals['total']} {result} · {totals['total_tokens']:,} tokens · "
+               f"{totals['total_turns']} turns · {totals['total_wall_ms'] / 1000:.1f}s")
+    fig.text(.04, .075, summary, color=TEXT, fontsize=10, weight='bold')
+    save_chart(fig, 'realweb', lang)
+
+
+if __name__ == '__main__':
+    receipt = json.loads((ASSETS / 'tabbeam-v1.5.3-realweb.json').read_text(encoding='utf-8'))
+    for language in ('zh', 'en'):
+        render(receipt, language)

@@ -32,21 +32,21 @@ Tabbeam Browser 由一个轻量 Chrome MV3 扩展与本地 Node 守护进程（`
 
 > v1.5.3 实机真实外网复核，单台 Mac（Chrome 159 / Node 22），由 DeepSeek-Flash-1214 完成十个独立只读或无害任务。daemon 与 Chrome extension 均核验为 1.5.3，local_fixture=false。
 
-![Tabbeam Browser v1.5.3 candidate 真实外网 AI 工具循环基准](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.3-realweb.png)
+![Tabbeam Browser v1.5.3 真实外网 AI 工具循环基准](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.3-realweb.png)
 
 - **Live daemon 1.5.3 真实回执 10/10**，总计 **157,371 tokens**、**36 轮**、**114.8 秒**。W3C ARIA Combobox 真实输入 `al`、选择 `Alabama` 并校验最终值。GitHub 任务在 Latest commit 数据就绪后完成。
-- **cross-tool 四工具均为 6/6**。Tabbeam 263,752 tokens / 44 turns / 122.7s，ego-browser 226,525 / 45 / 90.4s，Playwright MCP 438,474 / 48 / 218.7s，Chrome DevTools MCP 763,832 / 56 / 223.7s。
+- **跨工具脚本将四款工具均判为 6/6**。Tabbeam 263,752 tokens / 44 turns / 122.7s，ego-browser 226,525 / 45 / 90.4s，Playwright MCP 438,474 / 48 / 218.7s，Chrome DevTools MCP 763,832 / 56 / 223.7s。
 - 四套工具均由同一个 DeepSeek-Flash-1214 完成真实多轮 tool-calling，六个外网站点均使用 local_fixture=false。
 
-### v1.5.3 candidate 跨工具真实外网横测
+### v1.5.3 跨工具真实外网横测
 
-![Tabbeam v1.5.3 candidate cross-tool real-web benchmark](docs/assets/tabbeam-v1.5.3-cross-tool.png)
+![Tabbeam Browser v1.5.3 真实外网跨工具同口径对比](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.3-cross-tool.png)
 
-本轮独立收据覆盖同一批 GitHub、npmjs、Hacker News、Bilibili、W3C ARIA combobox 和 auth.openai.com 页面。图表和原始回执见 [tabbeam-v1.5.3-cross-tool.json](docs/assets/tabbeam-v1.5.3-cross-tool.json)。Tabbeam 行只有在当前 1.5.3 实机 daemon 与扩展版本核验为 1.5.3 后才计入本轮结果。
+四款工具分别访问了 GitHub、npmjs、Hacker News、Bilibili、W3C ARIA combobox 和 auth.openai.com 页面。脚本在工具回执和模型答复中匹配关键词来判分。24 次运行中有 13 次在第 10 轮结束时没有最终答复，脚本仍判为通过。[原始回执](docs/assets/tabbeam-v1.5.3-cross-tool.json)
 
 | 工具入口 | 本轮真实外网结果 | 说明 |
 |---|---:|---|
-| **Tabbeam v1.5.3 candidate** | **6/6** | 1.5.3 daemon 与扩展，263,752 tokens、44 turns、122.7s |
+| **Tabbeam v1.5.3** | **6/6** | 1.5.3 daemon 与扩展，263,752 tokens、44 turns、122.7s |
 | **ego-browser** | **6/6** | DeepSeek-Flash-1214，226,525 tokens、45 turns、90.4s |
 | **Playwright MCP** | **6/6** | 438,474 tokens、48 turns、218.7s |
 | **Chrome DevTools MCP** | **6/6** | 763,832 tokens、56 turns、223.7s |

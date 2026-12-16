@@ -1,51 +1,36 @@
 #!/usr/bin/env python3
-"""Render the v1.5.3 cross-tool real-web receipt summary."""
-from __future__ import annotations
-
+"""Compare tokens and elapsed time across the six-site runs."""
 import json
-from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from generate_v153_realweb_charts import ASSETS, BLUE, GREEN, TEXT, chart, panel, save_chart
 
-
-ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "docs/assets/tabbeam-v1.5.3-cross-tool.json"
+TOOL_ORDER = ('Tabbeam v1.5.3', 'ego-browser', 'Playwright MCP', 'Chrome DevTools MCP')
 
 
-def render(language: str, output: Path) -> None:
-    data = json.loads(DATA.read_text())
-    tools = data["tools"]
-    labels = [item["tool"] for item in tools]
-    passed = [sum(1 for task in item["tasks"] if task["passed"]) for item in tools]
-    total = [len(item["tasks"]) for item in tools]
-    colors = [(31, 122, 90), (88, 101, 242), (160, 165, 173), (160, 165, 173)]
-    image = Image.new("RGB", (1320, 760), "white")
-    draw = ImageDraw.Draw(image)
-    title = "v1.5.3 Real External-Web Cross-Tool Benchmark" if language == "en" else "v1.5.3 真实外网跨工具横测"
-    draw.text((70, 48), title, fill="#17202a")
-    left, top, width, height = 120, 150, 1080, 470
-    for tick in range(max(total) + 2):
-        y = top + height - int(tick * height / (max(total) + 1))
-        draw.line((left, y, left + width, y), fill="#dfe3e8", width=1)
-        draw.text((82, y - 8), str(tick), fill="#5b6470")
-    bar_width = 170
-    gap = 85
-    for index, (label, ok, count, color) in enumerate(zip(labels, passed, total, colors)):
-        x = left + 55 + index * (bar_width + gap)
-        bar_height = int(ok * height / (max(total) + 1))
-        y = top + height - bar_height
-        draw.rectangle((x, y, x + bar_width, top + height), fill=color)
-        draw.text((x + bar_width // 2 - 20, y - 34), f"{ok}/{count}", fill="#17202a")
-        draw.text((x + bar_width // 2 - 65, top + height + 20), label, fill="#17202a")
-    footer = "DeepSeek-Flash-1214 · qy-ai/qy-deepseek-flash · 6 real external sites" if language == "en" else "DeepSeek-Flash-1214 · qy-ai/qy-deepseek-flash · 6 个真实外网站点"
-    draw.text((left, 700), footer, fill="#5b6470")
-    image.save(output)
+def render(data, lang):
+    zh = lang == 'zh'
+    summary = {row['tool']: row for row in data['summary']}
+    rows = [summary[name] for name in TOOL_ORDER]
+    benchmark = data['benchmark']
+    sites = '个真实外网站点' if zh else 'real external sites'
+    subtitle = (f"{benchmark['model_formal_name']} · {benchmark['api_model']} · "
+                f"{benchmark['task_count']} {sites}")
+    title = '真实外网跨工具同口径对比' if zh else 'Real-Web Comparison Across Tools on the Same Tasks'
+    fig, (left, right) = chart(title, subtitle, TOOL_ORDER)
+    tokens = [row['total_tokens'] / 1000 for row in rows]
+    seconds = [row['total_wall_ms'] / 1000 for row in rows]
+    labels = [f"{value:.1f}k · {row['total_turns']}t · {row['passed']}/{row['total']}"
+              for value, row in zip(tokens, rows)]
+    panel(left, '总 Token 消耗 (k)' if zh else 'Total tokens (k)', tokens, labels, GREEN, 1.47)
+    panel(right, '总耗时 (s)' if zh else 'Total elapsed time (s)', seconds,
+          [f'{value:.1f}s' for value in seconds], BLUE, 1.22)
+    legend = ('k = 千 Token     ·     t = 模型调用轮数     ·     通过数 / 任务数由脚本按关键词判定'
+              if zh else 'k = thousand tokens     ·     t = model turns     ·     Passes / tasks use keyword matching')
+    fig.text(.04, .075, legend, color=TEXT, fontsize=10)
+    save_chart(fig, 'cross-tool', lang)
 
 
-def main() -> None:
-    render("zh", ROOT / "docs/assets/tabbeam-v1.5.3-cross-tool.png")
-    render("en", ROOT / "docs/assets/tabbeam-v1.5.3-cross-tool.en.png")
-
-
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    receipt = json.loads((ASSETS / 'tabbeam-v1.5.3-cross-tool.json').read_text(encoding='utf-8'))
+    for language in ('zh', 'en'):
+        render(receipt, language)

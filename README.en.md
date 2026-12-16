@@ -31,21 +31,21 @@ Everyday DOM reads and form fills run via `chrome.scripting` (**no yellow debugg
 
 > v1.5.3 real-machine real-web verification on one Mac (Chrome 159 / Node 22), using DeepSeek-Flash-1214 for ten independent read-only or harmless tasks. Both the daemon and Chrome extension were verified as 1.5.3, with local_fixture=false.
 
-![Tabbeam Browser v1.5.3 candidate real-web AI tool-calling benchmark](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.3-realweb.en.png)
+![Tabbeam Browser v1.5.3 real-web AI tool-calling benchmark](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.3-realweb.en.png)
 
 - **Live daemon 1.5.3 completed 10/10 by page receipts** with **157,371 tokens**, **36 turns**, and **114.8s**. The W3C ARIA combobox entered `al`, selected `Alabama`, and verified the final value. The GitHub task completed after the Latest commit data-ready wait.
-- **All four cross-tool entries completed 6/6**. Tabbeam used 263,752 tokens / 44 turns / 122.7s, ego-browser 226,525 / 45 / 90.4s, Playwright MCP 438,474 / 48 / 218.7s, and Chrome DevTools MCP 763,832 / 56 / 223.7s.
+- **The benchmark script scored all four tools 6/6**. Tabbeam used 263,752 tokens / 44 turns / 122.7s, ego-browser 226,525 / 45 / 90.4s, Playwright MCP 438,474 / 48 / 218.7s, and Chrome DevTools MCP 763,832 / 56 / 223.7s.
 - All four tools used the same DeepSeek-Flash-1214 multi-turn tool-calling loop across six real external sites with local_fixture=false.
 
-### v1.5.3 candidate cross-tool real-web run
+### v1.5.3 cross-tool real-web run
 
-![Tabbeam v1.5.3 candidate cross-tool real-web benchmark](docs/assets/tabbeam-v1.5.3-cross-tool.en.png)
+![Tabbeam v1.5.3 cross-tool real-web benchmark](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.3-cross-tool.en.png)
 
-This separate receipt covers GitHub, npmjs, Hacker News, Bilibili, the W3C ARIA combobox example, and auth.openai.com. The chart and raw receipt are in [tabbeam-v1.5.3-cross-tool.json](docs/assets/tabbeam-v1.5.3-cross-tool.json). The Tabbeam row is counted only after the candidate 1.5.3 daemon and extension versions are verified on the live machine.
+This separate receipt covers GitHub, npmjs, Hacker News, Bilibili, the W3C ARIA combobox example, and auth.openai.com. The script checks for keywords in tool output and model replies. It counted 13 of the 24 runs as passes even though they ended at turn 10 without a final answer. [Raw results](docs/assets/tabbeam-v1.5.3-cross-tool.json)
 
 | Tool entry | Real external-web result | Note |
 |---|---:|---|
-| **Tabbeam v1.5.3 candidate** | **6/6** | 1.5.3 daemon and extension, 263,752 tokens, 44 turns, 122.7s |
+| **Tabbeam v1.5.3** | **6/6** | 1.5.3 daemon and extension, 263,752 tokens, 44 turns, 122.7s |
 | **ego-browser** | **6/6** | DeepSeek-Flash-1214, 226,525 tokens, 45 turns, 90.4s |
 | **Playwright MCP** | **6/6** | 438,474 tokens, 48 turns, 218.7s |
 | **Chrome DevTools MCP** | **6/6** | 763,832 tokens, 56 turns, 223.7s |
