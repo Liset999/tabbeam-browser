@@ -4,6 +4,8 @@
 
 ### Verified
 
+- Cross-tool real-web receipt in docs/assets/tabbeam-v1.5.3-cross-tool.json used DeepSeek-Flash-1214 through qy-ai/qy-deepseek-flash with local_fixture=false. Tabbeam 1.5.3 and ego-browser each completed 6/6, while Playwright MCP and Chrome DevTools MCP preserved 0/6 integration failures.
+
 - Added the v1.5.3 candidate cross-tool real-web scripts, JSON receipt, and bilingual charts. The receipt records the 1.5.3 live daemon and extension versions after the real-machine rerun, uses DeepSeek-Flash-1214 through qy-ai/qy-deepseek-flash, and preserves integration failures without fabricating page results.
 
 ## [1.5.3] - 2026-12-15
@@ -12,7 +14,7 @@
 
 ### Verified
 
-- Real external ten-task run with DeepSeek-Flash-1214 recorded in docs/assets/tabbeam-v1.5.3-realweb.json. The live daemon reported extension 1.5.2, completed 10/10 page-receipt tasks with 185,025 tokens, 46 turns, and 97.2 seconds. The v1.5.3 candidate remains undeployed, so these are not live v1.5.3 numbers.
+- Real external ten-task run with DeepSeek-Flash-1214 recorded in docs/assets/tabbeam-v1.5.3-realweb.json. The daemon and Chrome extension both reported 1.5.3, completing 9/10 page-receipt tasks with 350,129 tokens, 60 turns, and 153.5 seconds. The GitHub repository task reached max_turns and remains fully represented in the receipt.
 
 - Synchronized package, extension manifest, MCP-reported, and packaged skill metadata to version 1.5.3.
 - Kept the date-picker production fix and CqInput main-world experiment out of this candidate pending separate validation.

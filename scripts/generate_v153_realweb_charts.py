@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate honest v1.5.3 candidate / live 1.5.2 real-web receipts charts."""
+"""Generate v1.5.3 live real-web receipts charts."""
 import json, os
 import matplotlib
 matplotlib.use('Agg')
@@ -27,7 +27,7 @@ def render(lang):
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 7), dpi=220, facecolor=BG)
     fig.subplots_adjust(left=.08, right=.97, top=.80, bottom=.20, wspace=.32)
     fig.text(.05, .93, 'Tabbeam Browser v1.5.3 candidate — 真实外网十题' if zh else 'Tabbeam Browser v1.5.3 candidate — Ten Real-Web Tasks', color=TEXT, fontsize=17, weight='bold')
-    fig.text(.05, .885, '模型: DeepSeek-Flash-1214 · 实际执行: live daemon / extension 1.5.2 · candidate 未部署，不能宣称线上 v1.5.3' if zh else 'Model: DeepSeek-Flash-1214 · Executed on live daemon / extension 1.5.2 · candidate not deployed, no live v1.5.3 claim', color=MUTED, fontsize=9.5)
+    fig.text(.05, .885, '模型: DeepSeek-Flash-1214 · 实际执行: live daemon / extension 1.5.3 · 当前候选实机执行' if zh else 'Model: DeepSeek-Flash-1214 · Executed on live daemon / extension 1.5.3 candidate', color=MUTED, fontsize=9.5)
     for ax in (ax1, ax2):
         ax.set_facecolor(PANEL)
         ax.tick_params(colors=MUTED, labelsize=9)

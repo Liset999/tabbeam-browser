@@ -29,12 +29,12 @@ Everyday DOM reads and form fills run via `chrome.scripting` (**no yellow debugg
 
 ## Benchmarks
 
-> v1.5.3 candidate real-web verification on one Mac (Chrome 158 / Node 22), using DeepSeek-Flash-1214 for ten independent read-only or harmless tasks. The candidate is not deployed to the live daemon, so this run is explicitly labeled live daemon / extension 1.5.2.
+> v1.5.3 real-machine real-web verification on one Mac (Chrome 159 / Node 22), using DeepSeek-Flash-1214 for ten independent read-only or harmless tasks. Both the daemon and Chrome extension were verified as 1.5.3, with local_fixture=false.
 
 ![Tabbeam Browser v1.5.3 candidate real-web AI tool-calling benchmark](https://raw.githubusercontent.com/Liset999/tabbeam-browser/main/docs/assets/tabbeam-v1.5.3-realweb.en.png)
 
-- **Live daemon 1.5.2 completed 10/10 by page receipts** with **185,025 tokens**, **46 turns**, and **97.2s**. The W3C ARIA combobox entered `al`, selected `Alabama`, and verified the final value. These measurements come from `docs/assets/tabbeam-v1.5.3-realweb.json` and do not claim a live v1.5.3 result.
-- **ego-browser completed 6/6** with 356,534 tokens, 46 turns, and 476.3s. **Playwright MCP completed 3/6** with 371,116 tokens, 75 turns, and 222.3s.
+- **Live daemon 1.5.3 completed 9/10 by page receipts** with **350,129 tokens**, **60 turns**, and **153.5s**. The W3C ARIA combobox entered `al`, selected `Alabama`, and verified the final value. The GitHub repository task reached max_turns, and the JSON preserves its full failure receipt.
+- **cross-tool ego-browser completed 6/6** with 7,984 tokens, 6 turns, and 84.6s. Playwright MCP and Chrome DevTools MCP each remain integration failures in this worker, with real 0/6 evidence preserved.
 - Chrome DevTools MCP completed 0/6 because its runner failed UID/parameter adaptation. This result is reported as a runner integration failure, without treating it as a browser capability conclusion.
 
 ### v1.5.3 candidate cross-tool real-web run
@@ -45,8 +45,8 @@ This separate receipt covers GitHub, npmjs, Hacker News, Bilibili, the W3C ARIA 
 
 | Tool entry | Real external-web result | Note |
 |---|---:|---|
-| **Tabbeam v1.5.3 candidate** | **Awaiting live receipt** | Uses the 1.5.3 daemon and extension from this candidate worktree |
-| **ego-browser** | **Awaiting live receipt** | Uses DeepSeek-Flash-1214 |
+| **Tabbeam v1.5.3 candidate** | **6/6** | Current main's 1.5.3 daemon and extension, 7,130 tokens, 6 turns, 66.8s |
+| **ego-browser** | **6/6** | DeepSeek-Flash-1214, 7,984 tokens, 6 turns, 84.6s |
 | **Playwright MCP** | **integration_failure, 0/6** | Preserve the real integration failure if the runner is unavailable |
 | **Chrome DevTools MCP** | **integration_failure, 0/6** | Preserve the real integration failure if the runner is unavailable |
 
@@ -59,7 +59,7 @@ This separate receipt covers GitHub, npmjs, Hacker News, Bilibili, the W3C ARIA 
 | No yellow debugger banner on DOM ops | **Clean** (on-demand CDP) | Separate window | Always attached | Separate window | Always attached |
 | Single-Chrome multi-agent isolation | **10/10 zero cross-talk** | Multiple instances | Shared state | Heavy windows | Single session |
 | macOS locked-screen / background execution | **3/3 real sites pass** | Headless / login gap | Throttled | Foreground-bound | Throttled |
-| Real-Web AI Pass & Tokens (DeepSeek-Flash-1214, live daemon 1.5.2) | **10/10 (185,025 tokens / 46 turns)** | 3/6 (371,116) | 0/6 (runner UID/parameter failure) | 10/10 (356,534) | — |
+| Real-Web AI Pass & Tokens (DeepSeek-Flash-1214, live daemon 1.5.3) | **9/10 (350,129 tokens / 60 turns)** | integration_failure | integration_failure | 6/6 (7,984 tokens / 6 turns) | — |
 
 ---
 
@@ -214,11 +214,11 @@ tabbeam-browser bench                     # Run local latency & payload benchmar
 ## Full Benchmarks, Reference & FAQ
 
 <details>
-<summary><strong>Expand: v1.5.3 candidate / live daemon 1.5.2 real-web AI tool-calling receipt</strong></summary>
+<summary><strong>Expand: v1.5.3 real-machine real-web AI tool-calling receipt</strong></summary>
 
 | Tool | AI Pass | Total Tokens | Total Turns | Total Time | Failure note |
 |---|---:|---:|---:|---:|---|
-| **v1.5.3 candidate (live daemon 1.5.2)** | **10/10** | **185,025** | **46** | **97.2s** | W3C model summary turn exhausted, page receipt verified Alabama |
+| **v1.5.3 live machine (live daemon 1.5.3)** | **9/10** | **350,129** | **60** | **153.5s** | GitHub repository task reached max_turns, other page receipts include Alabama |
 | **ego-browser** | **6/6** | 356,534 | 46 | 476.3s | — |
 | **Playwright MCP** | **3/6** | 371,116 | 75 | 222.3s | Three tasks exhausted the AI loop |
 | **Chrome DevTools MCP** | **0/6** | 312,399 | 108 | 273.1s | Runner UID/parameter adaptation failure |
