@@ -37,6 +37,19 @@ Everyday DOM reads and form fills run via `chrome.scripting` (**no yellow debugg
 - **ego-browser completed 6/6** with 356,534 tokens, 46 turns, and 476.3s. **Playwright MCP completed 3/6** with 371,116 tokens, 75 turns, and 222.3s.
 - Chrome DevTools MCP completed 0/6 because its runner failed UID/parameter adaptation. This result is reported as a runner integration failure, without treating it as a browser capability conclusion.
 
+### v1.5.3 candidate cross-tool real-web run
+
+![Tabbeam v1.5.3 candidate cross-tool real-web benchmark](docs/assets/tabbeam-v1.5.3-cross-tool.en.png)
+
+This separate receipt covers GitHub, npmjs, Hacker News, Bilibili, the W3C ARIA combobox example, and auth.openai.com. The chart and raw receipt are in [tabbeam-v1.5.3-cross-tool.json](docs/assets/tabbeam-v1.5.3-cross-tool.json). The Tabbeam row is counted only after the candidate 1.5.3 daemon and extension versions are verified on the live machine.
+
+| Tool entry | Real external-web result | Note |
+|---|---:|---|
+| **Tabbeam v1.5.3 candidate** | **Awaiting live receipt** | Uses the 1.5.3 daemon and extension from this candidate worktree |
+| **ego-browser** | **Awaiting live receipt** | Uses DeepSeek-Flash-1214 |
+| **Playwright MCP** | **integration_failure, 0/6** | Preserve the real integration failure if the runner is unavailable |
+| **Chrome DevTools MCP** | **integration_failure, 0/6** | Preserve the real integration failure if the runner is unavailable |
+
 ## Why Tabbeam
 
 | Capability | **Tabbeam v1.5.3** | Playwright MCP | Chrome DevTools MCP | ego-browser | Browser MCP |

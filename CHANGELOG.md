@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Verified
+
+- Added the v1.5.3 candidate cross-tool real-web scripts, JSON receipt, and bilingual charts. The receipt records the 1.5.3 live daemon and extension versions after the real-machine rerun, uses DeepSeek-Flash-1214 through qy-ai/qy-deepseek-flash, and preserves integration failures without fabricating page results.
+
 ## [1.5.3] - 2026-12-15
 
 ### Release candidate

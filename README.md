@@ -38,6 +38,19 @@ Tabbeam Browser 由一个轻量 Chrome MV3 扩展与本地 Node 守护进程（`
 - **ego-browser 6/6**，356,534 tokens、46 轮、476.3 秒。**Playwright MCP 3/6**，371,116 tokens、75 轮、222.3 秒。
 - Chrome DevTools MCP 0/6，原因是 runner 的 UID/参数适配失败。该结果只记录为 runner 集成失败，不将其推断为浏览器能力结论。
 
+### v1.5.3 candidate 跨工具真实外网横测
+
+![Tabbeam v1.5.3 candidate cross-tool real-web benchmark](docs/assets/tabbeam-v1.5.3-cross-tool.png)
+
+本轮独立收据覆盖同一批 GitHub、npmjs、Hacker News、Bilibili、W3C ARIA combobox 和 auth.openai.com 页面。图表和原始回执见 [tabbeam-v1.5.3-cross-tool.json](docs/assets/tabbeam-v1.5.3-cross-tool.json)。Tabbeam 行只有在当前 1.5.3 实机 daemon 与扩展版本核验为 1.5.3 后才计入本轮结果。
+
+| 工具入口 | 本轮真实外网结果 | 说明 |
+|---|---:|---|
+| **Tabbeam v1.5.3 candidate** | **待实机回执** | 使用当前候选 worktree 的 1.5.3 daemon 与扩展 |
+| **ego-browser** | **待实机回执** | 使用 DeepSeek-Flash-1214 |
+| **Playwright MCP** | **integration_failure，0/6** | 若 runner 未接通则保留真实集成失败证据 |
+| **Chrome DevTools MCP** | **integration_failure，0/6** | 若 runner 未接通则保留真实集成失败证据 |
+
 ## 为什么选 Tabbeam
 
 | 维度 | **Tabbeam v1.5.3** | Playwright MCP | Chrome DevTools MCP | ego-browser | Browser MCP |
