@@ -1945,7 +1945,13 @@ export function pageFillFormLocal(fields, stopOnError = true) {
       const wantChecked = ['true', 'checked', '1', 'on'].includes(normalized) || val === el.value;
       if (el.type === 'checkbox' && el.checked !== wantChecked) el.click();
       if (el.type === 'radio' && wantChecked && !el.checked) el.click();
-      results.push({ index: i, selector: sel, ok: true, tag: 'input', mode: el.type });
+      if (Boolean(el.checked) !== wantChecked) {
+        const err = { index: i, selector: sel, ok: false, error: 'fill_verify_failed', verified: false, no_effect: true };
+        results.push(err);
+        if (stopOnError) return { ok: false, results, failed: err };
+        continue;
+      }
+      results.push({ index: i, selector: sel, ok: true, tag: 'input', mode: el.type, verified: true, verification: 'dom' });
       continue;
     }
     if (el.isContentEditable) {
@@ -1955,13 +1961,13 @@ export function pageFillFormLocal(fields, stopOnError = true) {
       const normFill = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
       const expected = normFill(val);
       const actual = normFill(el.innerText ?? el.textContent ?? '');
-      if (expected.length > 0 && actual !== expected) {
-        const err = { index: i, selector: sel, ok: false, error: 'fill_verify_failed' };
+      if (actual !== expected) {
+        const err = { index: i, selector: sel, ok: false, error: 'fill_verify_failed', verified: false, no_effect: true, actual_preview: actual.slice(0, 160) };
         results.push(err);
         if (stopOnError) return { ok: false, results, failed: err };
         continue;
       }
-      results.push({ index: i, selector: sel, ok: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable' });
+      results.push({ index: i, selector: sel, ok: true, tag: el.tagName.toLowerCase(), mode: 'contenteditable', verified: true, verification: 'dom' });
       continue;
     }
     if (el.tagName === 'SELECT') {
@@ -1983,7 +1989,14 @@ export function pageFillFormLocal(fields, stopOnError = true) {
       matched.selected = true;
       el.dispatchEvent(new win.Event('input', { bubbles: true }));
       el.dispatchEvent(new win.Event('change', { bubbles: true }));
-      results.push({ index: i, selector: sel, ok: true, tag: 'select', mode: 'select' });
+      const actualValue = typeof el.value === 'string' ? el.value : (el.options?.find((option) => option.selected)?.value ?? null);
+      if (actualValue !== null && String(actualValue) !== String(matched.value)) {
+        const err = { index: i, selector: sel, ok: false, error: 'fill_verify_failed', verified: false, no_effect: true, actual_preview: String(actualValue).slice(0, 160) };
+        results.push(err);
+        if (stopOnError) return { ok: false, results, failed: err };
+        continue;
+      }
+      results.push({ index: i, selector: sel, ok: true, tag: 'select', mode: 'select', ...(actualValue !== null ? { value: String(actualValue) } : {}), verified: true, verification: 'dom' });
       continue;
     }
     if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') {
@@ -1998,7 +2011,13 @@ export function pageFillFormLocal(fields, stopOnError = true) {
     else el.value = val;
     el.dispatchEvent(new win.Event('input', { bubbles: true }));
     el.dispatchEvent(new win.Event('change', { bubbles: true }));
-    results.push({ index: i, selector: sel, ok: true, tag: el.tagName.toLowerCase(), mode: 'value' });
+    if (String(el.value ?? '') !== val) {
+      const err = { index: i, selector: sel, ok: false, error: 'fill_verify_failed', verified: false, no_effect: true, actual_preview: String(el.value ?? '').slice(0, 160) };
+      results.push(err);
+      if (stopOnError) return { ok: false, results, failed: err };
+      continue;
+    }
+    results.push({ index: i, selector: sel, ok: true, tag: el.tagName.toLowerCase(), mode: 'value', value: String(el.value), verified: true, verification: 'dom' });
   }
   const failed = results.find((r) => !r.ok) || null;
   return { ok: !failed, results, ...(failed ? { failed } : {}) };

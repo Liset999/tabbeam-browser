@@ -999,7 +999,8 @@ test('pageFillFormLocal handles checkbox, radio, and select compactly', () => {
     assert.equal(radio.checked, false);
     assert.equal(radioClicks, 0);
     assert.equal(select.options[0].selected, true);
-    assert.equal(result.results.every((entry) => !Object.hasOwn(entry, 'value')), true);
+    assert.equal(result.results.find((entry) => entry.selector === '#priority').value, 'p1');
+    assert.equal(result.results.every((entry) => entry.verified === true), true);
   } finally {
     Object.assign(globalThis, saved);
   }
