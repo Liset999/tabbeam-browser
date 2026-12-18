@@ -118,7 +118,7 @@ test('fresh npm-pack install synchronizes the complete extension and starts clea
   assert.ok([0, 1].includes(doctor.status), `${doctor.stdout}\n${doctor.stderr}`);
   assert.match(doctor.stdout, /daemon\s+reachable/);
   const tools = readMcpTools(cliRoot, env);
-  assert.equal(tools.length, 28);
+  assert.equal(tools.length, 29);
   try { process.kill(-start.pid, 'SIGTERM'); } catch { start.kill('SIGTERM'); }
   await new Promise((resolve) => start.once('close', resolve));
 });

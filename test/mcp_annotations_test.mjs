@@ -47,7 +47,7 @@ const annotationKeys = ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'op
 
 test('default MCP tools expose four boolean annotations with reviewed semantics', async () => {
   const tools = await listTools({ TABBEAM_MCP_TOOLSET: 'slim' });
-  assert.equal(tools.length, 28);
+  assert.equal(tools.length, 29);
   for (const tool of tools) {
     assert.ok(tool.annotations, `${tool.name} is missing MCP annotations`);
     for (const key of annotationKeys) assert.equal(typeof tool.annotations[key], 'boolean', `${tool.name}.${key}`);
@@ -85,7 +85,7 @@ test('full and opt-in MCP tool lists preserve annotations for every bundled tool
     listTools({ TABBEAM_MCP_TOOLSET: 'full' }),
     listTools({ TABBEAM_MCP_TOOLSET: 'slim', TABBEAM_MCP_CAPS: 'script' }),
   ]);
-  assert.equal(full.length, 37);
+  assert.equal(full.length, 38);
   assert.ok(scripted.some((tool) => tool.name === 'run_script'));
   for (const tool of [...full, ...scripted]) {
     assert.deepEqual(Object.keys(tool.annotations).sort(), annotationKeys.sort(), `${tool.name} annotation keys`);

@@ -94,7 +94,7 @@ const MCP_CAPS = new Set(String(process.env.TABBEAM_MCP_CAPS || '').split(',').m
 const moduleManager = new ModuleManager({ globalTimeoutMs: resolveTimeouts().moduleMs, failureThreshold: resolveTimeouts().moduleFailureThreshold });
 const toolCallQueues = new Map();
 const SLIM_TOOL_NAMES = new Set([
-  'browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'close_tab', 'close_session', 'finish_browser_work',
+  'browser_status', 'sleep', 'navigate', 'list_browser_tabs', 'attach_tab', 'close_tab', 'close_session', 'finish_browser_work',
   'snapshot', 'find', 'read_page', 'wait', 'click', 'fill', 'fill_form', 'drag',
   'scroll', 'evaluate', 'fetch_with_cookies', 'upload', 'handle_dialog', 'wait_for_download', 'batch', 'hover', 'send_keys',
 ]);
@@ -120,6 +120,7 @@ const DIALOG_SCHEMA = {
 // browser/CDP/JavaScript commands.
 const TOOL_ANNOTATIONS = Object.freeze({
   browser_status: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  sleep: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   navigate: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   wake_tab: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   find_tab: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -173,6 +174,17 @@ const TOOLS = [
     description: 'Check daemon and Chrome extension status.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     action: '__status__',
+  },
+  {
+    name: 'sleep',
+    description: 'Wait without touching Chrome or a browser session. Use for long-running external agent or page tasks.',
+    inputSchema: {
+      type: 'object',
+      properties: { ms: { type: 'integer', minimum: 100, maximum: 300000, description: 'Milliseconds to wait' } },
+      required: ['ms'],
+      additionalProperties: false,
+    },
+    action: '__sleep__',
   },
   {
     name: 'navigate',
@@ -965,7 +977,13 @@ async function handleRequest(msg) {
 
     try {
       let reply;
-      if (tool.action === '__modules_list__' || tool.action === '__modules_search__') reply = { ok: true, modules: moduleManager.list(args.query || '') };
+      if (tool.action === '__sleep__') {
+        const ms = Number(args.ms);
+        if (!Number.isInteger(ms) || ms < 100 || ms > 300000) throw new Error('sleep ms must be an integer between 100 and 300000');
+        await new Promise((resolve) => setTimeout(resolve, ms));
+        reply = { ok: true, slept_ms: ms };
+      }
+      else if (tool.action === '__modules_list__' || tool.action === '__modules_search__') reply = { ok: true, modules: moduleManager.list(args.query || '') };
       else if (tool.action === '__modules_activate__') { reply = await moduleManager.activate(args.name, { approveCdp: args.approve_cdp === true }); refreshTools(); process.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }) + '\n'); }
       else if (tool.action === '__modules_deactivate__') { reply = moduleManager.deactivate(args.name); refreshTools(); process.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }) + '\n'); }
       else if (tool.module) { const moduleName = tool.module; const verifiedOrigin = await verifiedModuleOrigin(moduleName, args, session); reply = await moduleManager.call(toolName, args, { origin: verifiedOrigin, capability: args.capability, command: async (action, commandArgs, commandContext = {}) => httpJson('POST', '/command', { action, args: commandArgs, session, origin: commandContext.origin, capability: commandContext.capability }, commandSocketTimeoutMs(action, commandArgs)) }); }

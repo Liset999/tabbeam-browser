@@ -38,6 +38,7 @@ Local Chrome extension + Node.js daemon & MCP bridge for letting AI agents work 
 
 ## Cleanup
 
+- Use `sleep({ ms })` for long-running external agent or page tasks. It waits without touching Chrome or the current browser session, so it is safer than repeatedly probing a page or using native screen control.
 - Always close temporary working tabs with `close_tab` or `finish_browser_work`.
 - `close_tab` and `close_session` are available in the default slim MCP surface. They serialize with other calls in the same `session`, so a cleanup followed by `list_browser_tabs` returns an up-to-date inventory.
 - `close_session` closes only tabs owned by the current session. Borrowed, deliverable, and handoff tabs are returned in separate fields and remain open.

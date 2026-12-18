@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 const DEFAULT_TOOLS = [
-  'browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'close_tab', 'close_session', 'finish_browser_work',
+  'browser_status', 'sleep', 'navigate', 'list_browser_tabs', 'attach_tab', 'close_tab', 'close_session', 'finish_browser_work',
   'snapshot', 'find', 'read_page', 'wait', 'click', 'fill', 'fill_form', 'drag',
   'scroll', 'evaluate', 'fetch_with_cookies', 'upload', 'handle_dialog', 'wait_for_download',
   'batch', 'hover', 'send_keys', 'modules_list', 'modules_search', 'modules_activate', 'modules_deactivate',
@@ -15,6 +15,7 @@ const DEFAULT_TOOLS = [
 
 const FULL_TOOL_ARGS = {
   browser_status: {},
+  sleep: { ms: 100 },
   navigate: { url: 'https://example.test/start', newTab: true },
   wake_tab: { tabId: 7, keep_awake: true },
   find_tab: { url: 'https://example.test' },
@@ -124,7 +125,7 @@ function resultPayload(reply) {
   return JSON.parse(reply.result.content[0].text);
 }
 
-test('default MCP exposure is 28 named tools and includes lifecycle cleanup capabilities', async () => {
+test('default MCP exposure is 29 named tools and includes lifecycle cleanup capabilities', async () => {
   const fake = await startFakeDaemon();
   const moduleDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tabbeam-mcp-tools-'));
   try {
@@ -141,7 +142,7 @@ test('default MCP exposure is 28 named tools and includes lifecycle cleanup capa
     });
     const listed = lines.find((line) => line.id === 1);
     const names = listed.result.tools.map((tool) => tool.name);
-    assert.equal(names.length, 28);
+    assert.equal(names.length, 29);
     assert.deepEqual([...names].sort(), [...DEFAULT_TOOLS].sort());
     assert.equal(new Set(names).size, names.length);
     assert.deepEqual(resultPayload(lines.find((line) => line.id === 2)), { ok: true, modules: [] });
@@ -160,7 +161,7 @@ test('full MCP tool calls return daemon payloads and preserve side-effect argume
   const fake = await startFakeDaemon();
   try {
     const names = Object.keys(FULL_TOOL_ARGS);
-    assert.equal(names.length, 37);
+    assert.equal(names.length, 38);
     const lines = await mcpExchange({
       port: fake.port,
       env: { TABBEAM_MCP_TOOLSET: 'full' },
@@ -178,6 +179,10 @@ test('full MCP tool calls return daemon payloads and preserve side-effect argume
       const payload = payloads.get(index + 1);
       if (name === 'browser_status') {
         assert.deepEqual(payload, { ok: true, running: true, extension_connected: true, marker: 'status-read' });
+        continue;
+      }
+      if (name === 'sleep') {
+        assert.deepEqual(payload, { ok: true, slept_ms: 100 });
         continue;
       }
       assert.equal(payload.ok, true);
