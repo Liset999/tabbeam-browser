@@ -93,7 +93,7 @@ const TOOLSET = String(process.env.TABBEAM_MCP_TOOLSET || 'slim').toLowerCase();
 const MCP_CAPS = new Set(String(process.env.TABBEAM_MCP_CAPS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
 const moduleManager = new ModuleManager({ globalTimeoutMs: resolveTimeouts().moduleMs, failureThreshold: resolveTimeouts().moduleFailureThreshold });
 const SLIM_TOOL_NAMES = new Set([
-  'browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'finish_browser_work',
+  'browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'close_tab', 'close_session', 'finish_browser_work',
   'snapshot', 'find', 'read_page', 'wait', 'click', 'fill', 'fill_form', 'drag',
   'scroll', 'evaluate', 'fetch_with_cookies', 'upload', 'handle_dialog', 'wait_for_download', 'batch', 'hover', 'send_keys',
 ]);

@@ -1653,11 +1653,26 @@ async function executeCommand(action, args, sessionName) {
       const visibility = new Map();
       await Promise.all(sliced.filter(t => st.tabs.has(t.id) && (args.include_visibility === true || wakeLeases.has(t.id)))
         .map(async t => visibility.set(t.id, (await probePageState(t.id))?.visibilityState ?? null)));
+      const windows = Array.from(windowById.values())
+        .filter((window) => Number.isInteger(window?.id))
+        .sort((a, b) => a.id - b.id)
+        .map((window) => ({
+          id: window.id,
+          state: normalizeWindowState(window.state),
+          focused: Boolean(window.focused),
+          incognito: Boolean(window.incognito),
+          type: window.type || null,
+          ...(Number.isFinite(window.left) ? { left: window.left } : {}),
+          ...(Number.isFinite(window.top) ? { top: window.top } : {}),
+          ...(Number.isFinite(window.width) ? { width: window.width } : {}),
+          ...(Number.isFinite(window.height) ? { height: window.height } : {}),
+        }));
       return {
         success: true,
         totalCount,
         returnedCount: sliced.length,
         truncated: offset + sliced.length < totalCount,
+        windows,
         tabs: sliced.map((t) => ({
           tabId: t.id,
           windowId: t.windowId,

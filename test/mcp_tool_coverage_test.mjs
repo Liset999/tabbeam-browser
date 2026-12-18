@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 const DEFAULT_TOOLS = [
-  'browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'finish_browser_work',
+  'browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'close_tab', 'close_session', 'finish_browser_work',
   'snapshot', 'find', 'read_page', 'wait', 'click', 'fill', 'fill_form', 'drag',
   'scroll', 'evaluate', 'fetch_with_cookies', 'upload', 'handle_dialog', 'wait_for_download',
   'batch', 'hover', 'send_keys', 'modules_list', 'modules_search', 'modules_activate', 'modules_deactivate',
@@ -123,7 +123,7 @@ function resultPayload(reply) {
   return JSON.parse(reply.result.content[0].text);
 }
 
-test('default MCP exposure is 26 named tools and includes every current slim capability', async () => {
+test('default MCP exposure is 28 named tools and includes lifecycle cleanup capabilities', async () => {
   const fake = await startFakeDaemon();
   const moduleDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tabbeam-mcp-tools-'));
   try {
@@ -134,15 +134,21 @@ test('default MCP exposure is 26 named tools and includes every current slim cap
         { jsonrpc: '2.0', id: 1, method: 'tools/list' },
         { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'modules_list', arguments: {} } },
         { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'modules_search', arguments: { query: 'unused' } } },
+        { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'close_tab', arguments: { tabId: 7, session: 'cleanup-session' } } },
+        { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'close_session', arguments: { mode: 'temporary', session: 'cleanup-session' } } },
       ],
     });
     const listed = lines.find((line) => line.id === 1);
     const names = listed.result.tools.map((tool) => tool.name);
-    assert.equal(names.length, 26);
+    assert.equal(names.length, 28);
     assert.deepEqual([...names].sort(), [...DEFAULT_TOOLS].sort());
     assert.equal(new Set(names).size, names.length);
     assert.deepEqual(resultPayload(lines.find((line) => line.id === 2)), { ok: true, modules: [] });
     assert.deepEqual(resultPayload(lines.find((line) => line.id === 3)), { ok: true, modules: [] });
+    assert.equal(resultPayload(lines.find((line) => line.id === 4)).action, 'close_tab');
+    assert.equal(resultPayload(lines.find((line) => line.id === 5)).action, 'close_session');
+    const cleanupRequests = fake.requests.filter((request) => request.session === 'cleanup-session');
+    assert.deepEqual(cleanupRequests.map((request) => request.action), ['close_tab', 'close_session']);
   } finally {
     fake.server.close();
     fs.rmSync(moduleDir, { recursive: true, force: true });

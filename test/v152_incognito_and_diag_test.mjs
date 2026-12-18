@@ -140,6 +140,19 @@ test('list_browser_tabs reports incognito and windowState diagnostics', async ()
   windows.set(7, { id: 7, incognito: true, state: 'minimized', tabs: [] });
   addTab({ id: 7, url: 'https://private.example/', title: 'Private', active: true, status: 'complete', windowId: 7, incognito: true });
   const result = await __test.executeCommand('list_browser_tabs', {}, 'diagnostics');
+  assert.deepEqual(result.windows, [{
+    id: 1,
+    state: 'normal',
+    focused: false,
+    incognito: false,
+    type: null,
+  }, {
+    id: 7,
+    state: 'minimized',
+    focused: false,
+    incognito: true,
+    type: null,
+  }]);
   assert.deepEqual(result.tabs.find((tab) => tab.tabId === 7), {
     tabId: 7,
     windowId: 7,

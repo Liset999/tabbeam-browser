@@ -140,7 +140,7 @@ test('daemon /status, /command, screenshot file write, and MCP stdio bridge work
     assert.equal(replies.length, 3);
     assert.equal(replies[0].result.serverInfo.name, 'tabbeam-browser');
     const toolNames = new Set(replies[1].result.tools.map((t) => t.name));
-    assert.ok(replies[1].result.tools.length >= 20 && replies[1].result.tools.length < 27);
+    assert.equal(replies[1].result.tools.length, 28);
     assert.ok(toolNames.has('hover'));
     assert.ok(toolNames.has('scroll'));
     assert.ok(!toolNames.has('motion_observe'));
