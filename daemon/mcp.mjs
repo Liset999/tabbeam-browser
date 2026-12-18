@@ -92,6 +92,7 @@ function errorMessage(value, fallback = 'Browser command failed') {
 const TOOLSET = String(process.env.TABBEAM_MCP_TOOLSET || 'slim').toLowerCase();
 const MCP_CAPS = new Set(String(process.env.TABBEAM_MCP_CAPS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
 const moduleManager = new ModuleManager({ globalTimeoutMs: resolveTimeouts().moduleMs, failureThreshold: resolveTimeouts().moduleFailureThreshold });
+const toolCallQueues = new Map();
 const SLIM_TOOL_NAMES = new Set([
   'browser_status', 'navigate', 'list_browser_tabs', 'attach_tab', 'close_tab', 'close_session', 'finish_browser_work',
   'snapshot', 'find', 'read_page', 'wait', 'click', 'fill', 'fill_form', 'drag',
@@ -1040,6 +1041,18 @@ async function handleRequest(msg) {
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 
+function enqueueToolCall(msg) {
+  const rawSession = msg?.params?.arguments?.session;
+  const session = typeof rawSession === 'string' && rawSession.trim() ? rawSession.trim() : DEFAULT_SESSION;
+  const previous = toolCallQueues.get(session) || Promise.resolve();
+  const current = previous.catch(() => {}).then(() => handleRequest(msg));
+  toolCallQueues.set(session, current);
+  current.finally(() => {
+    if (toolCallQueues.get(session) === current) toolCallQueues.delete(session);
+  }).catch(() => {});
+  return current;
+}
+
 let shuttingDown = false;
 const shutdown = () => {
   if (shuttingDown) return;
@@ -1061,7 +1074,8 @@ rl.on('line', (line) => {
   } catch {
     return;
   }
-  handleRequest(msg).catch((err) => {
+  const request = msg.method === 'tools/call' ? enqueueToolCall(msg) : handleRequest(msg);
+  request.catch((err) => {
     if (msg?.id !== undefined) {
       writeRpc({
         jsonrpc: '2.0',

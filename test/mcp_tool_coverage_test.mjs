@@ -53,7 +53,7 @@ const FULL_TOOL_ARGS = {
   run_script: { code: 'return await page.readPage();' },
 };
 
-function startFakeDaemon() {
+function startFakeDaemon({ delayByAction = {} } = {}) {
   const requests = [];
   const server = http.createServer(async (req, res) => {
     const chunks = [];
@@ -67,6 +67,7 @@ function startFakeDaemon() {
     }
     const parsed = body ? JSON.parse(body) : {};
     requests.push(parsed);
+    if (delayByAction[parsed.action]) await new Promise((resolve) => setTimeout(resolve, delayByAction[parsed.action]));
     const reply = {
       ok: true,
       action: parsed.action,
@@ -206,6 +207,24 @@ test('full MCP tool calls return daemon payloads and preserve side-effect argume
     assert.equal(commandRequests.get('screenshot').args.format, 'png');
     assert.equal(commandRequests.get('cdp').args.method, 'Runtime.enable');
     assert.equal(commandRequests.get('detach_debugger').args.tabId, 7);
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('serializes same-session MCP tool calls so cleanup cannot race inventory reads', async () => {
+  const fake = await startFakeDaemon({ delayByAction: { close_tab: 40 } });
+  try {
+    const lines = await mcpExchange({
+      port: fake.port,
+      env: { TABBEAM_MCP_TOOLSET: 'slim' },
+      requests: [
+        { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'close_tab', arguments: { tabId: 7, session: 'ordered-session' } } },
+        { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_browser_tabs', arguments: { session: 'ordered-session' } } },
+      ],
+    });
+    assert.deepEqual(lines.map((line) => line.id), [1, 2]);
+    assert.deepEqual(fake.requests.map((request) => request.action), ['close_tab', 'list_browser_tabs']);
   } finally {
     fake.server.close();
   }
