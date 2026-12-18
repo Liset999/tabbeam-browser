@@ -39,6 +39,9 @@ Local Chrome extension + Node.js daemon & MCP bridge for letting AI agents work 
 ## Cleanup
 
 - Always close temporary working tabs with `close_tab` or `finish_browser_work`.
+- `close_tab` and `close_session` are available in the default slim MCP surface. They serialize with other calls in the same `session`, so a cleanup followed by `list_browser_tabs` returns an up-to-date inventory.
+- `close_session` closes only tabs owned by the current session. Borrowed, deliverable, and handoff tabs are returned in separate fields and remain open.
+- `list_browser_tabs` returns a deterministic `windows` summary with each window's `state`, `focused`, `incognito`, `type`, and available screen bounds. Use it to diagnose minimized, fullscreen, or externally positioned windows before screenshot or UI work.
 - If `mouse_click`, `send_keys`, `network`, or `save_as_pdf` attached `chrome.debugger`, call `detach_debugger` when done.
 
 ## Direct HTTP Bridge (Scripts)
