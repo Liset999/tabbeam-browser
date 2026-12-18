@@ -1010,7 +1010,7 @@ test('Shadow DOM traversal works in snapshot, find, fill, click, and read_page',
   let clicked = false;
   const shadowInput = {
     nodeType: 1, tagName: 'INPUT', type: 'text', isConnected: true, isContentEditable: false,
-    value: '', children: [],
+    children: [],
     getClientRects: () => [1],
     getAttribute: (k) => (k === 'placeholder' ? 'Enter secret' : null),
     hasAttribute: () => false,
@@ -2254,7 +2254,7 @@ test('role= and loc=role: locators pierce Shadow DOM in findDeep, pageResolveCli
   };
   const shadowEmailInput = {
     nodeType: 1, tagName: 'INPUT', type: 'email', id: 'user-email', isConnected: true, isContentEditable: false,
-    value: '', labels: [emailLabel],
+    labels: [emailLabel],
     getClientRects: () => [1],
     getAttribute: (k) => (k === 'type' ? 'email' : null),
     hasAttribute: () => false,
@@ -2516,6 +2516,37 @@ test('contenteditable fill verifies readback (CDP + DOM), rejects mismatch with 
     executeScriptOverride = null;
     __test.sessions.delete('ce-s');
     liveTabs.delete(998);
+  }
+});
+
+test('plain input fill reports DOM verification and rejects a framework that ignores the write', () => {
+  const saved = { window: globalThis.window, document: globalThis.document };
+  const makeInput = (accepts) => ({
+    nodeType: 1, tagName: 'INPUT', type: 'text', isConnected: true, value: '',
+    disabled: false, readOnly: false, ownerDocument: { defaultView: { HTMLInputElement: class {}, Event: class { constructor(type) { this.type = type; } } } },
+    focus() {}, dispatchEvent() {}, getAttribute() { return null; }, hasAttribute() { return false; },
+    get maxLength() { return -1; },
+    setValue(next) { if (accepts) this.value = next; },
+  });
+  const good = makeInput(true);
+  const bad = makeInput(false);
+  const setter = Object.getOwnPropertyDescriptor(good.ownerDocument.defaultView.HTMLInputElement.prototype, 'value');
+  Object.defineProperty(good.ownerDocument.defaultView.HTMLInputElement.prototype, 'value', { set() { this.setValue?.(arguments[0]); }, configurable: true });
+  Object.defineProperty(bad.ownerDocument.defaultView.HTMLInputElement.prototype, 'value', { set() { this.setValue?.(arguments[0]); }, configurable: true });
+  globalThis.window = good.ownerDocument.defaultView;
+  globalThis.document = { querySelector: (sel) => sel === '#good' ? good : bad, querySelectorAll: () => [] };
+  try {
+    const ok = __test.pageResolveFill('#good', 'ready');
+    assert.equal(ok.success, true);
+    assert.equal(ok.verified, true);
+    assert.equal(ok.verification, 'dom');
+    const fail = __test.pageResolveFill('#bad', 'ready');
+    assert.equal(fail.success, false);
+    assert.equal(fail.error, 'fill_verify_failed');
+    assert.equal(fail.verified, false);
+  } finally {
+    if (setter) Object.defineProperty(good.ownerDocument.defaultView.HTMLInputElement.prototype, 'value', setter);
+    Object.assign(globalThis, saved);
   }
 });
 

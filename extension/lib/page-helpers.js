@@ -1660,7 +1660,7 @@ export function pageResolveFill(selector, value, options = {}) {
           writeValue(digit, requestedValue[index]);
         }
         if (digits.some((digit) => !digit.isConnected) || digits.map((digit) => digit.value).join('') !== requestedValue) return failure;
-        return { success: true, tag: 'input', mode: 'otp', otp_digits: digits.length };
+        return { success: true, tag: 'input', mode: 'otp', otp_digits: digits.length, verified: true, verification: 'dom' };
       }
     }
   }
@@ -1726,10 +1726,15 @@ export function pageResolveFill(selector, value, options = {}) {
     matched.selected = true;
     el.dispatchEvent(new win.Event('input', { bubbles: true }));
     el.dispatchEvent(new win.Event('change', { bubbles: true }));
-    return { success: true, tag: 'select', mode: 'select', value: matched.value };
+    const actual = typeof el.value === 'string' ? el.value : matched.value;
+    return { success: true, tag: 'select', mode: 'select', value: actual, verified: true, verification: 'dom' };
   }
   writeValue(el, value);
-  return { success: true, tag: el.tagName.toLowerCase(), mode: 'value' };
+  const actual = typeof el.value === 'string' ? el.value : null;
+  if (actual !== null && actual !== requestedValue) {
+    return { success: false, ok: false, error: 'fill_verify_failed', verified: false, no_effect: true, actual_preview: actual.slice(0, 160), tag: el.tagName.toLowerCase(), mode: 'value' };
+  }
+  return { success: true, tag: el.tagName.toLowerCase(), mode: 'value', ...(actual !== null ? { value: actual, verified: true, verification: 'dom' } : {}) };
 }
 
 
