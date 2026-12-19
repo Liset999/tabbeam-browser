@@ -232,6 +232,8 @@ The ten tasks used real GitHub repository, release, and issue pages, npmjs packa
 
 - **Navigation & Lifecycle**: `browser_status`, `navigate`, `wake_tab`, `find_tab`, `list_tabs`, `list_browser_tabs`, `attach_tab`, `mark_tab`, `close_tab`, `close_session`, `finish_browser_work`
 - **Reading, Interaction & Flows**: `snapshot`, `find`, `read_page`, `wait`, `click`, `handle_dialog`, `fill`, `fill_form`, `evaluate`, `fetch_with_cookies`, `batch`, `run_script`
+- **Browser-independent waiting**: `sleep({ ms })` bypasses the session queue without touching Chrome, and `browser_status` bypasses that queue as well. `close_tab` / `close_session` clean up only tabs owned by the current session, while `list_browser_tabs` returns a `windows` summary with window state, focus, incognito mode, type, and screen bounds.
+- **Form readback and privacy**: `fill` performs DOM readback for input, textarea, select, and OTP writes and returns `verified: true, verification: "dom"` on success. `fill_form` performs the same readback internally, returns compact `{ success, completed, total, status }` on success, reports `fill_verify_failed` on mismatch, and does not echo `value` in successful entries. `type="password"` inputs omit both `value` and `actual_preview` on success and failure.
 - **On-Demand Debugger & Files**: `hover`, `drag`, `scroll`, `mouse_click`, `send_keys`, `wait_for_download`, `upload`, `save_as_pdf`, `network`, `cdp`, `detach_debugger`, `screenshot`, `motion_observe`, `motion_test`
 - **Scenario Module Management**: `modules_list`, `modules_search`, `modules_activate`, `modules_deactivate` (0 schema injected when inactive)
 

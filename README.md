@@ -233,6 +233,8 @@ tabbeam-browser bench                     # 运行本机延迟与载荷基准测
 
 - **导航与标签管理**：`browser_status`, `navigate`, `wake_tab`, `find_tab`, `list_tabs`, `list_browser_tabs`, `attach_tab`, `mark_tab`, `close_tab`, `close_session`, `finish_browser_work`
 - **读取、交互与编排**：`snapshot`, `find`, `read_page`, `wait`, `click`, `handle_dialog`, `fill`, `fill_form`, `evaluate`, `fetch_with_cookies`, `batch`, `run_script`
+- **浏览器无关等待**：`sleep({ ms })` 绕过 session 队列且不触碰 Chrome；`browser_status` 同样绕过该队列。`close_tab` / `close_session` 只清理当前 session 拥有的标签页，`list_browser_tabs` 返回包含窗口状态、焦点、隐身模式、类型和屏幕边界的 `windows` 摘要。
+- **表单回读与隐私**：`fill` 对 input、textarea、select、OTP 写入执行 DOM 回读并在成功时返回 `verified: true, verification: "dom"`；`fill_form` 内部执行相同回读，成功返回紧凑的 `{ success, completed, total, status }`，失败使用 `fill_verify_failed`，成功条目不回显 `value`。`type="password"` 输入在成功和失败时都不回显 `value` 或 `actual_preview`。
 - **按需调试器与文件**：`hover`, `drag`, `scroll`, `mouse_click`, `send_keys`, `wait_for_download`, `upload`, `save_as_pdf`, `network`, `cdp`, `detach_debugger`, `screenshot`, `motion_observe`, `motion_test`
 - **Scenario Module 管理**：`modules_list`, `modules_search`, `modules_activate`, `modules_deactivate`（未激活模块零 Schema 注入）
 

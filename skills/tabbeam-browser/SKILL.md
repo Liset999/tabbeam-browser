@@ -6,7 +6,7 @@ description: |
   and no debugger banner for read/evaluate/snapshot/click/fill. Use when automating web tasks, testing
   web apps, reading authenticated pages, handling downloads, or running multi-account incognito flows.
 metadata:
-  version: "1.5.3"
+  version: "1.5.4"
 ---
 
 # Tabbeam Browser (`tabbeam-browser`)
@@ -21,8 +21,8 @@ Local Chrome extension + Node.js daemon & MCP bridge for letting AI agents work 
 1. **Batch deterministic steps**: Combine consecutive form fills, clicks, and waits in the same page into a single `fill_form` or `batch` (`compact: true`, `include_snapshot: true`) instead of round-tripping one tool call per click.
 2. **Observe semantically, screenshot sparingly**: Use `snapshot` (`interactive: true`, `viewport_only: true`, `delta: true`, `collapse_repeats: true`), `read_page` (`mode: "structured"`), or `evaluate` for normal DOM work. Reserve `screenshot` for Canvas/WebGL or visual layout QA.
 3. **Incremental DOM observation for popovers & submenus (`v1.5.2+`)**: Pass `observe_changes: true` (and optional `settle_ms: 500`) directly on `click` or `hover` when opening dropdowns, popovers, or cascading menus (React/AntD/Radix/Feishu `rc-menu`). Tabbeam returns `state_changes.added_elements` with ready-to-use `@e` refs without re-snapshotting the whole page.
-4. **Treat fill success as a readback contract (`v1.5.3+`)**: Plain `fill` and `fill_form` input/select writes return `verified: true` with `verification: "dom"` only when the value reads back as requested. A framework that ignores the write returns `fill_verify_failed` instead of a false success. DOM verification still does not prove a framework's private model accepted the value, so use a page-specific postcondition when submitting controlled forms.
-5. **Conditional waits & explicit delays**: Prefer `navigate({ wait_until: "domcontentloaded", wait_for: "<selector>" })` or `wait({ selector })` / `wait({ text })`. For browser-independent long waits, use `sleep({ ms })` so Chrome is not touched. For short page pauses, pass `wait({ ms: 300 })`.
+4. **Treat fill success as a readback contract (`v1.5.3+`)**: Plain `fill` returns `verified: true` with `verification: "dom"` for verified input, textarea, select, and OTP writes. `fill_form` enforces DOM readback internally and fails with `fill_verify_failed` on a mismatch, then returns compact `{ success, completed, total, status }` on success without echoing `value`; DOM verification still does not prove a framework's private model accepted the value, so use a page-specific postcondition when submitting controlled forms. Password inputs omit both `value` and `actual_preview` on success and failure.
+5. **Conditional waits & explicit delays**: Prefer `navigate({ wait_until: "domcontentloaded", wait_for: "<selector>" })` or `wait({ selector })` / `wait({ text })`. For browser-independent long waits, use `sleep({ ms })`, which bypasses the session queue and does not touch Chrome; `browser_status` also bypasses that queue. For short page pauses, pass `wait({ ms: 300 })`.
 6. **Bounded batch reads**: Pass `return_all: true` (or `capture: true` per step) and `max_total_ms` (default `42000`) when chaining multiple `read_page` / `evaluate` calls so partial results return cleanly before timeout.
 7. **Progressive Scenario Modules (`v1.5+`)**: When `navigate` or `attach_tab` reports `available_modules`, call `modules_activate(name)` to load domain tools (`<module>__<tool>`), and `modules_deactivate` when finished. Built-in `api-spy` supports HTTPS origins for `fetch`/`XHR` inspection.
 8. **Incognito isolation, keep-awake & selectors (`v1.5.2+`)**:

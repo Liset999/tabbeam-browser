@@ -8,6 +8,21 @@
 
 - Added the v1.5.3 candidate cross-tool real-web scripts, JSON receipt, and bilingual charts. The receipt records the 1.5.3 live daemon and extension versions after the real-machine rerun, uses DeepSeek-Flash-1214 through qy-ai/qy-deepseek-flash, and preserves integration failures without fabricating page results.
 
+## [1.5.4] - 2026-12-19
+
+### Fixed
+
+- Added lifecycle and diagnostics coverage for `close_tab`, `close_session`, and `list_browser_tabs` with its deterministic `windows` summary. Session-backed MCP calls remain serialized per session.
+- Made the browser-independent `sleep({ ms })` tool bypass the `DEFAULT_SESSION` queue, with `browser_status` bypassing that queue as well, so long waits do not delay browser calls.
+- Added DOM readback verification for plain `fill`, including native `<select>` and OTP writes, plus `fill_form`; mismatches return `fill_verify_failed`.
+- Kept password input values private by omitting both `value` and `actual_preview` from `fill` success and failure responses. Successful `fill_form` responses omit `value` and use the compact `{ success, completed, total, status }` shape.
+
+### Verified
+
+- Slice 2 real-web acceptance measured `sleep(1500)` at `1555.6ms`, concurrent `browser_status` at `27.5ms`, and concurrent `list_browser_tabs` at `31.4ms`; the latter returned one `windows` summary.
+- A GitHub incognito `#password` field accepted the dummy fill through both `fill` and `fill_form` without echoing `value` or `actual_preview`. A live native `<select>` on `https://the-internet.herokuapp.com/dropdown` and a controlled Vue input on `https://element-plus.org/en-US/component/input` accepted the readback-verified `fill` checks and compact `fill_form` checks.
+- `close_session` closed all 4/4 tabs opened by the acceptance session with `failedTabs=[]`; the baseline and final inventories both contained 3 tabs with identical IDs. The live MCP `fill_form` wrapper exposed `success`, `completed`, `total`, and `status` without a per-entry `verified` field.
+
 ## [1.5.3] - 2026-12-15
 
 ### Release candidate
