@@ -8,6 +8,16 @@
 
 - Added the v1.5.3 candidate cross-tool real-web scripts, JSON receipt, and bilingual charts. The receipt records the 1.5.3 live daemon and extension versions after the real-machine rerun, uses DeepSeek-Flash-1214 through qy-ai/qy-deepseek-flash, and preserves integration failures without fabricating page results.
 
+## [1.5.5] - 2026-12-19
+
+### Added
+
+- Added cross-platform user-level daemon service management (`tabbeam-browser service install|uninstall|status|start|stop`): Windows uses non-admin `ONLOGON` Task Scheduler tasks with Startup folder fallback, hidden VBS launcher, 5-second crash restart backoff, and user data-dir logs (`TABBEAM_BROWSER_DATA_DIR/logs/`); macOS/Linux map to user-level `launchd` and `systemd --user`.
+
+### Fixed
+
+- Unified host/port resolution across daemon, MCP bridge, and `doctor`, adding drift detection for legacy `18765` MCP client entries and `tabbeam-browser doctor --fix` to surgically update only the `tabbeam-browser` MCP entry without touching other configs or open tabs.
+
 ## [1.5.4] - 2026-12-19
 
 ### Fixed
