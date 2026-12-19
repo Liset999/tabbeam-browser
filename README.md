@@ -87,7 +87,19 @@ npx -y tabbeam-browser@latest
   git clone https://github.com/Liset999/tabbeam-browser.git && cd tabbeam-browser && npm install && npm start
   ```
 
-> 守护进程默认监听 `127.0.0.1:10088`，首次启动自动生成含 `wsUrl` 与本地 token 的 `pairing.local.json`。日常建议配合 `launchd`（macOS）、`systemd`（Linux）或 `pm2`（Windows）后台常驻。
+> 守护进程默认监听 `127.0.0.1:10088`，首次启动自动生成含 `wsUrl` 与本地 token 的 `pairing.local.json`。需要常驻时运行 `tabbeam-browser service install`。Windows 使用当前用户的登录任务和隐藏 VBS 启动器，不需要管理员权限，不弹出控制台窗口，日志位于 `TABBEAM_BROWSER_DATA_DIR/logs/`（默认 `~/.config/tabbeam-browser/logs/`）。macOS 使用用户级 LaunchAgent，Linux 使用 `systemd --user`。
+
+### 后台常驻
+
+```bash
+tabbeam-browser service install
+tabbeam-browser service status
+tabbeam-browser service stop   # 暂停当前用户服务
+tabbeam-browser service start
+tabbeam-browser service uninstall
+```
+
+Windows 的安装只创建当前用户的 `ONLOGON` 任务，启动器以隐藏窗口运行并在 daemon 崩溃后等待 5 秒再拉起。如果系统禁用了 `schtasks`，命令会回退到当前用户的 Startup 目录。它不会关闭 Chrome 标签页，也不会修改其他 MCP 配置。安装后若 MCP 客户端仍保存了旧端口，运行 `tabbeam-browser doctor --fix`，该命令只更新 `tabbeam-browser` 条目中的主机和端口。
 
 </details>
 

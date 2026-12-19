@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { hostForUrl, resolveConfig, resolveDataDir } from '../daemon/config.mjs';
+import { alignMcpConfigs, inspectMcpConfigs } from '../daemon/mcp-config.mjs';
+import { installService, serviceAction } from '../daemon/service.mjs';
 import { ModuleManager, installModule, removeModule } from '../daemon/modules.mjs';
 import { distillTrajectory, writeDistilledModule } from '../daemon/trajectory.mjs';
 
@@ -101,12 +103,29 @@ async function fetchDaemonStatus(cfg) {
   return body;
 }
 
-async function printDoctor() {
+async function printDoctor({ fix = false } = {}) {
   const cfg = resolveConfig();
   const extDir = syncStableExtension();
   console.log(`Tabbeam Browser doctor v${PKG_JSON.version}`);
   console.log(`  config     http://${hostForUrl(cfg.host)}:${cfg.port}`);
   console.log(`  extension  ${extDir}`);
+  const mcpConfigs = inspectMcpConfigs({ config: cfg });
+  for (const item of mcpConfigs) {
+    if (item.drift) {
+      const old = item.legacyPorts?.length ? ` legacy port ${item.legacyPorts.join(', ')}` : '';
+      console.error(`  mcp       ${item.file} points to a different daemon port${old}`);
+      if (fix) {
+        try {
+          alignMcpConfigs({ config: cfg, env: process.env });
+          console.log(`  mcp       aligned only the tabbeam-browser entry in ${item.file}`);
+        } catch (error) {
+          console.error(`  mcp       alignment failed (${error.message})`);
+        }
+      } else {
+        console.error('  next       run "tabbeam-browser doctor --fix" to align that entry without changing other MCP servers');
+      }
+    }
+  }
   try {
     const status = await fetchDaemonStatus(cfg);
     console.log(`  daemon     reachable (extension_connected=${Boolean(status.extension_connected)})`);
@@ -154,6 +173,8 @@ Usage:
   tabbeam-browser reload                 Trigger hot-reload of the connected Chrome extension
   tabbeam-browser status                 Check daemon and extension connection status
   tabbeam-browser doctor                 Diagnose config, extension path, and daemon reachability
+  tabbeam-browser doctor --fix            Align tabbeam-browser MCP entries to the resolved host and port
+  tabbeam-browser service <install|uninstall|status|start|stop> Manage a user-level background daemon
   tabbeam-browser mcp                    Start the MCP stdio server
   tabbeam-browser extension-path         Sync extension to a stable path and print it
   tabbeam-browser bench                  Run the local latency & payload benchmark
@@ -195,7 +216,43 @@ if (cmd === 'mcp') {
     .then((status) => console.log(JSON.stringify(status, null, 2)))
     .catch((error) => { console.error(`[tabbeam-browser] daemon status failed: ${error.message}`); process.exitCode = 1; });
 } else if (cmd === 'doctor') {
-  printDoctor().catch((error) => { console.error(`[tabbeam-browser] doctor failed: ${error.message}`); process.exitCode = 1; });
+  printDoctor({ fix: rest.includes('--fix') }).catch((error) => { console.error(`[tabbeam-browser] doctor failed: ${error.message}`); process.exitCode = 1; });
+} else if (cmd === 'service') {
+  const action = rest[0] || 'status';
+  try {
+    if (action === 'install') {
+      const result = installService();
+      console.log(JSON.stringify(result, null, 2));
+    } else if (['status', 'start', 'stop'].includes(action)) {
+      const result = serviceAction(action);
+      if (result.stdout) process.stdout.write(result.stdout);
+      if (result.stderr) process.stderr.write(result.stderr);
+      if (result.status !== 0) process.exitCode = result.status ?? 1;
+    } else if (action === 'uninstall') {
+      const { servicePaths } = await import('../daemon/service.mjs');
+      const paths = servicePaths();
+      if (process.platform === 'win32') serviceAction('stop');
+      if (process.platform === 'win32') {
+        const { spawnSync: run } = await import('node:child_process');
+        const result = run('schtasks.exe', ['/Delete', '/TN', paths.taskName, '/F'], { encoding: 'utf8', windowsHide: true });
+        if (result.status !== 0 && !/does not exist|cannot find/i.test(result.stderr || '')) throw new Error(result.stderr?.trim() || 'schtasks could not remove the user task');
+        fs.rmSync(paths.script, { force: true });
+        fs.rmSync(paths.startupScript, { force: true });
+      } else if (process.platform === 'darwin') {
+        serviceAction('stop');
+        fs.rmSync(paths.unit, { force: true });
+      } else {
+        serviceAction('stop');
+        fs.rmSync(paths.unit, { force: true });
+        const { spawnSync: run } = await import('node:child_process');
+        run('systemctl', ['--user', 'daemon-reload'], { encoding: 'utf8' });
+      }
+      console.log(JSON.stringify({ ok: true, removed: process.platform === 'win32' ? paths.taskName : paths.unit }, null, 2));
+    } else throw new Error('Usage: tabbeam-browser service <install|uninstall|status|start|stop>');
+  } catch (error) {
+    console.error(`[tabbeam-browser] service ${action} failed: ${error.message}`);
+    process.exitCode = 1;
+  }
 } else if (cmd === 'reload') {
   async function runReload() {
     const cfg = resolveConfig();

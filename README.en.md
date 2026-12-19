@@ -86,7 +86,19 @@ npx -y tabbeam-browser@latest
   git clone https://github.com/Liset999/tabbeam-browser.git && cd tabbeam-browser && npm install && npm start
   ```
 
-> Listens on `127.0.0.1:10088` and writes `pairing.local.json` automatically (`0600` local pairing token + `wsUrl`). Keep it running in the background via `launchd` (macOS), `systemd` (Linux), or `pm2` (Windows).
+> Listens on `127.0.0.1:10088` and writes `pairing.local.json` automatically (`0600` local pairing token + `wsUrl`). Run `tabbeam-browser service install` for a user-level background service. Windows uses an ONLOGON task and a hidden VBS launcher without administrator privileges or console flashes. Logs are written under `TABBEAM_BROWSER_DATA_DIR/logs/` (by default `~/.config/tabbeam-browser/logs/`). macOS uses a user LaunchAgent and Linux uses `systemd --user`.
+
+### Background service
+
+```bash
+tabbeam-browser service install
+tabbeam-browser service status
+tabbeam-browser service stop
+tabbeam-browser service start
+tabbeam-browser service uninstall
+```
+
+The Windows launcher waits five seconds before restarting a crashed daemon. If Task Scheduler is unavailable, installation falls back to the current user's Startup directory. It does not close Chrome tabs or rewrite unrelated MCP entries. If an MCP client still has an old endpoint, run `tabbeam-browser doctor --fix` to update only the `tabbeam-browser` entry.
 
 </details>
 

@@ -6,6 +6,9 @@ import { parsePolicyConfig } from './policy.mjs';
 
 export const DEFAULT_HOST = '127.0.0.1';
 export const DEFAULT_PORT = 10088;
+// Kept in one place so diagnostics can identify installations created by the
+// pre-10088 bridge without allowing that endpoint to become the default again.
+export const LEGACY_PORTS = Object.freeze([18765]);
 
 function readEnv(env, primaryName, legacyName, fallback) {
   const primary = env[primaryName];
@@ -74,9 +77,39 @@ export function makeWsUrl(host, port) {
 }
 
 export function resolveConfig(env = process.env) {
-  const host = validateHost(readEnv(env, 'TABBEAM_BROWSER_HOST', 'LANBO_BRIDGE_HOST', DEFAULT_HOST));
-  const port = validatePort(readEnv(env, 'TABBEAM_BROWSER_PORT', 'LANBO_BRIDGE_PORT', String(DEFAULT_PORT)));
+  const stored = readStoredConfig(env);
+  const pairing = readPairingEndpoint(env);
+  const hostValue = readEnv(env, 'TABBEAM_BROWSER_HOST', 'LANBO_BRIDGE_HOST', stored.host || pairing.host || DEFAULT_HOST);
+  const portValue = readEnv(env, 'TABBEAM_BROWSER_PORT', 'LANBO_BRIDGE_PORT', String(stored.port || pairing.port || DEFAULT_PORT));
+  const host = validateHost(hostValue);
+  const port = validatePort(portValue);
   return { host, port, wsUrl: makeWsUrl(host, port), apiToken: readApiToken(env) };
+}
+
+function readStoredConfig(env) {
+  const file = path.join(resolveDataDir(env), 'config.json');
+  try {
+    const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const port = value?.port === undefined ? '' : String(value.port).trim();
+    return {
+      host: typeof value?.host === 'string' ? value.host.trim() : '',
+      port: LEGACY_PORTS.includes(Number(port)) ? '' : port,
+    };
+  } catch {
+    return { host: '', port: '' };
+  }
+}
+
+function readPairingEndpoint(env) {
+  const file = path.join(resolveDataDir(env), 'extension', 'pairing.local.json');
+  try {
+    const wsUrl = new URL(JSON.parse(fs.readFileSync(file, 'utf8'))?.wsUrl);
+    const port = wsUrl.port;
+    if (!port || LEGACY_PORTS.includes(Number(port))) return { host: '', port: '' };
+    return { host: wsUrl.hostname.replace(/^\[|\]$/g, ''), port };
+  } catch {
+    return { host: '', port: '' };
+  }
 }
 
 export const DEFAULT_TIMEOUTS = Object.freeze({ mcpMs: 50000, daemonMs: 45000, extensionMs: 30000, moduleMs: 120000, moduleFailureThreshold: 3 });

@@ -14,6 +14,12 @@ metadata:
 Local Chrome extension + Node.js daemon & MCP bridge for letting AI agents work inside a real Chrome profile with minimal token overhead.
 
 - **Local daemon**: `http://127.0.0.1:10088` (`/status`, `/command`, `/reload`, `/ws`)
+
+## User-level background service
+
+Run `tabbeam-browser service install` to install a per-user service. Windows creates an `ONLOGON` Task Scheduler task and a hidden VBS launcher under the resolved data directory. It uses no elevation and writes `logs/daemon.log` and `logs/daemon.err.log`; the launcher retries after a five-second crash backoff. If Task Scheduler is unavailable, the installer falls back to the current user's Startup directory. macOS uses `~/Library/LaunchAgents/com.tabbeam.browser.plist` and Linux uses `systemd --user`.
+
+Use `tabbeam-browser service status|start|stop|uninstall` to manage it. Run `tabbeam-browser doctor --fix` when an MCP client has a stale endpoint. The repair edits only the `tabbeam-browser` entry and preserves all other MCP servers.
 - **Setup / Doctor**: `npx tabbeam-browser doctor` / `npx tabbeam-browser install`
 
 ## Core Efficiency Rules

@@ -26,7 +26,7 @@ Workaround used: set `npm_config_cache` and `TABBEAM_BROWSER_DATA_DIR` to writab
 
 Ports `10088` and `10089` returned `permission was denied` when the daemon tried to listen in that managed environment. A user-selected high port succeeded.
 
-Workaround used: set `TABBEAM_BROWSER_PORT=18765` and verify `/status` before connecting MCP.
+Workaround used: set `TABBEAM_BROWSER_PORT` to an available user-selected port and verify `/status` before connecting MCP.
 
 ### Extension must be loaded manually
 
