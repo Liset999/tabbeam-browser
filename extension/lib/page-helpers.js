@@ -1726,15 +1726,19 @@ export function pageResolveFill(selector, value, options = {}) {
     matched.selected = true;
     el.dispatchEvent(new win.Event('input', { bubbles: true }));
     el.dispatchEvent(new win.Event('change', { bubbles: true }));
-    const actual = typeof el.value === 'string' ? el.value : matched.value;
-    return { success: true, tag: 'select', mode: 'select', value: actual, verified: true, verification: 'dom' };
+    const actualValue = typeof el.value === 'string' ? el.value : (el.options?.find((option) => option.selected)?.value ?? null);
+    if (actualValue !== null && String(actualValue) !== String(matched.value)) {
+      return { success: false, ok: false, error: 'fill_verify_failed', verified: false, no_effect: true, actual_preview: String(actualValue).slice(0, 160), tag: 'select', mode: 'select' };
+    }
+    return { success: true, tag: 'select', mode: 'select', ...(actualValue !== null ? { value: actualValue, verified: true, verification: 'dom' } : {}) };
   }
   writeValue(el, value);
   const actual = typeof el.value === 'string' ? el.value : null;
+  const isPassword = el.tagName === 'INPUT' && String(el.type || '').toLowerCase() === 'password';
   if (actual !== null && actual !== requestedValue) {
-    return { success: false, ok: false, error: 'fill_verify_failed', verified: false, no_effect: true, actual_preview: actual.slice(0, 160), tag: el.tagName.toLowerCase(), mode: 'value' };
+    return { success: false, ok: false, error: 'fill_verify_failed', verified: false, no_effect: true, ...(isPassword ? {} : { actual_preview: actual.slice(0, 160) }), tag: el.tagName.toLowerCase(), mode: 'value' };
   }
-  return { success: true, tag: el.tagName.toLowerCase(), mode: 'value', ...(actual !== null ? { value: actual, verified: true, verification: 'dom' } : {}) };
+  return { success: true, tag: el.tagName.toLowerCase(), mode: 'value', ...(actual !== null ? { ...(isPassword ? {} : { value: actual }), verified: true, verification: 'dom' } : {}) };
 }
 
 
@@ -1996,7 +2000,7 @@ export function pageFillFormLocal(fields, stopOnError = true) {
         if (stopOnError) return { ok: false, results, failed: err };
         continue;
       }
-      results.push({ index: i, selector: sel, ok: true, tag: 'select', mode: 'select', ...(actualValue !== null ? { value: String(actualValue) } : {}), verified: true, verification: 'dom' });
+      results.push({ index: i, selector: sel, ok: true, tag: 'select', mode: 'select', verified: true, verification: 'dom' });
       continue;
     }
     if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') {
@@ -2011,13 +2015,14 @@ export function pageFillFormLocal(fields, stopOnError = true) {
     else el.value = val;
     el.dispatchEvent(new win.Event('input', { bubbles: true }));
     el.dispatchEvent(new win.Event('change', { bubbles: true }));
+    const isPassword = el.tagName === 'INPUT' && String(el.type || '').toLowerCase() === 'password';
     if (String(el.value ?? '') !== val) {
-      const err = { index: i, selector: sel, ok: false, error: 'fill_verify_failed', verified: false, no_effect: true, actual_preview: String(el.value ?? '').slice(0, 160) };
+      const err = { index: i, selector: sel, ok: false, error: 'fill_verify_failed', verified: false, no_effect: true, ...(isPassword ? {} : { actual_preview: String(el.value ?? '').slice(0, 160) }) };
       results.push(err);
       if (stopOnError) return { ok: false, results, failed: err };
       continue;
     }
-    results.push({ index: i, selector: sel, ok: true, tag: el.tagName.toLowerCase(), mode: 'value', value: String(el.value), verified: true, verification: 'dom' });
+    results.push({ index: i, selector: sel, ok: true, tag: el.tagName.toLowerCase(), mode: 'value', verified: true, verification: 'dom' });
   }
   const failed = results.find((r) => !r.ok) || null;
   return { ok: !failed, results, ...(failed ? { failed } : {}) };

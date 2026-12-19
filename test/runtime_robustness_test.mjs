@@ -893,6 +893,7 @@ test('pageResolveFill sets <select> via HTMLSelectElement.prototype and matches 
     dispatchEvent(ev) { dispatched.push({ type: ev.type, bubbles: ev.bubbles }); },
     ownerDocument: null,
   };
+  Object.setPrototypeOf(selectEl, FakeSelectPrototype.prototype);
   const winMock = {
     HTMLSelectElement: FakeSelectPrototype,
     HTMLInputElement: class {},
@@ -922,6 +923,62 @@ test('pageResolveFill sets <select> via HTMLSelectElement.prototype and matches 
     const missing = __test.pageResolveFill('#prio', 'nonexistent');
     assert.equal(missing.success, false);
     assert.match(missing.error, /No matching option/);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test('pageResolveFill verifies select readback after dispatching events', () => {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  class FakeSelectPrototype {}
+  Object.defineProperty(FakeSelectPrototype.prototype, 'value', {
+    set(v) { this._value = String(v); },
+    get() { return this._value; },
+  });
+  class FakeEvent {
+    constructor(type) { this.type = type; }
+  }
+  const selectEl = {
+    tagName: 'SELECT',
+    isConnected: true,
+    isContentEditable: false,
+    _value: 'low',
+    revertOnChange: true,
+    options: [
+      { value: 'low', textContent: 'Low', label: 'Low', selected: true },
+      { value: 'high', textContent: 'High', label: 'High', selected: false },
+    ],
+    focus() {},
+    dispatchEvent(event) {
+      if (event.type === 'change' && this.revertOnChange) this._value = 'low';
+    },
+    ownerDocument: null,
+  };
+  Object.setPrototypeOf(selectEl, FakeSelectPrototype.prototype);
+  const winMock = {
+    HTMLSelectElement: FakeSelectPrototype,
+    HTMLInputElement: class {},
+    HTMLTextAreaElement: class {},
+    Event: FakeEvent,
+    InputEvent: FakeEvent,
+  };
+  selectEl.ownerDocument = { defaultView: winMock };
+  globalThis.window = winMock;
+  globalThis.document = { querySelector: (sel) => (sel === '#priority' ? selectEl : null), querySelectorAll: () => [] };
+  try {
+    const reverted = __test.pageResolveFill('#priority', 'high');
+    assert.equal(reverted.success, false);
+    assert.equal(reverted.error, 'fill_verify_failed');
+    assert.equal(reverted.verified, false);
+    assert.equal(reverted.no_effect, true);
+    assert.equal(reverted.actual_preview, 'low');
+
+    selectEl.revertOnChange = false;
+    const matched = __test.pageResolveFill('#priority', 'high');
+    assert.equal(matched.success, true);
+    assert.equal(matched.verified, true);
+    assert.equal(matched.verification, 'dom');
+    assert.equal(matched.value, 'high');
   } finally {
     Object.assign(globalThis, saved);
   }
@@ -999,11 +1056,84 @@ test('pageFillFormLocal handles checkbox, radio, and select compactly', () => {
     assert.equal(radio.checked, false);
     assert.equal(radioClicks, 0);
     assert.equal(select.options[0].selected, true);
-    assert.equal(result.results.find((entry) => entry.selector === '#priority').value, 'p1');
     assert.equal(result.results.every((entry) => entry.verified === true), true);
+    assert.equal(result.results.every((entry) => !Object.hasOwn(entry, 'value')), true);
   } finally {
     Object.assign(globalThis, saved);
   }
+});
+
+test('pageFillFormLocal omits value for input, textarea, and select successes', () => {
+  const root = createFakeElement('body');
+  const input = root.append(createFakeElement('input', { id: 'name', type: 'text' }));
+  const textarea = root.append(createFakeElement('textarea', { id: 'notes' }));
+  const select = root.append(createFakeElement('select', { id: 'priority' }));
+  select.options = [{ value: 'p1', textContent: 'Urgent', label: 'Urgent', selected: false }];
+  withFakeTree(root, () => {
+    window.HTMLTextAreaElement = class {};
+    window.HTMLSelectElement = class {};
+    const result = pageFillFormLocal([
+      { selector: '#name', value: 'Lanbo' },
+      { selector: '#notes', value: 'Remember this' },
+      { selector: '#priority', value: 'Urgent' },
+    ]);
+    assert.equal(result.ok, true);
+    assert.equal(input.value, 'Lanbo');
+    assert.equal(textarea.value, 'Remember this');
+    assert.equal(select.value, 'p1');
+    assert.equal(result.results.every((entry) => entry.verified === true), true);
+    assert.equal(result.results.every((entry) => !Object.hasOwn(entry, 'value')), true);
+  });
+});
+
+test('password fills verify readback without exposing values or previews', () => {
+  const root = createFakeElement('body');
+  const resolveSuccess = root.append(createFakeElement('input', { id: 'resolve-success', type: 'password' }));
+  const resolveFailure = root.append(createFakeElement('input', { id: 'resolve-failure', type: 'password' }));
+  const formSuccess = root.append(createFakeElement('input', { id: 'form-success', type: 'password' }));
+  const formFailure = root.append(createFakeElement('input', { id: 'form-failure', type: 'password' }));
+  withFakeTree(root, () => {
+    Object.defineProperty(window.HTMLInputElement.prototype, 'value', {
+      configurable: true,
+      set(value) {
+        if (!this.rejectWrite) this._storedValue = String(value);
+      },
+      get() { return this._storedValue ?? ''; },
+    });
+    for (const element of [resolveSuccess, resolveFailure, formSuccess, formFailure]) {
+      Object.defineProperty(element, 'value', Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value'));
+    }
+    resolveFailure.rejectWrite = true;
+    formFailure.rejectWrite = true;
+    resolveFailure._storedValue = 'old-secret';
+    formFailure._storedValue = 'old-form-secret';
+
+    const resolved = pageResolveFill('#resolve-success', 'secret-42');
+    assert.equal(resolved.success, true);
+    assert.equal(resolved.verified, true);
+    assert.equal(Object.hasOwn(resolved, 'value'), false);
+    assert.equal(resolveSuccess.value, 'secret-42');
+
+    const resolvedFailure = pageResolveFill('#resolve-failure', 'new-secret');
+    assert.equal(resolvedFailure.success, false);
+    assert.equal(resolvedFailure.error, 'fill_verify_failed');
+    assert.equal(resolvedFailure.verified, false);
+    assert.equal(Object.hasOwn(resolvedFailure, 'actual_preview'), false);
+
+    const formResult = pageFillFormLocal([
+      { selector: '#form-success', value: 'form-secret' },
+      { selector: '#form-failure', value: 'new-form-secret' },
+    ], false);
+    assert.equal(formResult.ok, false);
+    const formSuccessResult = formResult.results.find((entry) => entry.selector === '#form-success');
+    const formFailureResult = formResult.results.find((entry) => entry.selector === '#form-failure');
+    assert.equal(formSuccessResult.verified, true);
+    assert.equal(Object.hasOwn(formSuccessResult, 'value'), false);
+    assert.equal(formFailureResult.error, 'fill_verify_failed');
+    assert.equal(formFailureResult.verified, false);
+    assert.equal(Object.hasOwn(formFailureResult, 'actual_preview'), false);
+    assert.equal(formSuccess.value, 'form-secret');
+  });
 });
 
 test('Shadow DOM traversal works in snapshot, find, fill, click, and read_page', () => {
@@ -1011,6 +1141,7 @@ test('Shadow DOM traversal works in snapshot, find, fill, click, and read_page',
   let clicked = false;
   const shadowInput = {
     nodeType: 1, tagName: 'INPUT', type: 'text', isConnected: true, isContentEditable: false,
+    value: '',
     children: [],
     getClientRects: () => [1],
     getAttribute: (k) => (k === 'placeholder' ? 'Enter secret' : null),
@@ -1043,7 +1174,13 @@ test('Shadow DOM traversal works in snapshot, find, fill, click, and read_page',
     matches: () => false,
   };
   class FakeInputProto {}
-  Object.defineProperty(FakeInputProto.prototype, 'value', { set(v) { this._v = v; }, get() { return this._v; } });
+  Object.defineProperty(FakeInputProto.prototype, 'value', {
+    set(v) {
+      this._v = String(v);
+      Object.defineProperty(this, 'value', { configurable: true, enumerable: true, writable: true, value: this._v });
+    },
+    get() { return this._v ?? ''; },
+  });
   class FakeEvent { constructor(t) { this.type = t; } }
   const winMock = {
     HTMLInputElement: FakeInputProto,
@@ -1078,6 +1215,7 @@ test('Shadow DOM traversal works in snapshot, find, fill, click, and read_page',
 
     const fillRes = __test.pageResolveFill('#shadow-secret', 'SEC-42');
     assert.equal(fillRes.success, true);
+    assert.equal(fillRes.verified, true);
     assert.equal(shadowInput._v, 'SEC-42');
 
     const clickRes = __test.pageResolveClick('#shadow-submit');
@@ -2255,6 +2393,7 @@ test('role= and loc=role: locators pierce Shadow DOM in findDeep, pageResolveCli
   };
   const shadowEmailInput = {
     nodeType: 1, tagName: 'INPUT', type: 'email', id: 'user-email', isConnected: true, isContentEditable: false,
+    value: '',
     labels: [emailLabel],
     getClientRects: () => [1],
     getAttribute: (k) => (k === 'type' ? 'email' : null),
@@ -2281,7 +2420,13 @@ test('role= and loc=role: locators pierce Shadow DOM in findDeep, pageResolveCli
     getAttribute: () => null, hasAttribute: () => false, closest: () => null,
   };
   class FakeInputProto {}
-  Object.defineProperty(FakeInputProto.prototype, 'value', { set(v) { this._v = v; }, get() { return this._v; } });
+  Object.defineProperty(FakeInputProto.prototype, 'value', {
+    set(v) {
+      this._v = String(v);
+      Object.defineProperty(this, 'value', { configurable: true, enumerable: true, writable: true, value: this._v });
+    },
+    get() { return this._v ?? ''; },
+  });
   class FakeEvent { constructor(t) { this.type = t; } }
   const winMock = {
     HTMLInputElement: FakeInputProto,
@@ -2306,6 +2451,7 @@ test('role= and loc=role: locators pierce Shadow DOM in findDeep, pageResolveCli
 
     const fillRes = __test.pageResolveFill('role=textbox[name*="Email"]', 'ada@example.test');
     assert.equal(fillRes.success, true);
+    assert.equal(fillRes.verified, true);
     assert.equal(shadowEmailInput._v, 'ada@example.test');
 
     const clickRes = __test.pageResolveClick('role=button[name="Save"]');

@@ -1060,6 +1060,8 @@ async function handleRequest(msg) {
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 
 function enqueueToolCall(msg) {
+  const targetTool = TOOL_BY_NAME.get(msg?.params?.name);
+  if (targetTool?.action === '__sleep__' || targetTool?.action === '__status__') return handleRequest(msg);
   const rawSession = msg?.params?.arguments?.session;
   const session = typeof rawSession === 'string' && rawSession.trim() ? rawSession.trim() : DEFAULT_SESSION;
   const previous = toolCallQueues.get(session) || Promise.resolve();

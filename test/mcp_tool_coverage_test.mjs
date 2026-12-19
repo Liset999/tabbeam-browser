@@ -234,3 +234,57 @@ test('serializes same-session MCP tool calls so cleanup cannot race inventory re
     fake.server.close();
   }
 });
+
+test('non-session sleep does not block concurrent browser_status', async () => {
+  const fake = await startFakeDaemon();
+  const child = spawn(process.execPath, [path.resolve('daemon/mcp.mjs')], {
+    env: {
+      ...process.env,
+      TABBEAM_BROWSER_HOST: '127.0.0.1',
+      TABBEAM_BROWSER_PORT: String(fake.port),
+      TABBEAM_BROWSER_API_TOKEN: '',
+      TABBEAM_MCP_TOOLSET: 'slim',
+    },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const replies = new Map();
+  const replyTimes = new Map();
+  let parseError = null;
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk) => {
+    for (const line of chunk.split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const reply = JSON.parse(line);
+        if (reply.id !== undefined) {
+          replies.set(reply.id, reply);
+          replyTimes.set(reply.id, Date.now());
+        }
+      } catch (error) {
+        parseError = error;
+      }
+    }
+  });
+  const waitForReply = async (id) => {
+    const deadline = Date.now() + 2000;
+    while (!replies.has(id) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(replies.has(id), `MCP reply ${id} timed out`);
+    return replies.get(id);
+  };
+  try {
+    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'sleep', arguments: { ms: 400 } } })}\n`);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const statusSentAt = Date.now();
+    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'browser_status', arguments: {} } })}\n`);
+    const statusReply = await waitForReply(2);
+    assert.equal(statusReply.result.isError, false);
+    assert.ok(replyTimes.get(2) - statusSentAt < 350, `browser_status waited ${replyTimes.get(2) - statusSentAt}ms behind sleep`);
+    const sleepReply = await waitForReply(1);
+    assert.deepEqual(resultPayload(sleepReply), { ok: true, slept_ms: 400 });
+    assert.equal(parseError, null);
+  } finally {
+    child.kill('SIGTERM');
+    await new Promise((resolve) => child.once('exit', resolve));
+    fake.server.close();
+  }
+});
