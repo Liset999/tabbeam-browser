@@ -74,7 +74,8 @@ test('fresh npm-pack install synchronizes the complete extension and starts clea
   fs.mkdirSync(unpackDir, { recursive: true });
   fs.mkdirSync(home, { recursive: true });
 
-  const packed = spawnSync('npm', ['pack', '--silent', '--pack-destination', packDir], { cwd: root, encoding: 'utf8' });
+  const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  const packed = spawnSync(npmCommand, ['pack', '--silent', '--pack-destination', packDir], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' });
   assert.equal(packed.status, 0, packed.stderr);
   const tarballs = fs.readdirSync(packDir).filter((name) => name.endsWith('.tgz'));
   assert.equal(tarballs.length, 1);
@@ -82,7 +83,13 @@ test('fresh npm-pack install synchronizes the complete extension and starts clea
   const cliRoot = path.join(unpackDir, 'package');
   // npm would install dependencies beside the unpacked package. Reuse this
   // checkout's already-installed dependency tree to keep the test offline.
-  fs.symlinkSync(path.join(root, 'node_modules'), path.join(cliRoot, 'node_modules'), 'dir');
+  const installedModules = path.join(cliRoot, 'node_modules');
+  try {
+    fs.symlinkSync(path.join(root, 'node_modules'), installedModules, 'dir');
+  } catch (error) {
+    if (process.platform !== 'win32' || error.code !== 'EPERM') throw error;
+    fs.cpSync(path.join(root, 'node_modules'), installedModules, { recursive: true });
+  }
 
   const port = await freePort();
   const env = cleanEnv(home, dataDir, port);

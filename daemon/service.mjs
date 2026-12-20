@@ -35,6 +35,7 @@ function quoteVbs(value) {
 
 export function windowsServiceScript(env = process.env) {
   const paths = servicePaths(env, 'win32');
+  const cfg = resolveConfig(env);
   const node = process.execPath;
   const runner = path.join(ROOT, 'daemon', 'service-runner.mjs');
   const log = path.join(paths.logsDir, 'daemon.log');
@@ -42,8 +43,12 @@ export function windowsServiceScript(env = process.env) {
   const command = `cmd.exe /d /c ${quoteVbs(`${quoteVbs(node)} ${quoteVbs(runner)} ${quoteVbs(SERVER)} >> ${quoteVbs(log)} 2>> ${quoteVbs(err)}`)}`;
   return [
     'Option Explicit',
-    'Dim shell, command',
+    'Dim shell, processEnv, command',
     'Set shell = CreateObject("WScript.Shell")',
+    'Set processEnv = shell.Environment("Process")',
+    `processEnv("TABBEAM_BROWSER_DATA_DIR") = ${quoteVbs(paths.dataDir)}`,
+    `processEnv("TABBEAM_BROWSER_HOST") = ${quoteVbs(cfg.host)}`,
+    `processEnv("TABBEAM_BROWSER_PORT") = ${quoteVbs(cfg.port)}`,
     `command = ${quoteVbs(command)}`,
     // The VBS host and its child are hidden. The runner applies a five-second
     // backoff between crashes, so an unhealthy daemon cannot spin on login.
@@ -98,7 +103,12 @@ export function installService({ env = process.env, platform = process.platform 
       // per-user, non-elevated fallback and uses the same hidden launcher.
       fs.rmSync(paths.script, { force: true });
       writePrivate(paths.startupScript, windowsServiceScript(env));
-      return { ok: true, platform, path: paths.startupScript, fallback: 'startup', logsDir: paths.logsDir };
+      return {
+        ok: true, platform, path: paths.startupScript, fallback: 'startup',
+        fallbackReason: 'schtasks failed',
+        schtasks: { status: result.status, stdout: result.stdout || '', stderr: result.stderr || '' },
+        logsDir: paths.logsDir,
+      };
     }
     return { ok: true, platform, path: paths.script, taskName: paths.taskName, logsDir: paths.logsDir };
   }
@@ -118,7 +128,7 @@ export function serviceAction(action, { env = process.env, platform = process.pl
   const paths = servicePaths(env, platform);
   if (action === 'status') {
     if (platform === 'win32') {
-      if (fs.existsSync(paths.startupScript) && !fs.existsSync(paths.script)) return { status: 0, stdout: 'Startup fallback: installed\n', stderr: '' };
+      if (fs.existsSync(paths.startupScript) && !fs.existsSync(paths.script)) return { status: 0, stdout: 'Startup fallback: installed (schtasks unavailable)\n', stderr: '' };
       return command('schtasks.exe', ['/Query', '/TN', paths.taskName, '/FO', 'LIST']);
     }
     if (platform === 'darwin') return command('launchctl', ['print', `${`gui/${process.getuid?.() ?? ''}`}/${SERVICE_ID}`]);
@@ -127,7 +137,7 @@ export function serviceAction(action, { env = process.env, platform = process.pl
   if (platform === 'win32') {
     if (fs.existsSync(paths.startupScript) && !fs.existsSync(paths.script)) {
       if (action === 'start') return command('wscript.exe', ['//B', '//NoLogo', paths.startupScript]);
-      return { status: 0, stdout: 'Startup fallback stopped on next logon\n', stderr: '' };
+      if (action === 'stop') return { status: 0, stdout: 'Startup fallback cannot stop the current process; it is disabled for the next logon\n', stderr: '' };
     }
     const verb = action === 'start' ? '/Run' : '/End';
     return command('schtasks.exe', [verb, '/TN', paths.taskName]);

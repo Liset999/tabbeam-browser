@@ -22,6 +22,9 @@ test('Windows launcher is hidden and points logs into the resolved data director
   assert.match(script, /daemon\.err\.log/);
   assert.match(script, /service-runner\.mjs/);
   assert.match(script, /five-second|service-runner/); // backoff is implemented by service-runner
+  assert.match(script, /processEnv\("TABBEAM_BROWSER_DATA_DIR"\)/);
+  assert.match(script, /processEnv\("TABBEAM_BROWSER_HOST"\)/);
+  assert.match(script, /processEnv\("TABBEAM_BROWSER_PORT"\)/);
 });
 
 test('launchd and systemd definitions use the same resolved host and port', () => {

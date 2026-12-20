@@ -231,10 +231,13 @@ if (cmd === 'mcp') {
     } else if (action === 'uninstall') {
       const { servicePaths } = await import('../daemon/service.mjs');
       const paths = servicePaths();
+      let fallbackRemoved = false;
       if (process.platform === 'win32') serviceAction('stop');
       if (process.platform === 'win32') {
         const { spawnSync: run } = await import('node:child_process');
-        const result = run('schtasks.exe', ['/Delete', '/TN', paths.taskName, '/F'], { encoding: 'utf8', windowsHide: true });
+        const hasFallback = fs.existsSync(paths.startupScript) && !fs.existsSync(paths.script);
+        fallbackRemoved = hasFallback;
+        const result = hasFallback ? { status: 0, stdout: '', stderr: '' } : run('schtasks.exe', ['/Delete', '/TN', paths.taskName, '/F'], { encoding: 'utf8', windowsHide: true });
         if (result.status !== 0 && !/does not exist|cannot find/i.test(result.stderr || '')) throw new Error(result.stderr?.trim() || 'schtasks could not remove the user task');
         fs.rmSync(paths.script, { force: true });
         fs.rmSync(paths.startupScript, { force: true });
@@ -247,7 +250,7 @@ if (cmd === 'mcp') {
         const { spawnSync: run } = await import('node:child_process');
         run('systemctl', ['--user', 'daemon-reload'], { encoding: 'utf8' });
       }
-      console.log(JSON.stringify({ ok: true, removed: process.platform === 'win32' ? paths.taskName : paths.unit }, null, 2));
+      console.log(JSON.stringify({ ok: true, removed: process.platform === 'win32' ? paths.taskName : paths.unit, fallbackRemoved }, null, 2));
     } else throw new Error('Usage: tabbeam-browser service <install|uninstall|status|start|stop>');
   } catch (error) {
     console.error(`[tabbeam-browser] service ${action} failed: ${error.message}`);

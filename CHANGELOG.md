@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.6] - 2026-12-20
+
+### Fixed
+
+- Preserved the resolved data directory, host, and port in Windows logon startup launchers.
+- Reported schtasks failures when installation falls back to the Startup folder and covered fallback lifecycle boundaries.
+
 ## Unreleased
 
 ### Verified
