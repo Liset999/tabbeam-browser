@@ -105,8 +105,8 @@ function compileModule(source, name) {
   bootstrap.runInContext(context, { timeout: SANDBOX_SYNC_TIMEOUT_MS });
   const script = new vm.Script(`(() => { "use strict"; ${body}\n; return { ${exports.join(', ')} }; })()`, { filename: `${name}/impl.mjs` });
   const impl = script.runInContext(context, { timeout: SANDBOX_SYNC_TIMEOUT_MS });
-  const invocation = new vm.Script(`(fn, argsJson, manifestJson, moduleName, commandBridge, logBridge) => { const unwrap = (json) => { const value = JSON.parse(json); if (value && value.__tabbeamBridgeError) throw Object.assign(new Error(value.__tabbeamBridgeError.message), { code: value.__tabbeamBridgeError.code }); return value; }; const command = (...args) => Promise.resolve(commandBridge(JSON.stringify(args))).then(unwrap); const log = (...args) => Promise.resolve(logBridge(JSON.stringify(args))).then(unwrap); return fn(JSON.parse(argsJson), { module: moduleName, manifest: JSON.parse(manifestJson), command, log }); }`).runInContext(context, { timeout: SANDBOX_SYNC_TIMEOUT_MS });
-  const runner = new vm.Script('__tabbeamInvocation(__tabbeamFn, __tabbeamArgsJson, __tabbeamManifestJson, __tabbeamModuleName, __tabbeamCommandBridge, __tabbeamLogBridge)');
+  const invocation = new vm.Script(`(fn, argsJson, manifestJson, moduleName, commandBridge, logBridge, sleepBridge) => { const unwrap = (json) => { const value = JSON.parse(json); if (value && value.__tabbeamBridgeError) throw Object.assign(new Error(value.__tabbeamBridgeError.message), { code: value.__tabbeamBridgeError.code }); return value; }; const command = (...args) => Promise.resolve(commandBridge(JSON.stringify(args))).then(unwrap); const log = (...args) => Promise.resolve(logBridge(JSON.stringify(args))).then(unwrap); const sleep = (ms) => Promise.resolve(sleepBridge(Number(ms) || 0)); return fn(JSON.parse(argsJson), { module: moduleName, manifest: JSON.parse(manifestJson), command, log, sleep }); }`).runInContext(context, { timeout: SANDBOX_SYNC_TIMEOUT_MS });
+  const runner = new vm.Script('__tabbeamInvocation(__tabbeamFn, __tabbeamArgsJson, __tabbeamManifestJson, __tabbeamModuleName, __tabbeamCommandBridge, __tabbeamLogBridge, __tabbeamSleepBridge)');
   return { impl, invocation, runner, context };
 }
 
@@ -207,10 +207,16 @@ export class ModuleManager {
       }
       catch (e) { return JSON.stringify({ __tabbeamBridgeError: { message: e.message || String(e), code: e.code || 'log_error' } }); }
     };
+    const sleepBridge = async (ms) => {
+      if (!invocationActive) throw Object.assign(new Error('module invocation timed out or completed'), { code: MODULE_ERROR_CODES.MODULE_TIMEOUT });
+      const delay = Math.min(120000, Math.max(0, Number(ms) || 0));
+      await new Promise(resolve => setTimeout(resolve, delay));
+      return null;
+    };
     Object.setPrototypeOf(commandBridge, null);
     Object.setPrototypeOf(logBridge, null);
     try {
-      Object.assign(rec.sandbox.context, { __tabbeamInvocation: rec.sandbox.invocation, __tabbeamFn: fn, __tabbeamArgsJson: JSON.stringify(args), __tabbeamManifestJson: JSON.stringify(rec.manifest), __tabbeamModuleName: name, __tabbeamCommandBridge: commandBridge, __tabbeamLogBridge: logBridge });
+      Object.assign(rec.sandbox.context, { __tabbeamInvocation: rec.sandbox.invocation, __tabbeamFn: fn, __tabbeamArgsJson: JSON.stringify(args), __tabbeamManifestJson: JSON.stringify(rec.manifest), __tabbeamModuleName: name, __tabbeamCommandBridge: commandBridge, __tabbeamLogBridge: logBridge, __tabbeamSleepBridge: sleepBridge });
       let timer;
       try {
         const pending = rec.sandbox.runner.runInContext(rec.sandbox.context, { timeout: SANDBOX_SYNC_TIMEOUT_MS });
@@ -220,7 +226,7 @@ export class ModuleManager {
       } finally {
         invocationActive = false;
         if (timer) clearTimeout(timer);
-        for (const key of ['__tabbeamInvocation', '__tabbeamFn', '__tabbeamArgsJson', '__tabbeamManifestJson', '__tabbeamModuleName', '__tabbeamCommandBridge', '__tabbeamLogBridge']) delete rec.sandbox.context[key];
+        for (const key of ['__tabbeamInvocation', '__tabbeamFn', '__tabbeamArgsJson', '__tabbeamManifestJson', '__tabbeamModuleName', '__tabbeamCommandBridge', '__tabbeamLogBridge', '__tabbeamSleepBridge']) delete rec.sandbox.context[key];
       }
     }
     catch (e) { const current = this.records.get(name) || rec; current.failures++; if (current.failures >= this.failureThreshold) { current.degraded = true; current.reason = e.message; } return resultError(error(e.code || MODULE_ERROR_CODES.MODULE_INVALID, e.message, name, rec.manifest.version, current.failures < this.failureThreshold, current.degraded ? { reason: current.reason, fallback: 'core' } : undefined)); }

@@ -6,7 +6,7 @@ description: |
   and no debugger banner for read/evaluate/snapshot/click/fill. Use when automating web tasks, testing
   web apps, reading authenticated pages, handling downloads, or running multi-account incognito flows.
 metadata:
-  version: "1.5.5"
+  version: "1.5.6"
 ---
 
 # Tabbeam Browser (`tabbeam-browser`)
@@ -36,12 +36,16 @@ Use `tabbeam-browser service status|start|stop|uninstall` to manage it. Run `tab
    - Pass `keep_awake: true` (or `wake_background: true`) for video/heavy SPA pages throttled in background tabs.
    - `click`, `hover`, and `fill` support `:has-text("...")` / `text=...` selectors and prefer the first visible match.
    - `wait_for_download` dynamically extends outer HTTP/MCP timeout beyond 15s for slow downloads; camelCase aliases (`timeoutMs`, `observeChanges`, `settleMs`, `maxChars`, `waitUntil`, `wakeBackground`) are accepted.
+9. **Recover a known tab after session drift (`v1.5.6+`)**: When a long-running SPA workflow is resumed by a new MCP process, pass `auto_attach: true` together with an explicit `tabId` on `evaluate`, `batch`, or `run_script`. Tabbeam reattaches that known tab as borrowed before a write. The flag is opt-in and does not weaken ordinary session isolation.
+10. **Bound large evaluate replies (`v1.5.6+`)**: Pass `evaluate({ max_chars: 60000 })` for large JSON or source inspection. If the cap is exceeded, the reply sets `truncated: true`, preserves a bounded string preview, and reports `original_type` and `original_chars` so the next probe can target a smaller field.
+11. **EasyEDA multi-frame readiness (`v1.5.6+`)**: On `lceda.cn`, `easyeda.com`, or `www.easyeda.com`, activate the suggested `easyeda` module on demand. Use `easyeda__list_frames` for a read-only inventory of same-origin `frame_*` editors, `easyeda__wait_ready` with explicit `min_parts`/`min_wires`/`min_footprints`/`require_svg` postconditions instead of fixed sleeps, and `easyeda__classify_error` for structured site-runtime, empty-cache, API-shape, and not-ready diagnostics. The module never writes or saves documents.
 
 ## Tool Surface (MCP)
 
 - **Tabs & sessions**: `browser_status`, `list_browser_tabs` (supports `query`, `url_contains`, `limit`), `list_tabs`, `navigate`, `find_tab`, `attach_tab`, `close_tab`, `close_session`, `mark_tab`, `finish_browser_work`
 - **Observation & wait (no debugger banner)**: `snapshot` (`format: "compact"|"tree"|"aria"`), `find`, `read_page`, `wait`, `evaluate`
 - **Interaction & export**: `click`, `fill`, `fill_form`, `batch`, `drag`, `hover`, `screenshot`, `mouse_click`, `send_keys`, `upload`, `wait_for_download`, `handle_dialog`, `save_as_pdf`, `network`, `cdp`, `detach_debugger`
+- **On-demand EasyEDA module**: `modules_activate({ name: "easyeda" })` exposes `easyeda__list_frames`, `easyeda__wait_ready`, and `easyeda__classify_error` only after origin verification. The default MCP tool count remains unchanged.
 
 ## Cleanup
 

@@ -1,0 +1,64 @@
+{
+  "name": "easyeda",
+  "version": "1.0.0",
+  "description": "Read-only EasyEDA multi-frame inspection and readiness diagnostics",
+  "allowedOrigins": [
+    "https://lceda.cn",
+    "https://easyeda.com",
+    "https://www.easyeda.com"
+  ],
+  "capabilities": ["dom"],
+  "timeoutMs": 60000,
+  "tools": [
+    {
+      "name": "list_frames",
+      "description": "Enumerate same-origin EasyEDA frame_* editors with cache, DOM, and SVG readiness summaries",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "tabId": { "type": "number" } },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "wait_ready",
+      "description": "Poll an EasyEDA frame until explicit cache, title, and SVG postconditions are met",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tabId": { "type": "number" },
+          "frameId": { "type": "string" },
+          "document_uuid": { "type": "string" },
+          "title": { "type": "string" },
+          "expect_title": { "type": "string" },
+          "timeout_ms": { "type": "integer", "minimum": 100, "maximum": 60000, "default": 15000 },
+          "poll_ms": { "type": "integer", "minimum": 50, "maximum": 5000, "default": 300 },
+          "min_parts": { "type": "integer", "minimum": 0 },
+          "min_wires": { "type": "integer", "minimum": 0 },
+          "min_netlabels": { "type": "integer", "minimum": 0 },
+          "min_footprints": { "type": "integer", "minimum": 0 },
+          "min_tracks": { "type": "integer", "minimum": 0 },
+          "min_vias": { "type": "integer", "minimum": 0 },
+          "require_svg": { "type": "boolean" },
+          "min_svg_children": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "classify_error",
+      "description": "Classify common EasyEDA runtime, API-shape, empty-cache, and frame-readiness failures",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string" },
+          "diagnostics": { "type": "object" },
+          "cloud_comps": { "type": "number" },
+          "parts": { "type": "number" },
+          "footprints": { "type": "number" },
+          "timed_out": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    }
+  ]
+}

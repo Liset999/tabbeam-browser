@@ -429,6 +429,7 @@ async function executeBatch(dispatch, pendingRequests, args, session, defaultTim
       continue;
     }
     const stepArgs = step.args && typeof step.args === 'object' ? { ...step.args } : {};
+    if (args.auto_attach === true && stepArgs.auto_attach === undefined) stepArgs.auto_attach = true;
     if (currentTabId !== null && stepArgs.tabId === undefined && stepAction !== 'navigate' && stepAction !== 'list_browser_tabs') {
       stepArgs.tabId = currentTabId;
     }
@@ -813,7 +814,11 @@ export function createBridgeServer(options = {}) {
             timeoutMs: args.timeout_ms,
             maxChars: args.max_chars,
             dispatch: async (stepAction, stepArgs, stepTimeout) => {
-              const controlledArgs = { ...stepArgs, confirm_destructive: args.confirm_destructive === true };
+              const controlledArgs = {
+                ...stepArgs,
+                confirm_destructive: args.confirm_destructive === true,
+              };
+              if (args.auto_attach === true && controlledArgs.auto_attach === undefined) controlledArgs.auto_attach = true;
               const denied = await authorizeAction(stepAction, controlledArgs, session);
               if (denied) return { ok: false, error: denied.error, status: 403 };
               const rawReply = await dispatchWithReloadReconnect(stepAction, controlledArgs, session, stepTimeout);

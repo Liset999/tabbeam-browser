@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { ModuleManager } from '../daemon/modules.mjs';
 import { pageObserveChanges } from '../extension/lib/page-helpers.js';
+import { capEvaluateReply } from '../extension/lib/evaluate-response.js';
 
 const site = 'https://www.icourse163.org';
 const listener = { addListener() {}, removeListener() {} };
@@ -51,9 +52,10 @@ function harness() {
       },
     },
     scripting: {
-      executeScript: async ({ target, func }) => {
+      executeScript: async ({ target, func, args = [] }) => {
         const document = { visibilityState: focused.has(target.tabId) ? 'visible' : 'hidden', readyState: 'complete' };
-        return [{ frameId: 0, result: runInNewContext('(' + func + ')()', { document }) }];
+        const result = await runInNewContext('(' + func + ')(...injectedArgs)', { document, injectedArgs: args });
+        return [{ frameId: 0, result }];
       },
     },
   };
@@ -131,6 +133,50 @@ test('missing or failed session storage leaves in-memory ownership checks functi
     await assert.rejects(command('close_tab', { tabId: 7 }, 'other'), /not part of session/);
     assert.equal((await command('close_tab', { tabId: 7 }, 'owner')).closed, true);
   }
+});
+
+test('explicit auto_attach repairs a known tab after MCP session drift', async () => {
+  const { worker, storage } = harness();
+  const command = await worker();
+  await assert.rejects(command('mark_tab', { tabId: 7, keep: 'handoff' }, 'drifted'), /not part of session/);
+  const marked = await command('mark_tab', { tabId: 7, keep: 'handoff', auto_attach: true }, 'drifted');
+  assert.equal(marked.keep, 'handoff');
+  const saved = storage.session.data.managedSessions.find(([name]) => name === 'drifted');
+  assert.deepEqual(saved[1].tabIds, [7]);
+  assert.deepEqual(saved[1].borrowedTabIds, [7]);
+});
+
+test('close_tab never auto-attaches or closes a tab from another session', async () => {
+  const { worker, storage, tabs } = harness();
+  const command = await worker();
+  await assert.rejects(command('close_tab', { tabId: 7, auto_attach: true }, 'close-drifted'), /not part of session/);
+  assert.equal(tabs.has(7), true);
+  assert.equal(storage.session.data.managedSessions, undefined);
+});
+
+test('evaluate response cap keeps large SPA probes bounded and labeled', () => {
+  const unchanged = { type: 'object', value: { ok: true } };
+  assert.deepEqual(capEvaluateReply(unchanged, 100), unchanged);
+  const capped = capEvaluateReply({ type: 'object', value: { source: 'x'.repeat(5000) } }, 120);
+  assert.equal(capped.truncated, true);
+  assert.equal(capped.original_type, 'object');
+  assert.ok(capped.original_chars > 120);
+  assert.equal(capped.value.length, 120);
+  assert.equal(typeof capped.value, 'string');
+  const escaped = 'line\n"quoted"'.repeat(8);
+  assert.ok(escaped.length <= 120);
+  assert.deepEqual(capEvaluateReply({ type: 'string', value: escaped }, 120), { type: 'string', value: escaped });
+});
+
+test('handleCommand evaluate honors max_chars and maxChars after explicit auto_attach', async () => {
+  const { worker } = harness();
+  const command = await worker();
+  const capped = await command('evaluate', { tabId: 7, code: '"x".repeat(5000)', max_chars: 120, auto_attach: true }, 'evaluate-drift');
+  assert.equal(capped.truncated, true);
+  assert.equal(capped.value.length, 120);
+  const aliased = await command('evaluate', { tabId: 7, code: '"y".repeat(5000)', maxChars: 100, auto_attach: true }, 'evaluate-drift');
+  assert.equal(aliased.truncated, true);
+  assert.equal(aliased.value.length, 100);
 });
 
 test('wake reports visibility after detach, supports explicit retention and releases borrowed tabs on finish', async () => {

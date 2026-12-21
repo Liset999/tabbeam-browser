@@ -298,6 +298,52 @@ test('batch executes multi-step flows, propagates tabId, supports capture, and s
     assert.equal(res.json.data.captured.length, 1);
     assert.equal(res.json.data.captured[0].data.value, 'DONE');
 
+    const autoBatch = await httpRequest(port, 'POST', '/command', {
+      action: 'batch',
+      session: 'batch-auto-attach',
+      args: {
+        tabId: 777,
+        auto_attach: true,
+        steps: [
+          { action: 'fill', args: { selector: '#q', value: 'auto' } },
+          { action: 'evaluate', args: { code: '1+1', auto_attach: false } },
+        ],
+      },
+    });
+    assert.equal(autoBatch.json.ok, true);
+    const batchAutoCalls = received.slice(-2);
+    assert.equal(batchAutoCalls[0].action, 'fill');
+    assert.equal(batchAutoCalls[0].args.auto_attach, true);
+    assert.equal(batchAutoCalls[1].action, 'evaluate');
+    assert.equal(batchAutoCalls[1].args.auto_attach, false);
+
+    const scriptedFalse = await httpRequest(port, 'POST', '/command', {
+      action: 'run_script',
+      session: 'script-auto-attach',
+      args: {
+        tabId: 777,
+        auto_attach: true,
+        code: "await page.fill('#q', 'script', { auto_attach: false }); return { done: true };",
+      },
+    });
+    assert.equal(scriptedFalse.json.ok, true);
+    assert.deepEqual(scriptedFalse.json.data.value, { done: true });
+    assert.equal(received.at(-1).action, 'fill');
+    assert.equal(received.at(-1).args.auto_attach, false);
+
+    const scriptedInherited = await httpRequest(port, 'POST', '/command', {
+      action: 'run_script',
+      session: 'script-auto-attach-inherited',
+      args: {
+        tabId: 777,
+        auto_attach: true,
+        code: "await page.fill('#q', 'script'); return { done: true };",
+      },
+    });
+    assert.equal(scriptedInherited.json.ok, true);
+    assert.equal(received.at(-1).action, 'fill');
+    assert.equal(received.at(-1).args.auto_attach, true);
+
     const nested = await httpRequest(port, 'POST', '/command', {
       action: 'batch',
       args: { steps: [{ action: 'batch', args: { steps: [] } }] },

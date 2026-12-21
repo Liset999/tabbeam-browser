@@ -145,6 +145,11 @@ test('default MCP exposure is 29 named tools and includes lifecycle cleanup capa
     assert.equal(names.length, 29);
     assert.deepEqual([...names].sort(), [...DEFAULT_TOOLS].sort());
     assert.equal(new Set(names).size, names.length);
+    const evaluateSchema = listed.result.tools.find((tool) => tool.name === 'evaluate').inputSchema;
+    assert.equal(evaluateSchema.properties.max_chars.maximum, 60000);
+    assert.equal(evaluateSchema.properties.auto_attach.type, 'boolean');
+    const batchSchema = listed.result.tools.find((tool) => tool.name === 'batch').inputSchema;
+    assert.equal(batchSchema.properties.auto_attach.type, 'boolean');
     assert.deepEqual(resultPayload(lines.find((line) => line.id === 2)), { ok: true, modules: [] });
     assert.deepEqual(resultPayload(lines.find((line) => line.id === 3)), { ok: true, modules: [] });
     assert.equal(resultPayload(lines.find((line) => line.id === 4)).action, 'close_tab');

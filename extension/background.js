@@ -4,6 +4,7 @@ import { CURSOR_MODULE_VERSION, pageRenderAiCursor } from './lib/cursor.js';
 import { MOTION_MODULE_VERSION, armMotionProbe, motionProbeResult } from './lib/motion.js';
 import { DEBUGGER_MODULE_VERSION, createDebuggerApi } from './lib/debugger.js';
 import { PROTOCOL_MODULE_VERSION, withTimeout } from './lib/protocol.js';
+import { capEvaluateReply } from './lib/evaluate-response.js';
 let wsUrl = '';
 const EXT_VERSION = chrome.runtime.getManifest().version;
 let paired = false;
@@ -570,6 +571,7 @@ function commandError(value, fallback = 'Browser command failed') {
     : (details?.message || details?.error?.message || (details ? JSON.stringify(details) : fallback));
   return Object.assign(new Error(String(message || fallback)), details || {});
 }
+
 async function runInPage(tabId, func, args = [], world = 'MAIN', { timeoutMs = 15000, frameId = 0 } = {}) {
   const target = Number.isInteger(frameId) && frameId !== 0 ? { tabId, frameIds: [frameId] } : { tabId };
   const maxAttempts = 3;
@@ -1397,6 +1399,22 @@ async function wakeBackgroundTab(tabId, opts = {}) {
 async function handleCommand(action, args, sessionName) {
   args = normalizeCommandArgs(args || {});
   await ensureSessionsLoaded();
+  // A long-running SPA workflow can outlive the MCP stdio process that first
+  // attached its tab. Reattachment remains opt-in so ordinary session
+  // isolation is unchanged, while scripts can recover a known tab in one call.
+  if (
+    args.auto_attach === true &&
+    Number.isInteger(args.tabId) &&
+    action !== 'close_tab' &&
+    tabWriteActions.has(action) &&
+    !sessionOwnsTab(sessionName, args.tabId)
+  ) {
+    const state = getSessionState(sessionName);
+    await ensureTabExists(args.tabId);
+    state.tabs.set(args.tabId, { borrowed: true, mark: null, workId: state.workId });
+    state.currentTabId = args.tabId;
+    await saveSessions();
+  }
   const tabId = operationTabId(sessionName, args);
   const run = async () => {
     if (action === 'navigate' && Number.isInteger(args?.tabId)) {
@@ -2678,13 +2696,13 @@ async function executeCommand(action, args, sessionName) {
               const evaluated = out?.result?.value;
               if (!evaluated?.ok) throw new Error(evaluated?.error || 'Evaluate failed');
               const value = evaluated.value;
-              return { type: typeof value, value, via: 'cdp' };
+              return capEvaluateReply({ type: typeof value, value, via: 'cdp' }, args.max_chars);
             } finally {
               if (!wasAttached && !networkCaptures.get(tabId)?.active && !dialogSpec) await detachDebugger(tabId);
             }
           }
           if (!res?.ok) throw new Error(res?.error || 'Evaluate failed');
-          return { type: typeof res.value, value: res.value };
+          return capEvaluateReply({ type: typeof res.value, value: res.value }, args.max_chars);
         });
       } catch (error) {
         const message = error?.message || String(error);
@@ -3643,5 +3661,6 @@ export const __test = {
   commandError,
   resolveKeySpec,
   resolveCursorConfig,
+  capEvaluateReply,
   pageRenderAiCursor,
 };
