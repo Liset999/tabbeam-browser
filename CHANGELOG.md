@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.7] - 2026-12-21
+
+### Added
+
+- Added the on-demand `easyeda` Scenario Module with read-only `list_frames`, `wait_ready`, and `classify_error` tools. The module uses exact origin checks for `lceda.cn`, `easyeda.com`, and `www.easyeda.com`, reports same-origin `frame_*` cache/SVG diagnostics, and keeps the default MCP tool count at 29.
+
+### Fixed
+
+- Added explicit session recovery with `auto_attach` for known tabs while keeping `close_tab` outside automatic claims.
+- Bounded large `evaluate` replies with `max_chars`, corrected escaped-string length accounting, and added the module host sleep bridge so readiness polling backs off when a page wait fails.
+- Counted EasyEDA's lowercase schematic dictionaries (`schlib`, `wire`, `netlabel`) and uppercase PCB dictionaries, excluding `frame_lib_*` from schematic part counts and reading `head.docType`.
+
+### Release checklist
+
+- Static validation, unit tests, and `npm pack --dry-run` are complete.
+- Real EasyEDA page interaction and Windows service/extension reload have not been run for this candidate. They remain required before tagging or publishing.
+
 ## [1.5.6] - 2026-12-20
 
 ### Fixed
