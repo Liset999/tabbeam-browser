@@ -215,6 +215,7 @@ export class ModuleManager {
     };
     Object.setPrototypeOf(commandBridge, null);
     Object.setPrototypeOf(logBridge, null);
+    Object.setPrototypeOf(sleepBridge, null);
     try {
       Object.assign(rec.sandbox.context, { __tabbeamInvocation: rec.sandbox.invocation, __tabbeamFn: fn, __tabbeamArgsJson: JSON.stringify(args), __tabbeamManifestJson: JSON.stringify(rec.manifest), __tabbeamModuleName: name, __tabbeamCommandBridge: commandBridge, __tabbeamLogBridge: logBridge, __tabbeamSleepBridge: sleepBridge });
       let timer;

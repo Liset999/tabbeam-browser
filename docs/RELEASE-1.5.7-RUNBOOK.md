@@ -1,6 +1,6 @@
 # Tabbeam Browser 1.5.7 发版与两端同步执行单
 
-当前本地准备状态已经完成，分支提交为 `b7f7a61`（EasyEDA/会话功能）和 `7a0c6a1`（1.5.7 release-prep）。`origin/main` 仍停在 `9ad7699`，本地正式 `main` 已从干净工作树安全 fast-forward 到 `7a0c6a1`。本执行单只记录待 Lanbo 放行的外部动作。
+当前本地准备状态已经完成，包含功能提交、1.5.7 release-prep 与本执行单提交。`origin/main` 仍停在 `9ad7699`，本地正式 `main` 已从干净工作树安全 fast-forward 到准备提交。本执行单只记录待 Lanbo 放行的外部动作。
 
 ## 放行前静态门禁
 
