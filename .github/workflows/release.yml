@@ -2,12 +2,11 @@ name: Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to package and publish (e.g. v1.5.0)'
+        description: 'Release tag to package and publish (e.g. v1.5.8)'
         required: true
         type: string
 
@@ -15,98 +14,168 @@ permissions:
   contents: write
   id-token: write
 
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - name: Resolve release tag
         id: meta
         env:
-          INPUT_TAG: ${{ inputs.tag }}
-          REF_NAME: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          TAG="${INPUT_TAG:-$REF_NAME}"
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "Invalid release tag: $TAG" >&2
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo 'Expected a release tag of the form vX.Y.Z' >&2
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+          echo "TGZ=tabbeam-browser-${TAG#v}.tgz" >> "$GITHUB_ENV"
+          echo "ZIP_FILE=tabbeam-browser-${TAG}.zip" >> "$GITHUB_ENV"
 
       - name: Checkout tag
-        uses: actions/checkout@v4
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.meta.outputs.tag }}
+          ref: refs/tags/${{ steps.meta.outputs.tag }}
+          persist-credentials: false
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        id: node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           registry-url: 'https://registry.npmjs.org'
           cache: npm
 
-      - name: Verify package.json and extension manifest match tag
-        env:
-          EXPECTED_VERSION: ${{ steps.meta.outputs.version }}
-        run: |
-          node -e '
-            const fs = require("fs");
-            const expected = process.env.EXPECTED_VERSION;
-            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
-            const ext = JSON.parse(fs.readFileSync("extension/manifest.json", "utf8")).version;
-            if (pkg !== expected || ext !== expected) {
-              console.error(`Version mismatch: tag=${expected}, package.json=${pkg}, extension=${ext}`);
-              process.exit(1);
-            }
-            console.log(`Verified version ${expected}`);
-          '
+      - name: Verify metadata and extract public release notes
+        id: notes
+        run: node scripts/extract-release-notes.mjs --version "$VERSION" --verify-versions --out /tmp/release-notes.md
 
       - name: Install dependencies and run tests
+        id: tests
         run: |
+          npm install -g npm@12.2.3
           npm ci
           npm test
 
-      - name: Build clean runtime release zip from npm pack
-        env:
-          TAG: ${{ steps.meta.outputs.tag }}
-          VERSION: ${{ steps.meta.outputs.version }}
+      - name: Build runtime ZIP and checksums from the npm tarball
+        id: package
         run: |
-          TGZ="tabbeam-browser-${VERSION}.tgz"
-          ZIP="tabbeam-browser-${TAG}.zip"
           npm pack
-          rm -rf dist-zip
-          mkdir -p dist-zip/tabbeam-browser
-          tar -xzf "$TGZ" -C dist-zip/tabbeam-browser --strip-components=1
-          (cd dist-zip && zip -rq "../${ZIP}" tabbeam-browser)
-          ls -lh "$ZIP"
+          staging=$(mktemp -d)
+          mkdir "$staging/tabbeam-browser"
+          tar -xzf "$TGZ" -C "$staging/tabbeam-browser" --strip-components=1
+          (cd "$staging" && zip -rq "$GITHUB_WORKSPACE/$ZIP_FILE" tabbeam-browser)
+          sha256sum "$ZIP_FILE" "$TGZ" > SHA256SUMS.txt
 
-      - name: Create or update GitHub Release with runtime zip
+      - name: Prepare GitHub Release (preserve existing publication state)
+        id: prepare
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          ZIP="tabbeam-browser-${TAG}.zip"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ZIP" --clobber
+          if gh release view "$TAG" --json isDraft; then
+            gh release edit "$TAG" --notes-file /tmp/release-notes.md
+            gh release upload "$TAG" "$ZIP_FILE" SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" "$ZIP" --title "Tabbeam Browser ${TAG}" --generate-notes
+            gh release create "$TAG" "$ZIP_FILE" SHA256SUMS.txt --verify-tag --draft \
+              --title "Tabbeam Browser $TAG" --notes-file /tmp/release-notes.md
           fi
 
-      - name: Publish to npm (OIDC Trusted Publishing or NPM_TOKEN)
+      - name: Publish npm tarball (Trusted Publishing or NPM_TOKEN)
+        id: npm
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          if npm view "tabbeam-browser@${VERSION}" version >/dev/null 2>&1; then
-            echo "tabbeam-browser@${VERSION} is already published on npm; skipping."
+          if result=$(npm view "tabbeam-browser@$VERSION" version --prefer-online --json); then
+            # npm 12 returns a one-element array for an exact version.
+            jq -se --arg v "$VERSION" '. == [[$v]] or . == [$v]' <<< "$result" >/dev/null
+            echo "Already on npm, skipping upload."
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ -n "$NPM_TOKEN" ]; then
+          # Only an explicit missing version permits a new upload.
+          jq -se 'length == 1 and .[0].error.code == "E404"' <<< "$result" >/dev/null
+          if [[ -n "$NPM_TOKEN" ]]; then
             export NODE_AUTH_TOKEN="$NPM_TOKEN"
-            npm publish --provenance --access public
           else
-            rm -f "$NPM_CONFIG_USERCONFIG" ~/.npmrc
-            npm install -g npm@latest
-            npm publish --provenance --access public
+            # Ignore the setup-node token placeholder when using OIDC.
+            export NPM_CONFIG_USERCONFIG=/dev/null
           fi
+          npm publish "./$TGZ" --provenance --access public
+
+      - name: Wait for the public npm package and MCP ownership metadata
+        id: npm_metadata
+        run: |
+          expected=$(jq -r '.name' server.json)
+          for attempt in {1..12}; do
+            if actual=$(npm view "tabbeam-browser@$VERSION" mcpName --prefer-online \
+              --fetch-retries=0 --fetch-timeout=10000) && [[ "$actual" == "$expected" ]]; then
+              echo "Verified npm mcpName=$expected"
+              exit 0
+            fi
+            if (( attempt < 12 )); then sleep 10; fi
+          done
+          echo "Timed out waiting for tabbeam-browser@$VERSION mcpName=$expected after 12 attempts (last: ${actual:-missing})." >&2
+          exit 1
+
+      - name: Publish to the Official MCP Registry
+        id: mcp
+        env:
+          PUBLISHER_VERSION: v1.8.45
+          # registry_1.8.45_checksums.txt, mcp-publisher_linux_amd64.tar.gz
+          PUBLISHER_SHA256: bc5788bfe84a5766eaed844a17116c12dc4ea1e90d840fa2fa723f7561d05a83
+        run: |
+          work=$(mktemp -d)
+          curl -fsSL --retry 3 -o "$work/publisher.tar.gz" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/$PUBLISHER_VERSION/mcp-publisher_linux_amd64.tar.gz"
+          echo "$PUBLISHER_SHA256  $work/publisher.tar.gz" | sha256sum --check
+          tar -xzf "$work/publisher.tar.gz" -C "$work" mcp-publisher
+          "$work/mcp-publisher" login github-oidc
+          # The CLI only accepts duplicates with identical content and active status.
+          "$work/mcp-publisher" publish --skip-existing server.json | tee "$work/result"
+          if grep -Fxq 'Already published with identical content. Skipping.' "$work/result"; then
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub Release if still a draft
+        id: finalize
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          draft=$(gh release view "$TAG" --json isDraft --jq '.isDraft')
+          if [[ "$draft" == true ]]; then
+            gh release edit "$TAG" --draft=false --latest
+          else
+            [[ "$draft" == false ]]
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Summarize release stages
+        if: always()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          {
+            echo '## Release results'
+            echo '| Stage | Status |'
+            echo '| --- | --- |'
+            jq -r '
+              ["meta", "checkout", "node", "notes", "tests", "package", "prepare",
+               "npm", "npm_metadata", "mcp", "finalize"][] as $id |
+              .[$id] |
+              (if .outcome == "skipped" or .outcome == null then "skipped"
+               elif .outcome != "success" then "failed"
+               elif .outputs.skipped == "true" then "skipped (already published)"
+               else "passed" end) as $status |
+              "| \($id) | \($status) |"
+            ' <<< "$STEPS"
+          } >> "$GITHUB_STEP_SUMMARY"
